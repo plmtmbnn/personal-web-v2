@@ -1,3 +1,10 @@
+## [0.135.1](https://github.com/plmtmbnn/personal-web-v2/compare/v0.135.0...v0.135.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* improve mobile layouts, auth controls and page titles ([f60500a](https://github.com/plmtmbnn/personal-web-v2/commit/f60500a4942a1cc494772e207610c342c3248fa9))
+
 # [0.135.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.134.0...v0.135.0) (2026-11-24)
 
 

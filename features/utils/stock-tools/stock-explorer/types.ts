@@ -107,6 +107,10 @@ export interface StockTradePlan {
 }
 
 export interface CompassBridgeSummary {
+	modelVersion?: string;
+	riskCapitalBase?: "allocated_trading_bucket";
+	tradingAllocationPct?: number;
+	coreRiskPerTradePct?: number;
 	snapshotId?: string;
 	computedAt?: string;
 	session?: string;

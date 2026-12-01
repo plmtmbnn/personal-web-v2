@@ -11,21 +11,36 @@ import {
 	getUpcomingEvents,
 	getCriticalPreAlerts,
 	getWeekdayDistance,
+	getJakartaDateString,
 	type MarketTarget,
 } from "../data/events";
+import type { CompassOutput } from "../types";
 import { getActiveSeasonality } from "../data/seasonality";
 
-export default function EventCalendar() {
+export default function EventCalendar({
+	assessment,
+	assessmentTime,
+}: {
+	assessment?: CompassOutput | null;
+	assessmentTime?: string;
+}) {
 	const [selectedMarket, setSelectedMarket] = useState<MarketTarget | "All">(
 		"All",
 	);
 
-	const activeEvents = getUpcomingEvents(
-		6,
-		selectedMarket === "All" ? undefined : selectedMarket,
-	);
-	const activeSeasons = getActiveSeasonality();
-	const criticalPreAlerts = getCriticalPreAlerts();
+	const timestamp = assessment?.evaluatedAt ?? assessmentTime;
+	const asOf = timestamp ? new Date(timestamp) : new Date();
+	const activeEvents = (
+		assessment?.upcomingEvents ?? getUpcomingEvents(40, undefined, asOf)
+	)
+		.filter(
+			(event) => selectedMarket === "All" || event.market === selectedMarket,
+		)
+		.slice(0, 6);
+	const activeSeasons =
+		assessment?.activeSeasonality ?? getActiveSeasonality(asOf);
+	const criticalPreAlerts =
+		assessment?.criticalPreAlerts ?? getCriticalPreAlerts(activeEvents, asOf);
 
 	const filters: Array<{ id: MarketTarget | "All"; label: string }> = [
 		{ id: "All", label: "All events" },
@@ -46,6 +61,9 @@ export default function EventCalendar() {
 				</p>
 			</div>
 
+			{assessment?.calendarNote && (
+				<p className="text-xs text-amber-800">{assessment.calendarNote}</p>
+			)}
 			{/* Unified Calendar Card */}
 			<div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-7 space-y-6">
 				{/* Critical Catalyst Soft Pre-Alert Banner (H-3 Weekday Window) */}
@@ -203,15 +221,24 @@ export default function EventCalendar() {
 					{/* Events List */}
 					<div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
 						{activeEvents.map((ev) => {
-							const [y, m, d] = ev.date.split("-").map(Number);
+							const displayDate = ev.scheduledAt
+								? getJakartaDateString(new Date(ev.scheduledAt))
+								: ev.date;
+							const [y, m, d] = displayDate.split("-").map(Number);
 							const dateObj = new Date(Date.UTC(y, m - 1, d));
 							const monthStr = dateObj.toLocaleString("en-US", {
 								month: "short",
 								timeZone: "UTC",
 							});
 							const dayStr = d;
-							const weekdayDist = getWeekdayDistance(ev.date);
+							const weekdayDist = getWeekdayDistance(
+								ev.scheduledAt
+									? getJakartaDateString(new Date(ev.scheduledAt))
+									: ev.date,
+								getJakartaDateString(asOf),
+							);
 							const isImminentCritical =
+								ev.verified &&
 								ev.impact === "Critical" &&
 								weekdayDist !== null &&
 								weekdayDist <= 3;
@@ -246,19 +273,42 @@ export default function EventCalendar() {
 														? "H-0 (Today)"
 														: `H-${weekdayDist}d Critical`}
 												</span>
-											) : ev.impact === "Critical" ? (
+											) : ev.verified && ev.impact === "Critical" ? (
 												<span className="shrink-0 flex items-center gap-1 text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200/80 px-2 py-0.5 rounded-lg">
 													<AlertTriangle className="w-3 h-3 text-rose-700" />
 													Critical
 												</span>
 											) : (
 												<span className="shrink-0 text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200/80 px-2 py-0.5 rounded-lg">
-													{ev.impact}
+													{ev.verified ? ev.impact : "Estimated"}
 												</span>
 											)}
 										</div>
 										<p className="text-xs font-medium text-slate-500 leading-snug break-words">
+											{ev.verified
+												? "Official schedule. "
+												: "Estimated recurrence, context only. "}
 											{ev.notes}
+											{ev.scheduledAt && (
+												<span className="block">
+													{new Date(ev.scheduledAt).toLocaleString("en-GB", {
+														timeZone: "Asia/Jakarta",
+														dateStyle: "medium",
+														timeStyle: "short",
+													})}{" "}
+													WIB
+												</span>
+											)}
+											{ev.source && (
+												<a
+													href={ev.source}
+													target="_blank"
+													rel="noopener noreferrer"
+													className="underline underline-offset-2"
+												>
+													Official source
+												</a>
+											)}
 										</p>
 									</div>
 								</div>

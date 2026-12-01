@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
+import { getSizingMandate } from "../../lib/engine/sizing";
 import MarketPlaybook from "../MarketPlaybook";
 import { PLAYBOOK_SCRIPTS } from "../../data/playbooks";
 
@@ -7,7 +8,10 @@ describe("MarketPlaybook Component", () => {
 	it("renders both IHSG and Crypto playbooks", () => {
 		const mockPlaybooks = {
 			ihsg: PLAYBOOK_SCRIPTS.IHSG.defensive,
-			crypto: PLAYBOOK_SCRIPTS.Crypto.risk_on,
+			crypto: {
+				...PLAYBOOK_SCRIPTS.Crypto.risk_on,
+				mandate: getSizingMandate("risk_on"),
+			},
 		};
 
 		const { container } = render(<MarketPlaybook playbooks={mockPlaybooks} />);
@@ -40,7 +44,7 @@ describe("MarketPlaybook Component", () => {
 		expect(container.textContent).toContain("Tranche plan");
 	});
 
-	it("renders Circuit Breaker lock when composite score is below 40", () => {
+	it("keeps new entries closed without a final mandate even with favorable scores", () => {
 		const mockPlaybooks = {
 			ihsg: PLAYBOOK_SCRIPTS.IHSG.defensive,
 			crypto: PLAYBOOK_SCRIPTS.Crypto.defensive,
@@ -49,20 +53,23 @@ describe("MarketPlaybook Component", () => {
 		const { container } = render(
 			<MarketPlaybook
 				playbooks={mockPlaybooks}
-				scores={{ ihsg: 30, crypto: 30 }}
+				scores={{ ihsg: 90, crypto: 90 }}
 			/>,
 		);
 
-		expect(container.textContent).toContain("Trading paused");
+		expect(container.textContent).toContain("New swing entries paused");
 		expect(container.textContent).toContain(
-			"Circuit breaker active. All tactical trading locked.",
+			"Exits and risk reduction remain available.",
 		);
 	});
 
-	it("renders Volatility Alert when short-term volatility expands", () => {
+	it("does not independently widen stops from raw volatility", () => {
 		const mockPlaybooks = {
 			ihsg: PLAYBOOK_SCRIPTS.IHSG.risk_on,
-			crypto: PLAYBOOK_SCRIPTS.Crypto.risk_on,
+			crypto: {
+				...PLAYBOOK_SCRIPTS.Crypto.risk_on,
+				mandate: getSizingMandate("risk_on"),
+			},
 		};
 
 		// Fake PriceHistory that triggers volatility expansion.
@@ -90,6 +97,7 @@ describe("MarketPlaybook Component", () => {
 			<MarketPlaybook playbooks={mockPlaybooks} compassData={mockData} />,
 		);
 
-		expect(container.textContent).toContain("Expanded volatility detected");
+		expect(container.textContent).not.toContain("Widen stop-losses");
+		expect(container.textContent).toContain("1% of trading bucket");
 	});
 });

@@ -3,6 +3,7 @@ import { render, fireEvent } from "@testing-library/react";
 import EventCalendar from "../EventCalendar";
 import {
 	getWeekdayDistance,
+	getUpcomingEvents,
 	getCriticalPreAlerts,
 	type MacroCalendarEvent,
 } from "../../data/events";
@@ -70,6 +71,8 @@ describe("EventCalendar Component", () => {
 				market: "ID",
 				impact: "Critical",
 				notes: "BI rate decision.",
+				verified: true,
+				source: "https://www.bi.go.id",
 			},
 			{
 				id: "msci-test",
@@ -99,4 +102,33 @@ describe("EventCalendar Component", () => {
 		expect(preAlerts[0].badgeText).toBe("H-3 Weekdays");
 		expect(preAlerts[0].marketImpact).toContain("IHSG");
 	});
+});
+
+it("uses the published December FOMC date and excludes estimated recurrence alerts", () => {
+	const events = getUpcomingEvents(
+		30,
+		undefined,
+		new Date("2026-12-01T12:00:00Z"),
+	);
+	const decision = events.find((event) => event.id === "fomc-2026-12")!;
+	expect(decision.date).toBe("2026-12-09");
+	expect(decision.scheduledAt).toBe("2026-12-09T19:00:00Z");
+	expect(decision.source).toContain("federalreserve.gov");
+	const alerts = getCriticalPreAlerts(events, new Date("2026-12-07T12:00:00Z"));
+	expect(alerts.map((alert) => alert.event.id)).toEqual([decision.id]);
+	expect(
+		getCriticalPreAlerts(
+			events.filter((event) => !event.verified),
+			new Date("2026-12-09T12:00:00Z"),
+		),
+	).toEqual([]);
+	expect(
+		getCriticalPreAlerts([decision], new Date("2026-12-09T19:01:00Z")),
+	).toEqual([]);
+	const midnight = getUpcomingEvents(
+		30,
+		undefined,
+		new Date("2026-12-09T18:00:00Z"),
+	);
+	expect(midnight.some((event) => event.id === decision.id)).toBe(true);
 });

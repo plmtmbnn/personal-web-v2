@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MODEL_VERSION } from "@/features/investment/lib/engine/evidence";
 import type {
 	CompassBridgeSummary,
 	StockPick,
@@ -63,6 +64,12 @@ export type EntryCheck =
 	| "size"
 	| "capacity"
 	| "net_risk_reward";
+export function hasBlockingEntryChecks(failed: readonly EntryCheck[]): boolean {
+	return failed.some(
+		(check) => check !== "liquidity" && check !== "net_risk_reward",
+	);
+}
+
 export const ENTRY_CHECK_LABELS: Record<EntryCheck, string> = {
 	data: "Current market and account data",
 	regime: "Compass permission",
@@ -74,7 +81,14 @@ export const ENTRY_CHECK_LABELS: Record<EntryCheck, string> = {
 };
 
 export const entryRequestSchema = z.object({
-	equityIdr: z.number().finite().positive().max(Number.MAX_SAFE_INTEGER),
+	equityIdr: z
+		.number()
+		.finite()
+		.positive()
+		.max(Number.MAX_SAFE_INTEGER)
+		.describe(
+			"Total investable equity excluding emergency reserves, before allocating the trading bucket",
+		),
 	overrideReason: z.string().trim().min(1).max(500).optional(),
 });
 export type EntryRequest = z.infer<typeof entryRequestSchema>;
@@ -88,34 +102,52 @@ const checks = z.enum([
 	"capacity",
 	"net_risk_reward",
 ]);
-export const tradeDecisionSchema = z.object({
-	version: z.literal(1),
-	recordedAt: z.iso.datetime(),
-	snapshotId: z.string().nullable(),
-	session: z.iso.date().nullable(),
-	regime: z.enum([
-		"risk_on",
-		"selective",
-		"defensive",
-		"stress",
-		"insufficient",
-	]),
-	setup: z.string(),
-	equityIdr: entryRequestSchema.shape.equityIdr,
-	entry: z.number().positive(),
-	stop: z.number().positive().nullable(),
-	target: z.number().positive().nullable(),
-	lots: z.number().int().positive(),
-	plannedLossIdr: z.number().positive().nullable(),
-	plannedNetR: z.number().nullable(),
-	failed: z.array(checks).max(7),
-	overrideReason: entryRequestSchema.shape.overrideReason,
-	costs: z.object({
-		buy: z.number().nonnegative(),
-		sell: z.number().nonnegative(),
-		slippageTicks: z.number().int().nonnegative(),
-	}),
-});
+export const tradeDecisionSchema = z
+	.object({
+		version: z.union([z.literal(1), z.literal(2)]),
+		modelVersion: z.string().optional(),
+		riskCapitalBase: z
+			.enum(["allocated_trading_bucket", "total_investable_equity"])
+			.optional(),
+		riskCapitalIdr: z.number().finite().nonnegative().optional(),
+		riskBudgetIdr: z.number().finite().nonnegative().optional(),
+		tradingAllocationPct: z.number().min(0).max(100).optional(),
+		recordedAt: z.iso.datetime(),
+		snapshotId: z.string().nullable(),
+		session: z.iso.date().nullable(),
+		regime: z.enum([
+			"risk_on",
+			"selective",
+			"defensive",
+			"stress",
+			"insufficient",
+		]),
+		setup: z.string(),
+		equityIdr: entryRequestSchema.shape.equityIdr,
+		entry: z.number().positive(),
+		stop: z.number().positive().nullable(),
+		target: z.number().positive().nullable(),
+		lots: z.number().int().positive(),
+		plannedLossIdr: z.number().positive().nullable(),
+		plannedNetR: z.number().nullable(),
+		failed: z.array(checks).max(7),
+		overrideReason: entryRequestSchema.shape.overrideReason,
+		costs: z.object({
+			buy: z.number().nonnegative(),
+			sell: z.number().nonnegative(),
+			slippageTicks: z.number().int().nonnegative(),
+		}),
+	})
+	.refine(
+		(decision) =>
+			decision.version === 1 ||
+			(Boolean(decision.modelVersion) &&
+				decision.riskCapitalBase != null &&
+				decision.riskCapitalIdr != null &&
+				decision.riskBudgetIdr != null &&
+				decision.tradingAllocationPct != null),
+		"Version 2 decisions require their model and capital basis",
+	);
 export type TradeDecisionSnapshot = z.infer<typeof tradeDecisionSchema>;
 
 export function evaluatePaperEntry(input: {
@@ -136,9 +168,18 @@ export function evaluatePaperEntry(input: {
 		? "scalp"
 		: bucket;
 	const permission = posture?.permissions?.[tactic]?.status;
-	const eligible = permission === "allowed" || permission === "selective";
+	const eligible =
+		(permission === "allowed" || permission === "selective") &&
+		(bucket === "core" || posture?.isTradingLocked === false);
 	const risk = netTradeRisk(entry, stop, target);
-	const budget = (equityIdr * (posture?.riskPerTradePct ?? 0)) / 100;
+	const allocation = posture?.tradingAllocationPct ?? 0;
+	const riskCapitalIdr =
+		bucket === "core" ? equityIdr : (equityIdr * allocation) / 100;
+	const riskPct =
+		bucket === "core"
+			? (posture?.coreRiskPerTradePct ?? 0)
+			: (posture?.riskPerTradePct ?? 0);
+	const budget = (riskCapitalIdr * riskPct) / 100;
 	const cap =
 		equityIdr *
 		(bucket === "core" ? 0.45 : (posture?.maxExposurePct ?? 0) / 100);
@@ -160,7 +201,19 @@ export function evaluatePaperEntry(input: {
 	const outlay = modeledFill(entry, "buy") * SHARES_PER_LOT;
 	const lossPerLot = risk ? risk.loss * SHARES_PER_LOT : null;
 	const current =
-		input.current && Boolean(posture?.snapshotId) && equityIdr > 0;
+		input.current &&
+		Boolean(posture?.snapshotId) &&
+		equityIdr > 0 &&
+		posture?.modelVersion === MODEL_VERSION &&
+		posture?.riskCapitalBase === "allocated_trading_bucket" &&
+		Number.isFinite(allocation) &&
+		allocation > 0 &&
+		allocation <= 100 &&
+		Number.isFinite(riskPct) &&
+		riskPct >= 0 &&
+		Number.isFinite(Date.parse(posture?.computedAt ?? "")) &&
+		Date.now() - Date.parse(posture?.computedAt ?? "") >= 0 &&
+		Date.now() - Date.parse(posture?.computedAt ?? "") <= 24 * 60 * 60 * 1000;
 	const turnoverFloor =
 		posture?.effectiveState === "defensive" ||
 		posture?.effectiveState === "stress"
@@ -194,6 +247,12 @@ export function evaluatePaperEntry(input: {
 		failed.push("net_risk_reward");
 	return {
 		failed,
+		riskCapitalBase:
+			bucket === "core"
+				? ("total_investable_equity" as const)
+				: ("allocated_trading_bucket" as const),
+		riskCapitalIdr,
+		riskBudgetIdr: budget,
 		recommendedLots,
 		risk,
 		plannedLossIdr: lossPerLot == null ? null : lossPerLot * lots,

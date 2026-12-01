@@ -9,6 +9,7 @@ import {
 import {
 	entryRequestSchema,
 	evaluatePaperEntry,
+	hasBlockingEntryChecks,
 	IDX_FEES,
 	netTradeRisk,
 	tradeDecisionSchema,
@@ -363,7 +364,14 @@ export async function saveCloudStockPickAction(
 		const previous = existing ? mapDbToStockPick(existing) : null;
 		if (historicalImport && previous) return { success: true, data: previous };
 		const isNewEntry =
-			parsed.data.status === "active" && previous?.status !== "active";
+			parsed.data.status === "active" &&
+			(previous?.status !== "active" ||
+				parsed.data.stockCode.toUpperCase() !== previous.stockCode ||
+				parsed.data.quantityLots > previous.quantityLots ||
+				parsed.data.buyPrice !== previous.buyPrice ||
+				(parsed.data.thesis ?? "Custom") !== (previous.thesis ?? "Custom") ||
+				(previous.stopLossPrice != null &&
+					(parsed.data.stopLossPrice ?? 0) < previous.stopLossPrice));
 		const now = new Date().toISOString();
 		let decision: TradeDecisionSnapshot | undefined;
 		if (isNewEntry) {
@@ -371,7 +379,7 @@ export async function saveCloudStockPickAction(
 				historicalImport &&
 				!existing &&
 				jakartaDate(parsed.data.entryDate) < jakartaDate(now);
-			if (!entryRequest.success && !isLegacyImport && !existing) {
+			if (!entryRequest.success && !isLegacyImport) {
 				return {
 					success: false,
 					error: "Review the paper entry before saving.",
@@ -415,17 +423,27 @@ export async function saveCloudStockPickAction(
 						market?.origin !== "unknown" &&
 						evidence.status === "current" &&
 						session === posture?.session,
-					picks: (holdings ?? []).map(mapDbToStockPick),
+					picks: (holdings ?? [])
+						.map(mapDbToStockPick)
+						.filter((holding) => holding.id !== parsed.data.id),
 				});
-				if (result.failed.length && !entryRequest.data.overrideReason) {
+				if (
+					hasBlockingEntryChecks(result.failed) ||
+					(result.failed.length && !entryRequest.data.overrideReason)
+				) {
 					return {
 						success: false,
 						error:
-							"Market or account checks changed. Review the entry and provide a reason to proceed.",
+							"Current Compass permission, data, valid stops, risk and capacity limits are required. Review the entry before saving.",
 					};
 				}
 				const candidate = tradeDecisionSchema.safeParse({
-					version: 1,
+					version: 2,
+					modelVersion: posture?.modelVersion,
+					riskCapitalBase: result.riskCapitalBase,
+					riskCapitalIdr: result.riskCapitalIdr,
+					riskBudgetIdr: result.riskBudgetIdr,
+					tradingAllocationPct: posture?.tradingAllocationPct,
 					recordedAt: now,
 					snapshotId: posture?.snapshotId ?? null,
 					session,

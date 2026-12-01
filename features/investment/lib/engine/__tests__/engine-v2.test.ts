@@ -1,6 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { getIdxPosture } from "../../idx-posture";
+import { deriveAlerts } from "../alerts";
 import { computeCompass } from "../index";
 import { DEFAULT_THRESHOLDS } from "../../../config/thresholds";
+import { derivePermissions } from "../permissions";
 import { enforceEvidence } from "../evidence";
 import type { InvestmentCompassData } from "../../../types";
 
@@ -393,7 +396,7 @@ describe("Engine v2 computeCompass", () => {
 		expect(partial.regimes.ihsg.coverage).toBeCloseTo(
 			full.regimes.ihsg.coverage - (carry.weight * 0.1) / 100,
 		);
-		expect(partial.modelVersion).toBe("4.0.0");
+		expect(partial.modelVersion).toBe("4.1.0");
 		expect(partial.evaluatedAt).toBe(data.fetchedAt);
 	});
 
@@ -493,7 +496,8 @@ describe("Engine v2 computeCompass", () => {
 
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
 		// IHSG DCA must be paused / tranche plan only, NEVER "allowed" or "lump sum"
-		expect(output.permissions.ihsg.dca.status).toBe("paused");
+		expect(output.permissions.ihsg.dca.status).toBe("selective");
+		expect(output.permissions.ihsg.mandate?.dcaPace).toBe("tranche_only");
 		expect(output.permissions.ihsg.swing.status).toBe("not_allowed");
 	});
 
@@ -608,7 +612,7 @@ describe("Engine v2 computeCompass", () => {
 		expect(output.regimes.ihsg.asymmetryZone?.type).toBe("accumulation");
 	});
 
-	it("evaluates Bitcoin MVRV Z-Score as a primary factor and triggers Generational Accumulation asymmetry", () => {
+	it("evaluates the Bitcoin MVRV ratio and identifies its accumulation zone", () => {
 		const baseMock = createMockData();
 		const mockData = createMockData({
 			markets: {
@@ -630,7 +634,7 @@ describe("Engine v2 computeCompass", () => {
 		expect(mvrvFactor?.valueStr).toBe("0.85");
 		expect(output.regimes.crypto.asymmetryZone?.type).toBe("accumulation");
 		expect(output.regimes.crypto.asymmetryZone?.title).toContain(
-			"Generational Asymmetry",
+			"Bitcoin MVRV: Accumulation Zone",
 		);
 	});
 
@@ -926,4 +930,182 @@ describe("Engine v2 computeCompass", () => {
 		expect(output.playbooks.ihsg.liveSummary).toContain("Dual-Axis Stance:");
 		expect(output.playbooks.crypto.keyLevels?.length).toBeGreaterThan(0);
 	});
+});
+
+describe("Compass correction policy", () => {
+	it.each([
+		"risk_on",
+		"selective",
+		"defensive",
+		"stress",
+		"insufficient",
+	] as const)("global stress blocks new swings for local %s", (state) => {
+		const { regimes } = computeCompass(createMockData());
+		const local = {
+			...regimes.ihsg,
+			state,
+			dualAxis: {
+				trendState: state,
+				trendScore: 70,
+				valuationState: "accumulation" as const,
+				valuationScore: 90,
+			},
+		};
+		const permissions = derivePermissions(
+			{ ...regimes.global, state: "stress" },
+			local,
+			{ ...local, id: "crypto" },
+			DEFAULT_THRESHOLDS,
+			{ btcAbove200Ma: true, btcDominance: 50 },
+		);
+		for (const market of [
+			permissions.ihsg,
+			permissions.crypto,
+			permissions.altcoins,
+		]) {
+			expect(market.swing.status).toBe("not_allowed");
+			expect(market.mandate?.isTradingLocked).toBe(true);
+			expect(market.mandate?.maxRiskPerTradePct).toBe(0);
+		}
+	});
+
+	it("uses the trend gate when valuation and the composite are favorable", () => {
+		const { regimes } = computeCompass(createMockData());
+		const ihsg = {
+			...regimes.ihsg,
+			state: "risk_on" as const,
+			dualAxis: {
+				trendState: "defensive" as const,
+				trendScore: 35,
+				valuationState: "accumulation" as const,
+				valuationScore: 90,
+			},
+		};
+		const permissions = derivePermissions(
+			regimes.global,
+			ihsg,
+			{ ...ihsg, id: "crypto" },
+			DEFAULT_THRESHOLDS,
+		);
+		for (const market of [permissions.ihsg, permissions.crypto]) {
+			expect(market.swing.status).toBe("not_allowed");
+			expect(market.mandate?.state).toBe("defensive");
+		}
+	});
+
+	it("keeps standalone VIX panic as a warning without an independent lock", () => {
+		const data = createMockData();
+		data.markets.quotes.VIX.last = DEFAULT_THRESHOLDS.vix.panic;
+		data.markets.quotes.VIX.changePct = 25;
+		const output = computeCompass(data);
+		expect(output.regimes.global.state).not.toBe("stress");
+		expect(output.permissions.ihsg.swing.status).toBe("allowed");
+		expect(output.permissions.crypto.swing.status).toBe("allowed");
+		expect(
+			output.alerts.find((alert) => alert.id === "vix-panic")?.message,
+		).toContain("Warning only");
+	});
+
+	it.each([
+		[0.85, "accumulation"],
+		[3.45, "distribution"],
+		[undefined, "neutral"],
+		[0, "neutral"],
+		[Number.NaN, "neutral"],
+	] as const)(
+		"MVRV %s determines valuation independently of fear",
+		(mvrvRatio, expected) => {
+			const data = createMockData();
+			data.markets.cryptoOnChain = { mvrvRatio, asOf: "2026-10-04" };
+			data.sentiment.crypto!.data[0].value = "5";
+			const fear = computeCompass(data);
+			data.sentiment.crypto!.data[0].value = "95";
+			const greed = computeCompass(data);
+			expect(fear.regimes.crypto.dualAxis?.valuationState).toBe(expected);
+			expect(greed.regimes.crypto.dualAxis?.valuationState).toBe(expected);
+			expect(greed.regimes.crypto.dualAxis?.valuationScore).toBe(
+				fear.regimes.crypto.dualAxis?.valuationScore,
+			);
+			if (expected === "neutral") {
+				expect(fear.regimes.crypto.dualAxis?.valuationAvailable).toBe(false);
+				expect(fear.regimes.crypto.asymmetryZone).toBeNull();
+				expect(fear.permissions.crypto.dca.label).toBe(
+					"Existing schedule only",
+				);
+				expect(fear.playbooks.crypto.liveSummary).toContain("UNAVAILABLE");
+			} else if (expected === "distribution") {
+				expect(fear.permissions.crypto.dca.status).toBe("paused");
+				expect(fear.permissions.crypto.mandate?.dcaPace).toBe("paused");
+				expect(fear.playbooks.crypto.tranchePlan).toBeUndefined();
+			}
+		},
+	);
+
+	it("replays one snapshot identically under different wall clocks", () => {
+		vi.useFakeTimers();
+		try {
+			const data = createMockData({ fetchedAt: "2026-12-01T12:00:00Z" });
+			vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
+			const first = computeCompass(data);
+			vi.setSystemTime(new Date("2027-05-01T12:00:00Z"));
+			expect(computeCompass(data)).toEqual(first);
+			expect(first.calendarVersion).toBe("2026-12-01");
+			expect(
+				first.upcomingEvents.filter((event) => event.market === "Crypto")
+					.length,
+			).toBeGreaterThan(1);
+			expect(first.playbooks.ihsg.entryReason).toBe(
+				first.permissions.ihsg.swing.reason,
+			);
+			expect(first.playbooks.ihsg.mandate).toEqual(
+				first.permissions.ihsg.mandate,
+			);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+});
+
+it("does not call a stale, undated or future VIX a verified panic", () => {
+	const data = createMockData();
+	data.markets.quotes.VIX.last = 40;
+	for (const lastTime of [null, "invalid", "2026-09-01", "2026-10-05"]) {
+		data.markets.quotes.VIX.lastTime = lastTime;
+		expect(
+			deriveAlerts(data, DEFAULT_THRESHOLDS).some(
+				(alert) => alert.id === "vix-panic",
+			),
+		).toBe(false);
+	}
+});
+
+it("exposes the final mandate and model through the IDX bridge", () => {
+	const data = createMockData();
+	data.engineOutput = computeCompass(data);
+	const bridge = getIdxPosture(data)!;
+	expect(bridge.modelVersion).toBe("4.1.0");
+	expect(bridge.riskCapitalBase).toBe("allocated_trading_bucket");
+	expect(bridge.tradingAllocationPct).toBe(15);
+	expect(bridge.coreRiskPerTradePct).toBe(
+		data.engineOutput.permissions.ihsg.coreRiskPerTradePct,
+	);
+	expect(bridge.permissions?.swing).toEqual(
+		data.engineOutput.permissions.ihsg.swing,
+	);
+	expect(bridge.effectiveState).toBe(
+		data.engineOutput.permissions.ihsg.mandate?.state,
+	);
+});
+
+it("identifies unavailable historical calendar revisions and unknown future schedules", () => {
+	expect(computeCompass(createMockData()).calendarNote).toContain(
+		"historical schedule revision is unavailable",
+	);
+	expect(
+		computeCompass(createMockData({ fetchedAt: "2028-06-01T12:00:00Z" }))
+			.calendarNote,
+	).toContain("No verified FOMC dates");
+	expect(() =>
+		computeCompass(createMockData({ fetchedAt: "invalid" })),
+	).toThrow("Compass assessment time is invalid");
 });

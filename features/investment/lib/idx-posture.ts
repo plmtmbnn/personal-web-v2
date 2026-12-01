@@ -11,6 +11,10 @@ export function getIdxPosture(
 	const mandate = permissions.mandate;
 	const flow = data.sources.idxFlows?.evidence?.session;
 	return {
+		modelVersion: output.modelVersion,
+		riskCapitalBase: mandate?.riskCapitalBase,
+		tradingAllocationPct: mandate?.tradingAllocationPct,
+		coreRiskPerTradePct: permissions.coreRiskPerTradePct,
 		rawState: regime.state,
 		effectiveState: mandate?.state ?? regime.state,
 		score: regime.score,

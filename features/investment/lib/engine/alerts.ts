@@ -6,16 +6,14 @@ function isFreshQuote(
 	referenceTime?: string | number,
 	maxHours = 72,
 ): boolean {
-	if (!lastTime) return true;
-	try {
-		const t = new Date(lastTime).getTime();
-		if (Number.isNaN(t)) return true;
-		const ref = referenceTime ? new Date(referenceTime).getTime() : Date.now();
-		if (Number.isNaN(ref)) return true;
-		return Math.abs(ref - t) <= maxHours * 3600 * 1000;
-	} catch {
-		return true;
-	}
+	if (!lastTime || referenceTime == null) return false;
+	const elapsed =
+		new Date(referenceTime).getTime() - new Date(lastTime).getTime();
+	return (
+		Number.isFinite(elapsed) &&
+		elapsed >= 0 &&
+		elapsed <= maxHours * 3600 * 1000
+	);
 }
 
 export function deriveAlerts(
@@ -59,6 +57,19 @@ export function deriveAlerts(
 	// 3. VIX Volatility Shock
 	const vixQuote = data.markets.quotes.VIX;
 	if (
+		vixQuote?.last != null &&
+		Number.isFinite(vixQuote.last) &&
+		vixQuote.last >= thresholds.vix.panic &&
+		isFreshQuote(vixQuote.lastTime, data.fetchedAt)
+	) {
+		alerts.push({
+			id: "vix-panic",
+			title: "VIX panic threshold reached",
+			message: `VIX is ${vixQuote.last.toFixed(1)}. Warning only; check the final trading permission for entry restrictions.`,
+			type: "warning",
+			asOf: vixQuote.lastTime ?? undefined,
+		});
+	} else if (
 		vixQuote?.changePct != null &&
 		vixQuote.changePct >= 10.0 &&
 		isFreshQuote(vixQuote.lastTime, data.fetchedAt)
@@ -78,7 +89,7 @@ export function deriveAlerts(
 		alerts.push({
 			id: "vix-elevated",
 			title: "Elevated VIX Volatility Regime",
-			message: `CBOE VIX remains in high-stress territory at ${vixQuote.last.toFixed(1)} (>= 25.0 threshold). Maintain defensive position sizing.`,
+			message: `CBOE VIX remains in high-stress territory at ${vixQuote.last.toFixed(1)} (>= 25.0 threshold). Warning only; check the final trading permission for entry restrictions.`,
 			type: "danger",
 			asOf: vixQuote.lastTime ?? undefined,
 		});

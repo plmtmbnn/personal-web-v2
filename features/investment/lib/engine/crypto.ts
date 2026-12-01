@@ -21,8 +21,9 @@ export function scoreCrypto(
 	const factors: RegimeFactor[] = [];
 	const contextFlags: string[] = [];
 
-	const halving = getHalvingCyclePhase();
-	const activeSeasons = getActiveSeasonality();
+	const asOf = new Date(data.fetchedAt);
+	const halving = getHalvingCyclePhase(asOf);
+	const activeSeasons = getActiveSeasonality(asOf);
 	const cryptoSeason = activeSeasons.find((s) => s.market === "Crypto");
 
 	// Dynamic weight calibration based on 4-year Halving Cycle phase
@@ -286,9 +287,13 @@ export function scoreCrypto(
 	}
 
 	// 6. On-Chain Valuation (Bitcoin MVRV Valuation Ratio & Implied Realized Price Bands)
-	const mvrvVal =
+	const mvrvInput =
 		data.markets.cryptoOnChain?.mvrvRatio ??
 		data.markets.cryptoOnChain?.mvrvZScore;
+	const mvrvVal =
+		mvrvInput != null && Number.isFinite(mvrvInput) && mvrvInput > 0
+			? mvrvInput
+			: null;
 	const impliedRealizedPrice =
 		btcPrice != null && mvrvVal != null && mvrvVal > 0
 			? btcPrice / mvrvVal
@@ -479,33 +484,18 @@ export function scoreCrypto(
 	// Evaluate Asymmetric Cycle Extremes
 	let asymmetryZone: MarketRegimeScore["asymmetryZone"] = null;
 	const mvrv = mvrvVal;
-	const fngScore = data.sentiment.crypto?.data?.[0]?.value
-		? parseInt(data.sentiment.crypto.data[0].value, 10)
-		: null;
 
-	if (
-		(mvrv != null && mvrv <= thresholds.crypto.mvrv.accumulation) ||
-		(fngScore != null &&
-			fngScore <= 20 &&
-			mvrv != null &&
-			mvrv <= thresholds.crypto.mvrv.accumulation * 1.25)
-	) {
+	if (mvrv != null && mvrv <= thresholds.crypto.mvrv.accumulation) {
 		const floorNote =
 			impliedRealizedPrice != null
 				? ` (Implied Realized Floor ~$${Math.round(impliedRealizedPrice).toLocaleString("en-US")})`
 				: "";
 		asymmetryZone = {
 			type: "accumulation",
-			title: "Generational Asymmetry: Accumulation Zone Active",
-			description: `Bitcoin is at a historic valuation floor (MVRV <= ${thresholds.crypto.mvrv.accumulation.toFixed(1)})${floorNote} alongside peak sentiment fear. Risk-reward mathematically skews heavily to multi-year spot accumulation.`,
+			title: "Bitcoin MVRV: Accumulation Zone Active",
+			description: `Bitcoin is at a historic valuation floor (MVRV <= ${thresholds.crypto.mvrv.accumulation.toFixed(1)})${floorNote} based on the observed realized cost basis. This is valuation context, not a trading entry signal.`,
 		};
-	} else if (
-		(mvrv != null && mvrv >= thresholds.crypto.mvrv.overheat) ||
-		(fngScore != null &&
-			fngScore >= 80 &&
-			mvrv != null &&
-			mvrv >= thresholds.crypto.mvrv.overheat * 0.85)
-	) {
+	} else if (mvrv != null && mvrv >= thresholds.crypto.mvrv.overheat) {
 		const overheatNote =
 			impliedRealizedPrice != null
 				? ` (Overheat Band ~$${Math.round(impliedRealizedPrice * thresholds.crypto.mvrv.overheat).toLocaleString("en-US")})`
@@ -513,7 +503,7 @@ export function scoreCrypto(
 		asymmetryZone = {
 			type: "distribution",
 			title: "Cycle Distribution Alert: Macro Overheat Warning",
-			description: `On-chain valuation is stretched into historical cycle top bands${overheatNote} with extreme market greed. Hard profit preservation protocols active.`,
+			description: `On-chain valuation is stretched into historical cycle top bands${overheatNote} based on MVRV. Review Bitcoin accumulation separately from trading permissions.`,
 		};
 	}
 
@@ -525,11 +515,7 @@ export function scoreCrypto(
 		"btc_funding",
 		"crypto_macro_carry",
 	];
-	const valuationFactorKeys = [
-		"crypto_fng",
-		"crypto_mvrv",
-		"crypto_seasonality",
-	];
+	const valuationFactorKeys = ["crypto_mvrv"];
 
 	const trendFactors = factors.filter((f) => trendFactorKeys.includes(f.key));
 	const valuationFactors = factors.filter((f) =>
@@ -560,11 +546,9 @@ export function scoreCrypto(
 		thresholds,
 	);
 	const valuationState: "accumulation" | "fair" | "distribution" | "neutral" =
-		(mvrvVal != null && mvrvVal <= thresholds.crypto.mvrv.accumulation) ||
-		(fngScore != null && fngScore <= 25)
+		mvrvVal != null && mvrvVal <= thresholds.crypto.mvrv.accumulation
 			? "accumulation"
-			: (mvrvVal != null && mvrvVal >= thresholds.crypto.mvrv.overheat) ||
-					(fngScore != null && fngScore >= 75)
+			: mvrvVal != null && mvrvVal >= thresholds.crypto.mvrv.overheat
 				? "distribution"
 				: mvrvVal != null &&
 						thresholds.crypto.mvrv.fairValueMax &&
@@ -590,6 +574,7 @@ export function scoreCrypto(
 			valuationState,
 			trendScore,
 			valuationScore,
+			valuationAvailable: mvrvVal != null,
 		},
 	};
 }

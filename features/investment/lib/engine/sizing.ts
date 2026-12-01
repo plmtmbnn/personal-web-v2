@@ -1,6 +1,8 @@
 import type { RegimeState } from "../../types";
 
 export interface SizingMandate {
+	riskCapitalBase: "allocated_trading_bucket";
+	tradingAllocationPct: number;
 	maxRiskPerTradePct: number;
 	maxPortfolioExposurePct: number;
 	cashTargetPct: number;
@@ -33,57 +35,67 @@ export function getSizingMandate(
 	switch (state) {
 		case "risk_on":
 			return {
+				riskCapitalBase: "allocated_trading_bucket",
+				tradingAllocationPct: 15,
 				maxRiskPerTradePct: 1.0,
 				maxPortfolioExposurePct: 15.0, // 100% of 15% tactical swing bucket
 				cashTargetPct: 40.0, // Baseline Safe Preservation Bucket
 				isTradingLocked: false,
-				label: "Aggressive Participation (Risk max 1.0% per setup)",
+				label: "Swing risk max 1% of the allocated trading bucket",
 				state: "risk_on",
 				dcaPace: "normal",
 			};
 
 		case "selective":
 			return {
+				riskCapitalBase: "allocated_trading_bucket",
+				tradingAllocationPct: 15,
 				maxRiskPerTradePct: 0.5,
 				maxPortfolioExposurePct: 10.0, // Scaled swing cap
 				cashTargetPct: 45.0,
 				isTradingLocked: false,
-				label: "Selective Allocation (Risk max 0.5% per setup)",
+				label: "Swing risk max 0.5% of the allocated trading bucket",
 				state: "selective",
 				dcaPace: "normal",
 			};
 
 		case "defensive":
 			return {
+				riskCapitalBase: "allocated_trading_bucket",
+				tradingAllocationPct: 15,
 				maxRiskPerTradePct: 0.0,
 				maxPortfolioExposurePct: 0.0, // Swing trading closed
 				cashTargetPct: 55.0,
 				isTradingLocked: true,
-				label: "Capital Preservation: Trading Closed (Half-Pace DCA)",
+				label: "New swing entries paused",
 				state: "defensive",
 				dcaPace: "half_pace",
 			};
 
 		case "stress":
 			return {
+				riskCapitalBase: "allocated_trading_bucket",
+				tradingAllocationPct: 15,
 				maxRiskPerTradePct: 0.0,
 				maxPortfolioExposurePct: 0.0,
 				cashTargetPct: 70.0,
 				isTradingLocked: true,
-				label: "TRADING FROZEN: Extreme Defense (Tranche Buy Only)",
+				label: "Stress: new swing entries paused",
 				state: "stress",
 				dcaPace: "tranche_only",
 			};
 
 		default:
 			return {
+				riskCapitalBase: "allocated_trading_bucket",
+				tradingAllocationPct: 15,
 				maxRiskPerTradePct: 0.0,
 				maxPortfolioExposurePct: 0.0,
 				cashTargetPct: 40.0,
 				isTradingLocked: true,
-				label: "DATA DEGRADED: Stand Aside",
+				label: "Insufficient evidence: new entries paused",
 				state: "insufficient",
-				dcaPace: "normal",
+				dcaPace: "paused",
 			};
 	}
 }

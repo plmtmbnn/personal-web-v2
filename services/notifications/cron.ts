@@ -291,7 +291,12 @@ export async function runRegimeAlerts() {
 	}
 
 	// 9. Soft Pre-Alert for Critical Catalysts (H-3 Weekday Window)
-	const criticalPreAlerts = getCriticalPreAlerts(engine.upcomingEvents, now);
+	const criticalPreAlerts =
+		engine.criticalPreAlerts ??
+		getCriticalPreAlerts(
+			engine.upcomingEvents,
+			new Date(engine.evaluatedAt ?? compass.fetchedAt),
+		);
 	const preAlertLines: string[] = [];
 	if (criticalPreAlerts.length > 0) {
 		for (const pa of criticalPreAlerts) {
@@ -309,7 +314,10 @@ export async function runRegimeAlerts() {
 		const nextWeekIso = getJakartaDateString(nextWeek);
 
 		const nearEvents = engine.upcomingEvents
-			.filter((e) => e.date >= todayIso && e.date <= nextWeekIso)
+			.filter(
+				(e) =>
+					e.verified && e.source && e.date >= todayIso && e.date <= nextWeekIso,
+			)
 			.slice(0, 3);
 
 		for (const ev of nearEvents) {
@@ -335,12 +343,12 @@ export async function runRegimeAlerts() {
 		),
 		formatRegimeLine(
 			"IHSG (IDX)",
-			engine.regimes.ihsg.state,
+			engine.permissions.ihsg.mandate?.state ?? "insufficient",
 			engine.regimes.ihsg.score,
 		),
 		formatRegimeLine(
 			"Crypto Majors",
-			engine.regimes.crypto.state,
+			engine.permissions.crypto.mandate?.state ?? "insufficient",
 			engine.regimes.crypto.score,
 		),
 	];

@@ -253,7 +253,7 @@ export default function StockpickSimulator({
 				{simulatorSubTab === "active" && (
 					<div className="flex flex-wrap items-center gap-2">
 						<span className="text-xs font-bold text-slate-600">
-							Portfolio Equity:
+							Investable equity (excluding emergency funds):
 						</span>
 						{[
 							{ label: "Rp 50M", value: 50_000_000 },

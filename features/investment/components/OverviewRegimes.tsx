@@ -171,10 +171,14 @@ export default function OverviewRegimes({
 													: "bg-slate-100 text-slate-800 border-slate-200"
 										}`}
 									>
-										{regime.dualAxis.valuationState}
+										{regime.dualAxis.valuationAvailable === false
+											? "unavailable"
+											: regime.dualAxis.valuationState}
 									</span>
 									<span className="text-xs font-bold text-slate-500 tabular-nums">
-										{regime.dualAxis.valuationScore}
+										{regime.dualAxis.valuationAvailable === false
+											? ""
+											: regime.dualAxis.valuationScore}
 									</span>
 								</div>
 							</div>

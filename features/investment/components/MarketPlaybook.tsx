@@ -10,11 +10,8 @@ import {
 } from "lucide-react";
 import type { MarketPlaybookScript } from "../data/playbooks";
 import type { RegimeState, InvestmentCompassData } from "../types";
-import { getSizingMandate } from "../lib/engine/sizing";
-import { checkVolatilityExpansion } from "../lib/indicators";
 
 import Link from "next/link";
-import { DEFAULT_THRESHOLDS } from "../config/thresholds";
 
 const getStateBadge = (state: RegimeState) => {
 	switch (state) {
@@ -33,7 +30,7 @@ const getStateBadge = (state: RegimeState) => {
 
 export default function MarketPlaybook({
 	playbooks,
-	compassData,
+	compassData: _compassData,
 	scores: _scores,
 }: {
 	playbooks: {
@@ -45,46 +42,8 @@ export default function MarketPlaybook({
 }) {
 	const renderScriptCard = (script: MarketPlaybookScript) => {
 		const isIhsg = script.market === "IHSG";
-		let tacticalAlert = null;
-
-		const mvrvVal =
-			compassData?.markets.cryptoOnChain?.mvrvRatio ??
-			compassData?.markets.cryptoOnChain?.mvrvZScore;
-		if (!isIhsg && mvrvVal != null) {
-			const mvrv = mvrvVal;
-			if (mvrv <= DEFAULT_THRESHOLDS.crypto.mvrv.accumulation) {
-				tacticalAlert = {
-					color: "emerald",
-					message: `Generational Spot Accumulation Triggered (MVRV: ${mvrv.toFixed(2)})`,
-					action: "Deploy spot tranches aggressively. Deep cycle value zone.",
-				};
-			} else if (mvrv >= DEFAULT_THRESHOLDS.crypto.mvrv.overheat) {
-				tacticalAlert = {
-					color: "rose",
-					message: `Historic Cycle Overheat (MVRV: ${mvrv.toFixed(2)})`,
-					action: "De-risk heavy altcoin exposure. Move towards stablecoins.",
-				};
-			}
-		}
-
-		const sizingMandate = getSizingMandate(script.state);
-
-		let volatilityAlert = null;
-		const historySymbol = isIhsg ? "^JKSE" : "BTC-USD";
-		const historySeries = compassData?.markets.history?.[historySymbol];
-		if (historySeries && historySeries.points.length > 30) {
-			const { isExpanded } = checkVolatilityExpansion(historySeries.points);
-			if (isExpanded) {
-				volatilityAlert = {
-					message: "Expanded volatility detected",
-					action:
-						"14-day volatility exceeds 1.5x baseline. Widen stop-losses and reduce position sizing to avoid chop.",
-					color: "amber",
-				};
-			}
-		}
-
-		const isCircuitBreakerActive = sizingMandate?.isTradingLocked ?? false;
+		const sizingMandate = script.mandate;
+		const isCircuitBreakerActive = sizingMandate?.isTradingLocked ?? true;
 
 		return (
 			<div
@@ -163,75 +122,22 @@ export default function MarketPlaybook({
 						</div>
 					)}
 
-					{/* Tactical Override Alert */}
-					{tacticalAlert && (
-						<div
-							className={`p-3.5 rounded-xl border flex items-start gap-2.5 shadow-sm ${
-								tacticalAlert.color === "rose"
-									? "bg-rose-50/50 border-rose-200"
-									: "bg-emerald-50/50 border-emerald-200"
-							}`}
-						>
-							<ShieldAlert
-								className={`w-4 h-4 shrink-0 mt-0.5 ${
-									tacticalAlert.color === "rose"
-										? "text-rose-700"
-										: "text-emerald-700"
-								}`}
-							/>
-							<div className="space-y-0.5">
-								<span
-									className={`text-xs font-bold block ${
-										tacticalAlert.color === "rose"
-											? "text-rose-800"
-											: "text-emerald-800"
-									}`}
-								>
-									{tacticalAlert.message}
-								</span>
-								<p
-									className={`text-xs font-semibold leading-relaxed ${
-										tacticalAlert.color === "rose"
-											? "text-rose-700"
-											: "text-emerald-700"
-									}`}
-								>
-									{tacticalAlert.action}
-								</p>
-							</div>
-						</div>
-					)}
-
-					{/* Volatility Alert */}
-					{volatilityAlert && !isCircuitBreakerActive && (
-						<div className="p-3.5 rounded-xl border flex items-start gap-2.5 shadow-sm bg-amber-50/50 border-amber-200">
-							<ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-800" />
-							<div className="space-y-0.5">
-								<span className="text-xs font-bold block text-amber-800">
-									{volatilityAlert.message}
-								</span>
-								<p className="text-xs font-semibold leading-relaxed text-amber-700">
-									{volatilityAlert.action}
-								</p>
-							</div>
-						</div>
-					)}
-
 					{/* Dos & Avoids Grid */}
 					<div
-						className={`grid ${sizingMandate?.isTradingLocked ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"} gap-3 pt-2`}
+						className={`grid ${isCircuitBreakerActive ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"} gap-3 pt-2`}
 					>
-						{sizingMandate?.isTradingLocked ? (
+						{isCircuitBreakerActive ? (
 							<div className="p-4 rounded-2xl bg-white border-2 border-rose-200/90 shadow-2xs flex flex-col items-center justify-center text-center space-y-2">
 								<div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0 shadow-2xs">
 									<ShieldAlert className="w-5 h-5" />
 								</div>
 								<div>
 									<h4 className="text-sm font-bold text-rose-950">
-										Trading paused
+										New swing entries paused
 									</h4>
 									<p className="text-xs font-semibold text-rose-700 mt-0.5">
-										Circuit breaker active. All tactical trading locked.
+										{script.entryReason ??
+											"Exits and risk reduction remain available."}
 									</p>
 								</div>
 							</div>
@@ -290,14 +196,14 @@ export default function MarketPlaybook({
 									</span>
 									{sizingMandate && (
 										<span className="px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200/80 text-xs font-bold text-indigo-900 tabular-nums">
-											Risk {sizingMandate.maxRiskPerTradePct}% | Exp{" "}
-											{sizingMandate.maxPortfolioExposurePct}%
+											Risk {sizingMandate.maxRiskPerTradePct}% of trading bucket
+											| Cap {sizingMandate.maxPortfolioExposurePct}%
 										</span>
 									)}
 								</div>
 								{sizingMandate && (
 									<Link
-										href={`/utils/stock-crypto-calculator?risk=${sizingMandate.maxRiskPerTradePct}`}
+										href="/utils/stock-crypto-calculator"
 										className="inline-flex min-h-11 items-center text-xs font-bold text-indigo-700 hover:text-indigo-900 underline underline-offset-2 shrink-0 self-start @[28rem]:self-auto cursor-pointer"
 									>
 										Position calculator

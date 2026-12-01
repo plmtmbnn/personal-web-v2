@@ -16,7 +16,7 @@ export function scoreIhsg(
 	const factors: RegimeFactor[] = [];
 	const contextFlags: string[] = [];
 
-	const activeSeasons = getActiveSeasonality();
+	const activeSeasons = getActiveSeasonality(new Date(data.fetchedAt));
 	const idSeason = activeSeasons.find((s) => s.market === "ID");
 	const hasSeasonality = Boolean(idSeason);
 	const hasMacroCarry = globalRegime.state !== "insufficient";

@@ -2,9 +2,77 @@ import type {
 	MarketRegimeScore,
 	PermissionsMatrixData,
 	MarketPermissions,
+	RegimeState,
 } from "../../types";
 import type { InvestmentThresholds } from "../../config/thresholds";
 import { getSizingMandate } from "./sizing";
+
+function applyTradingPolicy(
+	permissions: MarketPermissions,
+	regime: MarketRegimeScore,
+	global: MarketRegimeScore,
+	volatilityExpanded: boolean,
+): RegimeState {
+	const coreRisk = permissions.mandate?.maxRiskPerTradePct ?? 0;
+	const pace = permissions.mandate?.dcaPace;
+	let state =
+		regime.state === "insufficient"
+			? "insufficient"
+			: (regime.dualAxis?.trendState ?? regime.state);
+	if (global.state === "stress" && state !== "insufficient") state = "stress";
+	else if (
+		(global.state === "defensive" || volatilityExpanded) &&
+		state === "risk_on"
+	)
+		state = "selective";
+	if (
+		regime.id === "crypto" &&
+		(state === "risk_on" || state === "selective") &&
+		regime.factors.some(
+			(factor) => factor.key === "btc_200ma" && factor.direction === "bearish",
+		)
+	)
+		state = "defensive";
+	const mandate = getSizingMandate(state);
+	mandate.dcaPace = pace ?? "paused";
+	permissions.coreRiskPerTradePct = coreRisk;
+	permissions.mandate = mandate;
+	const active = state === "risk_on" || state === "selective";
+	permissions.swing = {
+		status: active
+			? state === "risk_on"
+				? "allowed"
+				: "selective"
+			: "not_allowed",
+		label: active
+			? state === "risk_on"
+				? "Allowed"
+				: "Selective"
+			: "New swing entries paused",
+		reason:
+			global.state === "stress"
+				? "Confirmed global stress blocks new swing entries. Exits and risk reduction remain available."
+				: active
+					? "Trend gate permits eligible setups. Verify the traded instrument's own trend and entry checks."
+					: "Trend or evidence restrictions block new swing entries. Exits and risk reduction remain available.",
+	};
+	permissions.scalp = {
+		...permissions.swing,
+		status:
+			!active || (regime.id === "crypto" && state === "selective")
+				? "not_allowed"
+				: permissions.swing.status,
+	};
+	if (permissions.scalp.status === "not_allowed") {
+		permissions.scalp.label = "New scalp entries paused";
+		if (active)
+			permissions.scalp.reason =
+				"Crypto scalping is unavailable in selective conditions. Swing setups require their own entry checks.";
+	}
+	permissions.riskPerTrade = `${mandate.maxRiskPerTradePct}% of the allocated trading bucket per setup`;
+	permissions.maxExposure = `${mandate.maxPortfolioExposurePct}% of total investable equity (tactical cap)`;
+	return state;
+}
 
 export function derivePermissions(
 	globalRegime: MarketRegimeScore,
@@ -221,6 +289,7 @@ export function derivePermissions(
 		};
 		ihsgMandate.dcaPace = "tranche_only";
 	}
+	applyTradingPolicy(ihsgPerms, ihsgRegime, globalRegime, isIhsgVolExpanded);
 
 	// 2. Crypto (BTC / ETH Majors) Permissions
 	let cryptoEffectiveState = cryptoRegime.state;
@@ -370,7 +439,7 @@ export function derivePermissions(
 		) {
 			cryptoPerms.dca.label = "Cycle Overheat (Trim)";
 			cryptoPerms.dca.reason =
-				"On-chain MVRV or sentiment is in Distribution Zone. Pause top-chasing DCA and scale partial profits into USDC/USDT.";
+				"Bitcoin MVRV is in Distribution Zone. Pause top-chasing DCA and scale partial profits into USDC/USDT.";
 		}
 	} else if (cryptoValState === "accumulation") {
 		if (cryptoEffectiveState === "stress") {
@@ -380,9 +449,16 @@ export function derivePermissions(
 		} else if (cryptoEffectiveState === "defensive") {
 			cryptoPerms.dca.label = "Asymmetric Value DCA";
 			cryptoPerms.dca.reason =
-				"Trend is risk-off, but on-chain MVRV/sentiment indicates deep value floor. Accumulate spot BTC tranches into cold storage.";
+				"Trend is risk-off, but Bitcoin MVRV indicates an accumulation band. Accumulate spot BTC tranches into cold storage.";
 		}
 	}
+
+	cryptoEffectiveState = applyTradingPolicy(
+		cryptoPerms,
+		cryptoRegime,
+		globalRegime,
+		isBtcVolExpanded,
+	);
 
 	// 3. Altcoin Gating Protocol
 	// Hard Gate: Altcoins are locked unless BTC is above 200D MA and Dominance is below cap
@@ -462,8 +538,10 @@ export function derivePermissions(
 					"Altcoins are momentum trading vehicles, not multi-cycle DCA assets.",
 			},
 			maxExposure: "Hard Cap <= 3.0% of Total Wealth",
-			riskPerTrade: "Risk max 0.5% per setup (Strict trailing stop)",
+			riskPerTrade: "Risk max 0.5% of the allocated trading bucket per setup",
 			mandate: {
+				riskCapitalBase: "allocated_trading_bucket",
+				tradingAllocationPct: 15,
 				maxRiskPerTradePct: 0.5,
 				maxPortfolioExposurePct: 3.0,
 				cashTargetPct: 40.0,
@@ -494,8 +572,10 @@ export function derivePermissions(
 				reason: "Never DCA into altcoins during consolidation.",
 			},
 			maxExposure: "Hard Cap <= 1.5% of Total Wealth (Top 10 Majors Spot Only)",
-			riskPerTrade: "Risk max 0.25% per setup (Tight stop)",
+			riskPerTrade: "Risk max 0.25% of the allocated trading bucket per setup",
 			mandate: {
+				riskCapitalBase: "allocated_trading_bucket",
+				tradingAllocationPct: 15,
 				maxRiskPerTradePct: 0.25,
 				maxPortfolioExposurePct: 1.5,
 				cashTargetPct: 45.0,
@@ -592,6 +672,55 @@ export function derivePermissions(
 		);
 	}
 
+	for (const [regime, permission] of [
+		[ihsgRegime, ihsgPerms],
+		[cryptoRegime, cryptoPerms],
+	] as const) {
+		if (regime.state === "insufficient") {
+			permission.dca = {
+				status: "paused",
+				label: "Paused",
+				reason: "Current market evidence is insufficient.",
+			};
+			if (permission.mandate) permission.mandate.dcaPace = "paused";
+		} else if (regime.dualAxis?.valuationState === "distribution") {
+			permission.dca = {
+				status: "paused",
+				label: "Valuation caution",
+				reason:
+					"Pause fresh discretionary accumulation while valuation is stretched. Review the investment thesis separately.",
+			};
+			if (permission.mandate) permission.mandate.dcaPace = "paused";
+		}
+		if (
+			regime.id === "crypto" &&
+			regime.state !== "insufficient" &&
+			regime.dualAxis?.valuationAvailable === false
+		) {
+			permission.dca = {
+				status: "selective",
+				label: "Existing schedule only",
+				reason:
+					"Bitcoin valuation is unavailable. Follow only an independently authorized core schedule at the existing pace. No valuation-based buy or acceleration.",
+			};
+		}
+		if (
+			permission.mandate &&
+			permission.dca.status !== "paused" &&
+			(permission.dca.label === "Value Tranches (Discount)" ||
+				permission.dca.label === "Asymmetric Value DCA")
+		)
+			permission.mandate.dcaPace = "tranche_only";
+		if (permission.mandate?.dcaPace === "tranche_only")
+			permission.dca = {
+				status: "selective",
+				label: "Tranche plan only",
+				reason:
+					"Use only predetermined investment tranches. New swing permissions are assessed separately.",
+			};
+	}
+
+	if (altcoinPerms.mandate) altcoinPerms.mandate.dcaPace = "paused";
 	return {
 		ihsg: ihsgPerms,
 		crypto: cryptoPerms,

@@ -1,7 +1,7 @@
-# Investment Compass source reliability, model 4.0.0
+# Investment Compass source reliability, model 4.1.0
 
-The investment strategy and score thresholds remain unchanged. The 100-point
-factor budget is established before data availability is checked. Missing macro
+Factor score thresholds remain unchanged. Decision and risk-base corrections
+are listed below. The 100-point factor budget is established before data availability is checked. Missing macro
 carry no longer increases the weights of surviving local factors. Carry coverage
 also reflects the coverage of its upstream Global regime.
 
@@ -63,3 +63,54 @@ Unit and component fixtures cover source parsing, provider fallbacks, retired
 entries, missing evidence, partial refreshes, IDX session rollover, coverage
 boundaries, and permission restrictions. Local live adapter checks on
 2026-11-18 confirmed BI policy rate, CPI, and stablecoin observations.
+
+## Decision corrections, model 4.1.0
+
+New swing permissions use the evidence-limited trend gate. Confirmed Global
+stress blocks new swings, including altcoins, while exits and reductions stay
+available. Fresh VIX at or above the configured panic threshold produces a
+warning; it has no separate lock or sizing cap. Its macro score contribution
+remains. The final mandate feeds playbooks, the IDX bridge, paper checks and
+notification summaries. Instrument setup checks remain separate from the market
+trend gate.
+
+Tactical risk is a percentage of the allocated trading bucket. With the current
+15% allocation, 1% risk means 0.15% of total investable equity, and 0.5% means
+0.075%. Exposure caps remain percentages of total investable equity and do not
+change that risk denominator. Account equity excludes emergency reserves. Core
+paper sizing retains its prior independent risk calculation and 45% capacity.
+The 40/45/15 allocation is a baseline pending validation, not an optimized result.
+
+Bitcoin MVRV determines Bitcoin valuation; Fear & Greed remains sentiment.
+Missing, non-finite or non-positive MVRV makes valuation unavailable; it cannot
+create a valuation buy or accelerate an independently authorized core schedule. Bitcoin implied valuation bands do not value
+ETH or other tokens. DCA labels, statuses and pace agree, including conditional
+tranches and valuation pauses. Valuation never reopens a closed swing gate.
+
+Assessment time comes from the snapshot, including seasonality, halving-cycle
+weights and calendar alerts. Model and calendar versions are saved in the output.
+Use saved historical outputs for historical review rather than relabeling them
+with the new model. Old records and realized P&L are not migrated. The aggregate
+Next cache key is versioned independently from source caches.
+
+New paper entries and exposure increases require model 4.1.0, an assessment no
+older than 24 hours and current matching IDX session evidence. Missing data,
+closed permissions, invalid stops, risk excess and capacity excess cannot be
+overridden. Existing documented paper exceptions remain available for liquidity
+and net reward-to-risk. New version 2 decision records include their model,
+capital base and risk budget; version 1 records remain readable.
+
+Calendar version `2026-12-01` uses the Federal Reserve's published 2026 and 2027
+rate-decision schedule. Only explicitly listed meetings are included; future
+dates remain subject to revision. Recurrences for other releases are labeled
+estimates and cannot create critical pre-alerts or notification catalysts.
+The December 2026 decision is December 9 at 19:00 UTC, December 10 at 02:00 WIB.
+Sources: [FOMC calendars](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)
+and [December 2026 releases](https://www.federalreserve.gov/newsevents/2026-December.htm).
+Refresh this versioned schedule when official dates change; preserve saved
+calendar outputs for historical review.
+
+This stage adds no broker execution, database migration, credential, dependency,
+cron job or schedule change. Performance validation and allocation/US-equity
+expansion remain later stages. Software regression tests do not establish
+investment returns or a trading edge.

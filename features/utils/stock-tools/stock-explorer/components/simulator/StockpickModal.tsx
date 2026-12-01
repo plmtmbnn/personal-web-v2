@@ -23,6 +23,7 @@ import { calculateStockTradePlan } from "../../utils/opportunityPredicates";
 import {
 	ENTRY_CHECK_LABELS,
 	evaluatePaperEntry,
+	hasBlockingEntryChecks,
 	type EntryRequest,
 } from "../../utils/paper-risk";
 import { jakartaDate, sessionDate } from "@/services/market-data/provenance";
@@ -91,7 +92,6 @@ export default function StockpickModal({
 
 	const [overrideReason, setOverrideReason] = useState("");
 	const [saving, setSaving] = useState(false);
-	const activeRiskPct = compassBridge?.riskPerTradePct ?? 0;
 
 	// Synchronize initial state when modal opens
 	useEffect(() => {
@@ -274,6 +274,12 @@ export default function StockpickModal({
 			(stopLossPrice && (!Number.isFinite(numStop) || numStop <= 0))
 		) {
 			setError("Enter positive stop and target prices, or leave them blank.");
+			return;
+		}
+		if (!pickToEdit && hasBlockingEntryChecks(checks.failed)) {
+			setError(
+				"Current data, permission, valid stops, risk and capacity limits are required.",
+			);
 			return;
 		}
 		if (!pickToEdit && checks.failed.length && !overrideReason.trim()) {
@@ -475,9 +481,9 @@ export default function StockpickModal({
 										type="button"
 										onClick={() => setQuantityLots(recommendedLots)}
 										className="min-h-11 text-xs font-bold text-indigo-700 hover:text-indigo-900 bg-indigo-50 px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
-										title={`Size for ${activeRiskPct}% Compass risk on ${fmtIDRPrice(accountEquityIdr)} equity`}
+										title={`Risk budget ${fmtIDRPrice(checks.riskBudgetIdr)} on ${fmtIDRPrice(checks.riskCapitalIdr)} ${checks.riskCapitalBase === "allocated_trading_bucket" ? "allocated trading bucket" : "investable equity"}`}
 									>
-										Risk-Size: {recommendedLots} lots ({activeRiskPct}% risk)
+										Risk-Size: {recommendedLots} lots
 									</button>
 								)}
 							</div>
@@ -624,6 +630,16 @@ export default function StockpickModal({
 						<h3 className="text-sm font-semibold text-slate-900">
 							Paper entry checks
 						</h3>
+						<p className="text-xs text-slate-600">
+							Modeled loss at planned stop:{" "}
+							{fmtIDRPrice(checks.plannedLossIdr ?? 0)}. Risk budget:{" "}
+							{fmtIDRPrice(checks.riskBudgetIdr)} from{" "}
+							{fmtIDRPrice(checks.riskCapitalIdr)}{" "}
+							{checks.riskCapitalBase === "allocated_trading_bucket"
+								? "allocated trading bucket"
+								: "investable equity"}
+							. Fees and slippage included.
+						</p>
 						{checks.failed.length ? (
 							<ul className="list-disc space-y-1 pl-5 text-sm text-amber-900">
 								{checks.failed.map((check) => (
@@ -633,17 +649,19 @@ export default function StockpickModal({
 						) : (
 							<p className="text-sm text-emerald-800">All checks passed.</p>
 						)}
-						{!pickToEdit && checks.failed.length > 0 && (
-							<label className="block text-sm text-slate-700">
-								Reason for proceeding with failed checks
-								<textarea
-									className="mt-1 min-h-16 w-full rounded-xl border border-slate-300 p-2 focus-visible:outline-2 focus-visible:outline-indigo-600"
-									value={overrideReason}
-									maxLength={500}
-									onChange={(event) => setOverrideReason(event.target.value)}
-								/>
-							</label>
-						)}
+						{!pickToEdit &&
+							checks.failed.length > 0 &&
+							!hasBlockingEntryChecks(checks.failed) && (
+								<label className="block text-sm text-slate-700">
+									Reason for accepting liquidity or reward-to-risk exceptions
+									<textarea
+										className="mt-1 min-h-16 w-full rounded-xl border border-slate-300 p-2 focus-visible:outline-2 focus-visible:outline-indigo-600"
+										value={overrideReason}
+										maxLength={500}
+										onChange={(event) => setOverrideReason(event.target.value)}
+									/>
+								</label>
+							)}
 					</div>
 
 					{/* Modal Footer Actions */}

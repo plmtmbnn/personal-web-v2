@@ -8,10 +8,11 @@ const stubs = vi.hoisted(() => ({
 	insert: vi.fn(),
 	update: vi.fn(),
 	fetchMarket: vi.fn(),
+	compass: vi.fn(),
 }));
 vi.mock("@/features/auth/actions", () => ({ checkAdmin: stubs.authorized }));
 vi.mock("@/features/investment/actions", () => ({
-	getCachedInvestmentCompass: vi.fn().mockResolvedValue(null),
+	getCachedInvestmentCompass: stubs.compass,
 }));
 vi.mock("@/lib/core/redis", () => ({
 	getStockDataSnapshot: stubs.fetchMarket,
@@ -80,6 +81,7 @@ describe("paper trade persistence", () => {
 		stubs.lookup.mockResolvedValue({ data: null });
 		stubs.holdings.mockResolvedValue({ data: [] });
 		stubs.fetchMarket.mockResolvedValue(null);
+		stubs.compass.mockResolvedValue(null);
 		vi.useFakeTimers();
 		vi.setSystemTime(new Date("2026-11-13T11:00:00Z"));
 	});
@@ -95,7 +97,7 @@ describe("paper trade persistence", () => {
 		expect(stubs.fetchMarket).not.toHaveBeenCalled();
 	});
 
-	it("rechecks missing context and saves reviewable failed checks only with a reason", async () => {
+	it("rejects missing context even with an override reason", async () => {
 		const request = { equityIdr: 10e6 };
 		expect((await saveCloudStockPickAction(pick, request)).success).toBe(false);
 		expect(stubs.insert).not.toHaveBeenCalled();
@@ -103,15 +105,80 @@ describe("paper trade persistence", () => {
 			...request,
 			overrideReason: "Testing an entry without a current quote.",
 		});
-		expect(saved.data?.decision).toMatchObject({
-			regime: "insufficient",
-			snapshotId: null,
-			overrideReason: "Testing an entry without a current quote.",
-			failed: expect.arrayContaining(["data", "regime", "size"]),
+		expect(saved.success).toBe(false);
+		expect(stubs.insert).not.toHaveBeenCalled();
+	});
+
+	it("records the actual trading-bucket risk basis for a current permitted entry", async () => {
+		const permission = { status: "allowed", label: "Allowed", reason: "" };
+		stubs.compass.mockResolvedValue({
+			fetchedAt: "2026-11-13T10:00:00Z",
+			sources: {},
+			markets: { ihsgFlows: { asOf: "2026-11-13" } },
+			engineOutput: {
+				modelVersion: "4.1.0",
+				regimes: { ihsg: { state: "risk_on", score: 70, headline: "" } },
+				permissions: {
+					ihsg: {
+						dca: permission,
+						swing: permission,
+						scalp: permission,
+						coreRiskPerTradePct: 1,
+						mandate: {
+							state: "risk_on",
+							maxPortfolioExposurePct: 15,
+							maxRiskPerTradePct: 1,
+							isTradingLocked: false,
+							riskCapitalBase: "allocated_trading_bucket",
+							tradingAllocationPct: 15,
+						},
+					},
+				},
+			},
 		});
-		expect(stubs.insert).toHaveBeenCalledWith(
-			expect.objectContaining({ trade_decision: saved.data?.decision }),
-		);
+		stubs.fetchMarket.mockResolvedValue({
+			origin: "live",
+			retrievedAt: "2026-11-13T10:00:00Z",
+			data: [{ StockCode: "BBCA", Date: "2026-11-13", Value: 5e9 }],
+		});
+		const saved = await saveCloudStockPickAction(pick, { equityIdr: 10e6 });
+		expect(saved.success).toBe(true);
+		expect(saved.data?.decision).toMatchObject({
+			version: 2,
+			modelVersion: "4.1.0",
+			riskCapitalBase: "allocated_trading_bucket",
+			equityIdr: 10e6,
+			riskCapitalIdr: 1.5e6,
+			riskBudgetIdr: 15_000,
+			tradingAllocationPct: 15,
+		});
+	});
+
+	it("allows a legacy holding reduction without current market data but blocks adding exposure", async () => {
+		stubs.lookup.mockResolvedValue({
+			data: {
+				id: pick.id,
+				status: "active",
+				stock_code: "BBCA",
+				buy_price: 1000,
+				quantity_lots: 2,
+				stop_loss_price: 950,
+				entry_date: pick.entryDate,
+				updated_at: "2026-11-13T10:00:00Z",
+			},
+		});
+		expect((await saveCloudStockPickAction(pick)).success).toBe(true);
+		expect(stubs.fetchMarket).not.toHaveBeenCalled();
+		stubs.update.mockClear();
+		expect(
+			(
+				await saveCloudStockPickAction(
+					{ ...pick, quantityLots: 3 },
+					{ equityIdr: 10e6, overrideReason: "Add" },
+				)
+			).success,
+		).toBe(false);
+		expect(stubs.update).not.toHaveBeenCalled();
 	});
 
 	it("closes an active pick with unavailable market data and computes net results from the fill", async () => {

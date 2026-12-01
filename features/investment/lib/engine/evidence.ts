@@ -1,7 +1,7 @@
 import type { MarketRegimeScore } from "../../types";
 import type { InvestmentThresholds } from "../../config/thresholds";
 
-export const MODEL_VERSION = "4.0.0";
+export const MODEL_VERSION = "4.1.0";
 
 const expected = {
 	global: [

@@ -230,6 +230,7 @@ export interface MarketRegimeScore {
 		valuationState: "accumulation" | "fair" | "distribution" | "neutral";
 		trendScore: number;
 		valuationScore: number;
+		valuationAvailable?: boolean;
 	};
 }
 
@@ -240,6 +241,8 @@ export type ActionPermission =
 	| "paused";
 
 export interface SizingMandateDetails {
+	riskCapitalBase?: "allocated_trading_bucket";
+	tradingAllocationPct?: number;
 	maxRiskPerTradePct: number;
 	maxPortfolioExposurePct: number;
 	cashTargetPct: number;
@@ -250,6 +253,7 @@ export interface SizingMandateDetails {
 }
 
 export interface MarketPermissions {
+	coreRiskPerTradePct?: number;
 	scalp: { status: ActionPermission; label: string; reason: string };
 	swing: { status: ActionPermission; label: string; reason: string };
 	dca: { status: ActionPermission; label: string; reason: string };
@@ -277,6 +281,8 @@ export interface CompassAlert {
 
 export interface CompassOutput {
 	modelVersion?: string;
+	calendarVersion?: string;
+	calendarNote?: string;
 	evaluatedAt?: string;
 	regimes: {
 		global: MarketRegimeScore;

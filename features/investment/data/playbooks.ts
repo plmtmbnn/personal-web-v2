@@ -3,6 +3,7 @@ import type {
 	MarketRegimeScore,
 	PermissionsMatrixData,
 	RegimeState,
+	SizingMandateDetails,
 } from "../types";
 import {
 	DEFAULT_THRESHOLDS,
@@ -18,6 +19,8 @@ export interface PlaybookKeyLevel {
 
 export interface MarketPlaybookScript {
 	market: "IHSG" | "Crypto";
+	mandate?: SizingMandateDetails;
+	entryReason?: string;
 	state: RegimeState;
 	posture: string;
 	headline: string;
@@ -326,7 +329,7 @@ export function buildDynamicPlaybooks(
 
 	let ihsgTranchePlan = baseIhsg.tranchePlan;
 	if (
-		(ihsgEffectiveState === "defensive" || ihsgEffectiveState === "stress") &&
+		permissions.ihsg.mandate?.dcaPace === "tranche_only" &&
 		(ihsgMa200 != null || dd10Level != null || ihsgMa50 != null)
 	) {
 		const t1 =
@@ -405,10 +408,13 @@ export function buildDynamicPlaybooks(
 	const btcHistory = data.markets.history?.["BTC-USD"]?.points ?? [];
 	const btcMa50 = sma(btcHistory, 50);
 	const btcMa200 = sma(btcHistory, 200);
-	const mvrvVal =
+	const mvrvInput =
 		data.markets.cryptoOnChain?.mvrvRatio ??
-		data.markets.cryptoOnChain?.mvrvZScore ??
-		null;
+		data.markets.cryptoOnChain?.mvrvZScore;
+	const mvrvVal =
+		mvrvInput != null && Number.isFinite(mvrvInput) && mvrvInput > 0
+			? mvrvInput
+			: null;
 	const impliedRealizedPrice =
 		btcPrice != null && mvrvVal != null && mvrvVal > 0
 			? btcPrice / mvrvVal
@@ -439,14 +445,14 @@ export function buildDynamicPlaybooks(
 	}
 	if (realizedFloor != null) {
 		cryptoKeyLevels.push({
-			label: `MVRV ${thresholds.crypto.mvrv.accumulation.toFixed(1)}x Floor`,
+			label: `BTC MVRV ${thresholds.crypto.mvrv.accumulation.toFixed(1)}x Band`,
 			value: `$${realizedFloor.toLocaleString("en-US")}`,
 			tone: "positive",
 		});
 	}
 	if (overheatBand != null) {
 		cryptoKeyLevels.push({
-			label: `MVRV ${thresholds.crypto.mvrv.overheat.toFixed(1)}x Top`,
+			label: `BTC MVRV ${thresholds.crypto.mvrv.overheat.toFixed(1)}x Band`,
 			value: `$${overheatBand.toLocaleString("en-US")}`,
 			tone:
 				mvrvVal != null && mvrvVal >= thresholds.crypto.mvrv.overheat
@@ -457,8 +463,7 @@ export function buildDynamicPlaybooks(
 
 	let cryptoTranchePlan = baseCrypto.tranchePlan;
 	if (
-		(cryptoEffectiveState === "defensive" ||
-			cryptoEffectiveState === "stress") &&
+		permissions.crypto.mandate?.dcaPace === "tranche_only" &&
 		(btcMa200 != null || realizedFloor != null)
 	) {
 		const c1 =
@@ -468,7 +473,7 @@ export function buildDynamicPlaybooks(
 		const c2 =
 			realizedFloor != null
 				? `1.0x Realized Floor ($${realizedFloor.toLocaleString("en-US")})`
-				: "200-week MA / MVRV 1.0x floor";
+				: "independently predetermined support (MVRV band unavailable)";
 		const c3 =
 			btcMa200 != null
 				? `Weekly Reclaim > $${Math.round(btcMa200).toLocaleString("en-US")}`
@@ -487,12 +492,22 @@ export function buildDynamicPlaybooks(
 		cryptoInvalidation = `${baseCrypto.invalidation} (50D MA Pivot: $${Math.round(btcMa50).toLocaleString("en-US")})`;
 	}
 
-	const cryptoLiveSummary = `Dual-Axis Stance: Trend Gate is ${cryptoEffectiveState.replace("_", " ").toUpperCase()} (${regimes.crypto.dualAxis?.trendScore ?? regimes.crypto.score}/100) | On-Chain Valuation is ${(regimes.crypto.dualAxis?.valuationState ?? "neutral").toUpperCase()} (${regimes.crypto.dualAxis?.valuationScore ?? 50}/100) | DCA Pace: ${permissions.crypto.dca.label}.`;
+	const cryptoValuation =
+		regimes.crypto.dualAxis?.valuationAvailable === false
+			? "UNAVAILABLE"
+			: `${(regimes.crypto.dualAxis?.valuationState ?? "neutral").toUpperCase()} (${regimes.crypto.dualAxis?.valuationScore ?? 50}/100)`;
+	const cryptoLiveSummary = `Dual-Axis Stance: Trend Gate is ${cryptoEffectiveState.replace("_", " ").toUpperCase()} (${regimes.crypto.dualAxis?.trendScore ?? regimes.crypto.score}/100) | Bitcoin MVRV valuation is ${cryptoValuation} | DCA Pace: ${permissions.crypto.dca.label}.`;
 
 	return {
 		ihsg: {
 			...baseIhsg,
-			tranchePlan: ihsgTranchePlan,
+			mandate: permissions.ihsg.mandate,
+			entryReason: permissions.ihsg.swing.reason,
+			sizing: `${permissions.ihsg.riskPerTrade}. Exposure cap: ${permissions.ihsg.maxExposure}. Core accumulation: ${permissions.ihsg.dca.label}.`,
+			tranchePlan:
+				permissions.ihsg.mandate?.dcaPace === "tranche_only"
+					? ihsgTranchePlan
+					: undefined,
 			invalidation: ihsgInvalidation,
 			focusSectors: ihsgFocusSectors,
 			liveSummary: ihsgLiveSummary,
@@ -500,7 +515,13 @@ export function buildDynamicPlaybooks(
 		},
 		crypto: {
 			...baseCrypto,
-			tranchePlan: cryptoTranchePlan,
+			mandate: permissions.crypto.mandate,
+			entryReason: permissions.crypto.swing.reason,
+			sizing: `${permissions.crypto.riskPerTrade}. Exposure cap: ${permissions.crypto.maxExposure}. Core accumulation: ${permissions.crypto.dca.label}.`,
+			tranchePlan:
+				permissions.crypto.mandate?.dcaPace === "tranche_only"
+					? cryptoTranchePlan
+					: undefined,
 			invalidation: cryptoInvalidation,
 			liveSummary: cryptoLiveSummary,
 			keyLevels: cryptoKeyLevels.length > 0 ? cryptoKeyLevels : undefined,

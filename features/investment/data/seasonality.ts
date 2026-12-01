@@ -83,7 +83,7 @@ import { getHalvingCyclePhase } from "../lib/indicators";
  * Gets currently active seasonal windows based on current month and halving cycle phase.
  */
 export function getActiveSeasonality(now = new Date()): SeasonalityWindow[] {
-	const currentMonth = now.getMonth() + 1; // 1-12
+	const currentMonth = now.getUTCMonth() + 1; // 1-12
 	const halving = getHalvingCyclePhase(now);
 
 	return SEASONALITY_WINDOWS.filter((w) => w.months.includes(currentMonth)).map(

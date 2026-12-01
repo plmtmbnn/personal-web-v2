@@ -1,3 +1,22 @@
+export const CALENDAR_VERSION = "2026-12-01";
+const FOMC_SOURCE =
+	"https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm";
+const FOMC_DECEMBER_SOURCE =
+	"https://www.federalreserve.gov/newsevents/2026-December.htm";
+const FOMC_DECISIONS: Record<number, string[]> = {
+	2026: [
+		"01-28",
+		"03-18",
+		"04-29",
+		"06-17",
+		"07-29",
+		"09-16",
+		"10-28",
+		"12-09",
+	],
+	2027: ["01-27", "03-17", "04-28", "06-09", "07-28", "09-15", "10-27"],
+};
+
 export type MarketTarget = "Global" | "US" | "ID" | "Crypto";
 export type EventImpact = "Critical" | "High" | "Medium";
 
@@ -8,6 +27,10 @@ export interface MacroCalendarEvent {
 	market: MarketTarget;
 	impact: EventImpact;
 	notes: string;
+	verified?: boolean;
+	scheduledAt?: string;
+	source?: string;
+	calendarVersion?: string;
 }
 
 /**
@@ -139,22 +162,22 @@ export function generateRecurrentEvents(
 				"Deribit and CME options & futures settlement. Post-expiry volatility unwind historically triggers momentum continuation.",
 		});
 
-		// 4. FOMC Meetings (8 scheduled yearly meetings)
-		const fomcMonths = [1, 3, 5, 6, 7, 9, 11, 12];
-		if (fomcMonths.includes(monthNum)) {
-			// Approximated: 3rd Wednesday for quarterly projection meetings (Mar, Jun, Sep, Dec), 4th for Jan, 2nd for others
-			const nthWed = [3, 6, 9, 12].includes(monthNum) ? 3 : m === 0 ? 4 : 2;
-			const fomcDate = getNthWeekdayOfMonth(y, m, 3, nthWed);
+		const decision = FOMC_DECISIONS[y]?.find(
+			(date) => Number(date.slice(0, 2)) === monthNum,
+		);
+		if (decision) {
+			const date = `${y}-${decision}`;
 			events.push({
 				id: `fomc-${y}-${monthNum}`,
-				date: toIsoDate(fomcDate),
-				title: [3, 6, 9, 12].includes(monthNum)
-					? "FOMC Rate Decision & Economic Projections (Dot Plot)"
-					: "FOMC Rate Decision & Press Conference",
+				date,
+				title: "FOMC Rate Decision & Press Conference",
 				market: "US",
 				impact: "Critical",
 				notes:
-					"Federal Reserve interest rate policy, balance sheet runoff pacing, and economic projections.",
+					"Official published schedule. Future meetings remain subject to Federal Reserve confirmation and revision.",
+				verified: true,
+				source: date === "2026-12-09" ? FOMC_DECEMBER_SOURCE : FOMC_SOURCE,
+				scheduledAt: date === "2026-12-09" ? "2026-12-09T19:00:00Z" : undefined,
 			});
 		}
 
@@ -206,7 +229,11 @@ export function generateRecurrentEvents(
 		}
 	}
 
-	return events;
+	return events.map((event) => ({
+		...event,
+		verified: event.verified ?? false,
+		calendarVersion: CALENDAR_VERSION,
+	}));
 }
 
 /**
@@ -271,9 +298,14 @@ export function getCriticalPreAlerts(
 	const preAlerts: CriticalPreAlert[] = [];
 
 	for (const ev of allEvents) {
-		if (ev.impact !== "Critical") continue;
+		if (ev.impact !== "Critical" || !ev.verified || !ev.source) continue;
 
-		const weekdays = getWeekdayDistance(ev.date, todayStr);
+		if (ev.scheduledAt && Date.parse(ev.scheduledAt) < baseDate.getTime())
+			continue;
+		const eventDate = ev.scheduledAt
+			? getJakartaDateString(new Date(ev.scheduledAt))
+			: ev.date;
+		const weekdays = getWeekdayDistance(eventDate, todayStr);
 		if (weekdays === null || weekdays > 3) continue;
 
 		// Explain how it specifically impacts IHSG and Crypto
@@ -321,7 +353,14 @@ export function getUpcomingEvents(
 
 	return events
 		.filter((ev) => {
-			if (ev.date < todayStr) return false;
+			const eventDate = ev.scheduledAt
+				? getJakartaDateString(new Date(ev.scheduledAt))
+				: ev.date;
+			if (
+				eventDate < todayStr ||
+				(ev.scheduledAt && Date.parse(ev.scheduledAt) < now.getTime())
+			)
+				return false;
 			if (
 				marketFilter &&
 				marketFilter !== "Global" &&

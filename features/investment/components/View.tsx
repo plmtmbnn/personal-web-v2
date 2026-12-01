@@ -634,7 +634,10 @@ export default function InvestmentCompassView({
 					aria-label="Market calendar"
 					className="scroll-mt-24"
 				>
-					<EventCalendar />
+					<EventCalendar
+						assessment={engineOutput}
+						assessmentTime={data?.fetchedAt}
+					/>
 				</section>
 
 				{/* Disclaimer Footer */}

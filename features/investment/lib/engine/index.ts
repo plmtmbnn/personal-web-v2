@@ -11,7 +11,11 @@ import { derivePermissions } from "./permissions";
 import { deriveAlerts } from "./alerts";
 import { buildDynamicPlaybooks } from "../../data/playbooks";
 import { getActiveSeasonality } from "../../data/seasonality";
-import { getUpcomingEvents, getCriticalPreAlerts } from "../../data/events";
+import {
+	CALENDAR_VERSION,
+	getUpcomingEvents,
+	getCriticalPreAlerts,
+} from "../../data/events";
 import { getHalvingCyclePhase, realizedVol, sma } from "../indicators";
 import { enforceEvidence, MODEL_VERSION } from "./evidence";
 
@@ -19,6 +23,9 @@ export function computeCompass(
 	input: InvestmentCompassData,
 	thresholds: InvestmentThresholds = DEFAULT_THRESHOLDS,
 ): CompassOutput {
+	const asOf = new Date(input.fetchedAt);
+	if (!Number.isFinite(asOf.getTime()))
+		throw new Error("Compass assessment time is invalid");
 	const data = currentMarketInputs(input);
 	// 1. Score Global Macro Liquidity
 	const globalRegime = enforceEvidence(
@@ -84,6 +91,8 @@ export function computeCompass(
 				label: "Paused",
 				reason: regime.diagnosis,
 			};
+			const mandate = permissions[regime.id].mandate;
+			if (mandate) mandate.dcaPace = "paused";
 		}
 	}
 
@@ -103,13 +112,23 @@ export function computeCompass(
 	const alerts = deriveAlerts(data, thresholds);
 
 	// 8. Static & Cycle Context
-	const activeSeasonality = getActiveSeasonality();
-	const upcomingEvents = getUpcomingEvents(6);
-	const criticalPreAlerts = getCriticalPreAlerts(upcomingEvents);
-	const halvingCycle = getHalvingCyclePhase();
+	const activeSeasonality = getActiveSeasonality(asOf);
+	const upcomingEvents = getUpcomingEvents(60, undefined, asOf);
+	const criticalPreAlerts = getCriticalPreAlerts(upcomingEvents, asOf);
+	const halvingCycle = getHalvingCyclePhase(asOf);
 
 	return {
 		modelVersion: MODEL_VERSION,
+		calendarVersion: CALENDAR_VERSION,
+		calendarNote:
+			input.fetchedAt.slice(0, 10) < CALENDAR_VERSION
+				? `Recomputed with calendar revision ${CALENDAR_VERSION}. The historical schedule revision is unavailable; use the saved output for original event evidence.`
+				: !upcomingEvents.some(
+							(event) =>
+								event.verified && event.date >= input.fetchedAt.slice(0, 10),
+						)
+					? "No verified FOMC dates are available in this window. Recurrence estimates are context only."
+					: undefined,
 		evaluatedAt: input.fetchedAt,
 		regimes: {
 			global: globalRegime,

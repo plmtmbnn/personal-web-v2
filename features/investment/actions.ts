@@ -880,6 +880,6 @@ export async function getInvestmentCompass(
 
 export const getCachedInvestmentCompass = unstable_cache(
 	async () => getInvestmentCompass(false),
-	["investment-compass-data-v4"],
+	["investment-compass-data-v4.1"],
 	{ revalidate: 60, tags: ["compass-data"] },
 );

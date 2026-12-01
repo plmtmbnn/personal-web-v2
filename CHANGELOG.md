@@ -1,3 +1,10 @@
+## [0.135.2](https://github.com/plmtmbnn/personal-web-v2/compare/v0.135.1...v0.135.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **investment:** align Compass decisions and trading risk ([cfd76c5](https://github.com/plmtmbnn/personal-web-v2/commit/cfd76c5fa2023d71accb306f676d372aeeca9175))
+
 ## [0.135.1](https://github.com/plmtmbnn/personal-web-v2/compare/v0.135.0...v0.135.1) (2026-12-01)
 
 

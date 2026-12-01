@@ -57,7 +57,7 @@ export function LiverpoolSkeleton() {
 					className="flex items-start justify-between gap-3"
 				>
 					<div>
-						<div className="h-4 w-28 rounded bg-slate-200" />
+						<div className="h-11 w-28 rounded bg-slate-200" />
 						<div className="mt-2 h-7 w-36 rounded bg-slate-200 sm:mt-3 sm:h-8 sm:w-64" />
 					</div>
 					<div className="h-11 w-24 rounded-xl bg-slate-200" />

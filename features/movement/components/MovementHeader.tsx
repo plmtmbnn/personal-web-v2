@@ -157,46 +157,52 @@ export default function MovementHeader({
 			</div>
 
 			{/* Minimalist Frameless Navigation Tabs */}
-			<div className="flex items-center gap-1 p-1 bg-slate-100/80 rounded-2xl border border-slate-200/60 max-w-md">
+			<fieldset
+				aria-label="Movement views"
+				className="flex min-w-0 flex-wrap items-center gap-1 p-1 bg-slate-100/80 rounded-2xl border border-slate-200/60 max-w-md"
+			>
 				<button
 					type="button"
 					onClick={() => onTabChange("today")}
-					className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+					aria-pressed={activeTab === "today"}
+					className={`grow shrink-0 min-h-11 whitespace-nowrap flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer active:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
 						activeTab === "today"
 							? "bg-white text-slate-900 shadow-xs"
 							: "text-slate-600 hover:text-slate-900"
 					}`}
 				>
-					<Activity className="w-3.5 h-3.5" />
+					<Activity aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
 					<span>Today's Routine</span>
 				</button>
 
 				<button
 					type="button"
 					onClick={() => onTabChange("library")}
-					className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+					aria-pressed={activeTab === "library"}
+					className={`grow shrink-0 min-h-11 whitespace-nowrap flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer active:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
 						activeTab === "library"
 							? "bg-white text-slate-900 shadow-xs"
 							: "text-slate-600 hover:text-slate-900"
 					}`}
 				>
-					<BookOpen className="w-3.5 h-3.5" />
+					<BookOpen aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
 					<span>Library</span>
 				</button>
 
 				<button
 					type="button"
 					onClick={() => onTabChange("history")}
-					className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+					aria-pressed={activeTab === "history"}
+					className={`grow shrink-0 min-h-11 whitespace-nowrap flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-bold transition-colors cursor-pointer active:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
 						activeTab === "history"
 							? "bg-white text-slate-900 shadow-xs"
 							: "text-slate-600 hover:text-slate-900"
 					}`}
 				>
-					<Calendar className="w-3.5 h-3.5" />
+					<Calendar aria-hidden="true" className="w-3.5 h-3.5 shrink-0" />
 					<span>Consistency</span>
 				</button>
-			</div>
+			</fieldset>
 		</div>
 	);
 }

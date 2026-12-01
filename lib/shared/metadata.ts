@@ -44,13 +44,18 @@ export function createMetadata({
 		: `${SITE.url}/lanscape-peoel.png`;
 
 	const finalKeywords = [...(keywords || []), ...SEO.baseKeywords].join(", ");
+	const pageTitle =
+		!title || title === SITE.name
+			? SITE.name
+			: title.endsWith(` | ${SITE.name}`)
+				? title
+				: `${title} | ${SITE.name}`;
 
 	return {
 		metadataBase: new URL(SITE.url),
-		title: {
-			template: SEO.titleTemplate,
-			default: SITE.name,
-		},
+		title: title
+			? { absolute: pageTitle }
+			: { template: SEO.titleTemplate, default: SITE.name },
 		description,
 		keywords: finalKeywords,
 		authors: [{ name: author || SITE.author }],
@@ -78,7 +83,7 @@ export function createMetadata({
 				},
 
 		openGraph: {
-			title: title ? `${title} | ${SITE.name}` : SITE.name,
+			title: pageTitle,
 			description,
 			url,
 			siteName: SITE.name,
@@ -98,7 +103,7 @@ export function createMetadata({
 
 		twitter: {
 			card: "summary_large_image",
-			title: title ? `${title} | ${SITE.name}` : SITE.name,
+			title: pageTitle,
 			description,
 			images: [ogImage],
 			creator: SEO.twitterHandle,

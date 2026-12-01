@@ -363,7 +363,10 @@ function TasksContent() {
 						</div>
 
 						{/* In-Flow Tab Switcher */}
-						<div className="flex items-center gap-2 border-t border-slate-100 pt-3 -mb-1">
+						<fieldset
+							aria-label="Task views"
+							className="flex min-w-0 flex-wrap items-center gap-2 border-t border-slate-100 pt-3 -mb-1"
+						>
 							{tabs.map((tab) => {
 								const isActive = activeTab === tab.id;
 								const Icon = tab.icon;
@@ -372,29 +375,30 @@ function TasksContent() {
 										key={tab.id}
 										type="button"
 										onClick={() => setActiveTab(tab.id)}
-										className={`relative px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-2 ${
+										aria-pressed={isActive}
+										className={`relative min-h-11 shrink-0 whitespace-nowrap px-4 py-2 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-2 active:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
 											isActive
 												? "text-slate-900"
-												: "text-slate-400 hover:text-slate-700"
+												: "text-slate-600 hover:text-slate-900"
 										}`}
 									>
-										<Icon className="w-4 h-4" />
+										<Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
 										<span>{tab.label}</span>
 										{isActive && (
 											<motion.div
 												layoutId="tasks-tab-underline"
 												className="absolute bottom-0 left-0 right-0 h-0.5 bg-slate-900 rounded-full"
-												transition={{
-													type: "spring",
-													stiffness: 500,
-													damping: 35,
-												}}
+												transition={
+													reduceMotion
+														? { duration: 0 }
+														: { type: "spring", stiffness: 500, damping: 35 }
+												}
 											/>
 										)}
 									</button>
 								);
 							})}
-						</div>
+						</fieldset>
 					</div>
 				</div>
 

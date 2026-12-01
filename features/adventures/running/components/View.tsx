@@ -29,6 +29,7 @@ import type {
 } from "@/services/strava/service";
 import dynamic from "next/dynamic";
 import PersonalBestsSwipeCard from "./PersonalBestsSwipeCard";
+import { checkAdmin } from "@/features/auth/actions";
 
 const ActivityDetailModal = dynamic(() => import("./ActivityDetailModal"), {
 	ssr: false,
@@ -197,8 +198,8 @@ export function RunningSkeleton() {
 									</div>
 								</div>
 
-								{/* 4 Intel Metric Tiles (2x2 Grid) */}
-								<div className="grid grid-cols-2 gap-2.5">
+								{/* Metrics stack until two tiles fit without truncation. */}
+								<div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5">
 									{[1, 2, 3, 4].map((tile) => (
 										<div
 											key={tile}
@@ -327,7 +328,7 @@ export function RunningSkeleton() {
 					</div>
 
 					{/* Activities Grid */}
-					<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+					<div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
 						{[1, 2, 3, 4, 5, 6].map((card) => (
 							<div
 								key={card}
@@ -382,11 +383,9 @@ export function RunningSkeleton() {
 
 export default function RunningView({
 	initialData,
-	isAdmin: propIsAdmin = false,
 	isLoading = false,
 }: {
 	initialData?: StravaDataResult;
-	isAdmin?: boolean;
 	isLoading?: boolean;
 }) {
 	if (isLoading) {
@@ -394,7 +393,7 @@ export default function RunningView({
 	}
 
 	const [mounted, setMounted] = useState(false);
-	const [isAdmin, setIsAdmin] = useState(propIsAdmin);
+	const [isAdmin, setIsAdmin] = useState(false);
 	const [dataState, setDataState] = useState<StravaDataResult | undefined>(
 		initialData,
 	);
@@ -415,11 +414,14 @@ export default function RunningView({
 	} | null>(null);
 
 	const handleLiveSync = async () => {
+		if (!isAdmin || isSyncing) return;
 		setIsSyncing(true);
+		setStatusMessage(null);
 		try {
 			const res = await fetch("/api/strava/sync", { method: "POST" });
 			const json = await res.json();
 			if (!res.ok) {
+				if (res.status === 401) setIsAdmin(false);
 				throw new Error(json.error || "Failed to sync Strava data.");
 			}
 			if (json.data) {
@@ -449,37 +451,28 @@ export default function RunningView({
 	}, []);
 
 	useEffect(() => {
-		if (propIsAdmin) {
-			setIsAdmin(true);
-			return;
-		}
-
-		// Resolve admin capability client-side for edge-cached visits
-		if (typeof window !== "undefined") {
-			try {
-				const sessionStr = localStorage.getItem("auth_pin_session");
-				if (sessionStr) {
-					const { authenticated, timestamp } = JSON.parse(sessionStr);
-					if (authenticated && Date.now() - timestamp < 3600000 * 12) {
-						setIsAdmin(true);
-					}
-				}
-			} catch {
-				// Silently ignore
-			}
-		}
-
-		const onAuthUpdate = (e: Event) => {
-			const custom = e as CustomEvent<{ authenticated?: boolean }>;
-			if (custom.detail?.authenticated) {
-				setIsAdmin(true);
+		let requestId = 0;
+		const refreshAuth = async () => {
+			const currentRequest = ++requestId;
+			const authorized = await checkAdmin().catch(() => false);
+			if (currentRequest === requestId) setIsAdmin(authorized);
+		};
+		const onAuthUpdate = (event: Event) => {
+			++requestId;
+			setIsAdmin(false);
+			if ((event as CustomEvent).detail?.authenticated !== false) {
+				void refreshAuth();
 			}
 		};
+		void refreshAuth();
 		window.addEventListener("auth:state:updated", onAuthUpdate);
+		window.addEventListener("focus", refreshAuth);
 		return () => {
+			++requestId;
 			window.removeEventListener("auth:state:updated", onAuthUpdate);
+			window.removeEventListener("focus", refreshAuth);
 		};
-	}, [propIsAdmin]);
+	}, []);
 
 	useEffect(() => {
 		if (initialData) {
@@ -758,6 +751,7 @@ export default function RunningView({
 				{/* Status Banners */}
 				{statusMessage && (
 					<motion.div
+						role={statusMessage.type === "error" ? "alert" : "status"}
 						initial={safeReduceMotion ? false : { opacity: 0, y: -20 }}
 						animate={{ opacity: 1, y: 0 }}
 						exit={{ opacity: 0, y: -10 }}
@@ -788,7 +782,7 @@ export default function RunningView({
 					<nav className="flex items-center gap-1.5 mb-4 text-xs font-semibold text-slate-600">
 						<Link
 							href="/adventures"
-							className="hover:text-slate-700 transition-colors !no-underline"
+							className="inline-flex min-h-11 items-center hover:text-slate-700 transition-colors !no-underline"
 						>
 							Adventures
 						</Link>
@@ -814,7 +808,7 @@ export default function RunningView({
 									<p className="text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums font-mono">
 										{totalRuns}
 									</p>
-									<p className="text-[9px] font-black uppercase tracking-widest text-slate-600 mt-0.5 truncate">
+									<p className="text-[9px] font-black uppercase tracking-widest text-slate-600 mt-0.5 break-words">
 										Total Runs
 									</p>
 								</div>
@@ -822,7 +816,7 @@ export default function RunningView({
 									<p className="text-xl sm:text-2xl font-extrabold text-emerald-600 tabular-nums font-mono">
 										{kmPerYear}
 									</p>
-									<p className="text-[9px] font-black uppercase tracking-widest text-slate-600 mt-0.5 truncate">
+									<p className="text-[9px] font-black uppercase tracking-widest text-slate-600 mt-0.5 break-words">
 										KM This Year
 									</p>
 								</div>
@@ -830,7 +824,7 @@ export default function RunningView({
 									<p className="text-xl sm:text-2xl font-extrabold text-teal-600 tabular-nums font-mono">
 										{avgPaceData.formatted}
 									</p>
-									<p className="text-[9px] font-black uppercase tracking-widest text-slate-600 mt-0.5 truncate">
+									<p className="text-[9px] font-black uppercase tracking-widest text-slate-600 mt-0.5 break-words">
 										Recent pace /km
 									</p>
 								</div>
@@ -842,11 +836,13 @@ export default function RunningView({
 										type="button"
 										onClick={handleLiveSync}
 										disabled={isSyncing}
-										className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xs font-bold text-slate-700 transition-all cursor-pointer active:scale-95 disabled:opacity-50"
+										aria-busy={isSyncing}
+										className="inline-flex min-h-11 items-center justify-center gap-1.5 w-full sm:w-auto px-3.5 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 text-xs font-bold text-slate-700 transition-all cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
 									>
 										<RefreshCw
+											aria-hidden="true"
 											className={`w-3.5 h-3.5 text-emerald-600 ${
-												isSyncing ? "animate-spin" : ""
+												isSyncing && !safeReduceMotion ? "animate-spin" : ""
 											}`}
 										/>
 										<span>{isSyncing ? "Syncing..." : "Sync"}</span>
@@ -937,7 +933,7 @@ export default function RunningView({
 												</p>
 												<div className="flex items-center gap-1.5 mt-0.5 text-emerald-600">
 													<TrendingUp className="w-3 h-3 shrink-0" />
-													<span className="text-[11px] font-semibold text-slate-600 truncate">
+													<span className="text-[11px] font-semibold text-slate-600 break-words">
 														Across {rawRuns.length} recent runs
 													</span>
 												</div>
@@ -954,9 +950,9 @@ export default function RunningView({
 									</div>
 								)}
 
-								{/* 4 Intel Metric Tiles (2x2 Grid) */}
+								{/* Metrics stack until two tiles fit without truncation. */}
 								{performanceHighlights && (
-									<div className="grid grid-cols-2 gap-2.5">
+									<div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5">
 										<div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/60 flex items-center gap-2.5">
 											<div className="w-8 h-8 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 shrink-0">
 												<Route className="w-4 h-4" />
@@ -1130,7 +1126,7 @@ export default function RunningView({
 										type="button"
 										onClick={handleLiveSync}
 										disabled={isSyncing}
-										className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-emerald-300 text-slate-700 hover:text-emerald-700 text-xs font-bold transition-all shadow-2xs hover:shadow-xs active:scale-95 disabled:opacity-50 disabled:pointer-events-none cursor-pointer self-start sm:self-auto"
+										className="inline-flex min-h-11 items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-emerald-300 text-slate-700 hover:text-emerald-700 text-xs font-bold transition-all shadow-2xs hover:shadow-xs active:scale-95 disabled:opacity-50 disabled:pointer-events-none cursor-pointer self-start sm:self-auto"
 										title="Refresh activities from Strava"
 									>
 										<RefreshCw
@@ -1248,7 +1244,7 @@ export default function RunningView({
 						{/* Activities Grid */}
 						{displayedRuns.length > 0 ? (
 							<div className="space-y-8">
-								<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+								<div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
 									{displayedRuns.map((run, idx) => {
 										const date = new Date(
 											run.start_date_local.replace(/Z$/, ""),
@@ -1421,7 +1417,7 @@ export default function RunningView({
 											onClick={() =>
 												setVisibleCount((prev) => prev + PAGE_SIZE)
 											}
-											className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white border border-slate-200/80 hover:border-slate-300 text-slate-800 hover:text-emerald-700 text-xs font-extrabold transition-[border-color,color,box-shadow,transform] shadow-xs hover:shadow-md active:scale-95 cursor-pointer"
+											className="inline-flex min-h-11 items-center gap-2 px-6 py-3 rounded-2xl bg-white border border-slate-200/80 hover:border-slate-300 text-slate-800 hover:text-emerald-700 text-xs font-extrabold transition-[border-color,color,box-shadow,transform] shadow-xs hover:shadow-md active:scale-95 cursor-pointer"
 										>
 											<span>Load More Activities</span>
 											<span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">

@@ -704,10 +704,10 @@ export default function ActivityDetailModal({
 					animate={{ opacity: 1, scale: 1, y: 0 }}
 					exit={{ opacity: 0, scale: 0.95, y: 16 }}
 					transition={{ type: "spring", damping: 28, stiffness: 350 }}
-					className="relative w-full max-w-md sm:max-w-lg bg-white rounded-[2rem] border border-slate-200/80 shadow-2xl overflow-hidden z-10 text-slate-900 flex flex-col"
+					className="relative w-full max-w-md sm:max-w-lg max-h-[calc(100dvh-2rem)] bg-white rounded-[2rem] border border-slate-200/80 shadow-2xl overflow-hidden z-10 text-slate-900 flex flex-col"
 					onClick={(e) => e.stopPropagation()}
 				>
-					<div className="p-5 pb-3.5 border-b border-slate-200/80 bg-white relative z-20">
+					<div className="p-5 pb-3.5 border-b border-slate-200/80 bg-white relative z-20 shrink-0">
 						<div className="flex items-start justify-between gap-3">
 							<div className="flex items-center gap-3 min-w-0">
 								{/* Icon Badge */}
@@ -758,13 +758,13 @@ export default function ActivityDetailModal({
 						</div>
 
 						{/* Segmented Tab Controls & Copy Image Button */}
-						<div className="flex items-center justify-between gap-2 mt-3.5 pt-0.5">
+						<div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 mt-3.5 pt-0.5">
 							{/* Segmented Pill Tabs */}
-							<div className="flex items-center gap-1 p-1 bg-slate-100/90 rounded-[1.25rem] border border-slate-200/60 shadow-inner">
+							<div className="flex items-center justify-center gap-1 p-1 bg-slate-100/90 rounded-[1.25rem] border border-slate-200/60 shadow-inner">
 								<button
 									type="button"
 									onClick={() => setActiveTab("overview")}
-									className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-[color,transform] active:scale-95 cursor-pointer z-10 ${
+									className={`relative inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-[color,transform] active:scale-95 cursor-pointer z-10 ${
 										activeTab === "overview"
 											? "text-slate-900 shadow-sm ring-1 ring-slate-900/5"
 											: "text-slate-500 hover:text-slate-800"
@@ -783,7 +783,7 @@ export default function ActivityDetailModal({
 								<button
 									type="button"
 									onClick={() => setActiveTab("splits")}
-									className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-[color,transform] active:scale-95 cursor-pointer z-10 ${
+									className={`relative inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-[color,transform] active:scale-95 cursor-pointer z-10 ${
 										activeTab === "splits"
 											? "text-slate-900 shadow-sm ring-1 ring-slate-900/5"
 											: "text-slate-500 hover:text-slate-800"
@@ -801,19 +801,20 @@ export default function ActivityDetailModal({
 							</div>
 
 							{/* Theme Toggle + Copy Image */}
-							<div className="flex items-center gap-1">
+							<div className="flex items-center justify-end gap-1">
 								{/* Light/Dark Theme Toggle */}
 								<button
 									type="button"
 									onClick={() =>
 										setExportTheme((t) => (t === "light" ? "dark" : "light"))
 									}
-									className={`p-1.5 rounded-xl transition-[background-color,color,transform] active:scale-90 cursor-pointer ${
+									className={`inline-flex min-w-11 min-h-11 items-center justify-center p-1.5 rounded-xl transition-[background-color,color,transform] active:scale-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 ${
 										exportTheme === "dark"
 											? "bg-slate-800 text-amber-300 shadow-xs"
-											: "bg-transparent text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+											: "bg-transparent text-slate-600 hover:text-slate-700 hover:bg-slate-100"
 									}`}
 									title={`Export as ${exportTheme === "light" ? "dark" : "light"} theme`}
+									aria-label={`Export as ${exportTheme === "light" ? "dark" : "light"} theme`}
 								>
 									{exportTheme === "dark" ? (
 										<Moon className="w-3.5 h-3.5" />
@@ -827,7 +828,7 @@ export default function ActivityDetailModal({
 									type="button"
 									disabled={isCopying}
 									onClick={() => handleCopyImage(activeTab)}
-									className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-transparent hover:bg-slate-100 text-slate-900 hover:text-indigo-600 text-xs font-black transition-[background-color,color,transform] active:scale-95 cursor-pointer disabled:opacity-50 disabled:pointer-events-none group"
+									className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-transparent hover:bg-slate-100 text-slate-900 hover:text-indigo-600 text-xs font-black transition-[background-color,color,transform] active:scale-95 cursor-pointer disabled:opacity-50 disabled:pointer-events-none group"
 									title="Copy transparent PNG sticker to clipboard"
 								>
 									{isCopying ? (
@@ -859,7 +860,7 @@ export default function ActivityDetailModal({
 						</div>
 					</div>
 
-					<div className="p-5 space-y-3.5 max-h-[calc(85vh-150px)] overflow-y-auto">
+					<div className="p-5 space-y-3.5 min-h-0 flex-1 overflow-y-auto">
 						{activeTab === "overview" ? (
 							<div className="space-y-4">
 								{/* 1. High-Priority Floating Hero Widget */}
@@ -909,8 +910,8 @@ export default function ActivityDetailModal({
 
 								{/* 2. Clean Core Metrics Grid */}
 								<div
-									className={`grid ${
-										hasHeartRate ? "grid-cols-3" : "grid-cols-2"
+									className={`grid grid-cols-1 ${
+										hasHeartRate ? "sm:grid-cols-3" : "sm:grid-cols-2"
 									} gap-3`}
 								>
 									{/* Average Pace */}
@@ -1077,11 +1078,11 @@ export default function ActivityDetailModal({
 						)}
 					</div>
 
-					<div className="p-4 border-t border-slate-100 bg-white/80 backdrop-blur-md flex items-center justify-between gap-3">
+					<div className="p-4 border-t border-slate-100 bg-white/80 backdrop-blur-md flex shrink-0 items-center justify-between gap-3">
 						<button
 							type="button"
 							onClick={onClose}
-							className="px-4 py-2 rounded-2xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer active:scale-95"
+							className="min-h-11 px-4 py-2 rounded-2xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer active:scale-95"
 						>
 							Close
 						</button>
@@ -1091,7 +1092,7 @@ export default function ActivityDetailModal({
 							<button
 								type="button"
 								onClick={handleShare}
-								className="inline-flex items-center gap-1.5 px-4 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-xs hover:shadow-sm active:scale-95 transition-[background-color,box-shadow,transform] cursor-pointer"
+								className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-xs hover:shadow-sm active:scale-95 transition-[background-color,box-shadow,transform] cursor-pointer"
 								title="Copy direct link to this activity"
 							>
 								{copiedLink ? (

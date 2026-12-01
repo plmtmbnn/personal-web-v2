@@ -67,7 +67,7 @@ export default function LiverpoolView({
 						>
 							<Link
 								href="/"
-								className="rounded-sm hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+								className="inline-flex min-h-11 min-w-11 items-center rounded-sm hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
 							>
 								Home
 							</Link>
@@ -77,7 +77,7 @@ export default function LiverpoolView({
 							/>
 							<Link
 								href="/insights"
-								className="hidden rounded-sm hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 sm:inline"
+								className="hidden min-h-11 min-w-11 items-center rounded-sm hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 sm:inline-flex"
 							>
 								Insights
 							</Link>
@@ -127,7 +127,10 @@ export default function LiverpoolView({
 					{nextMatch ? (
 						<NextMatchHero key={nextMatch.id} fixture={nextMatch} />
 					) : (
-						<section className="mx-auto w-full max-w-lg rounded-3xl border border-slate-200/80 bg-white px-6 py-10 text-center shadow-xs">
+						<section
+							role={error ? "alert" : undefined}
+							className="mx-auto w-full max-w-lg rounded-3xl border border-slate-200/80 bg-white px-6 py-10 text-center shadow-xs"
+						>
 							{error ? (
 								<AlertCircle
 									aria-hidden="true"

@@ -184,7 +184,7 @@ export default function PersonalBestsSwipeCard() {
 
 			{/* Milestone selector */}
 			<div className="relative z-20 pt-4 pb-2">
-				<div className="flex items-center justify-between w-full relative">
+				<div className="grid grid-cols-3 min-[400px]:grid-cols-5 gap-1 w-full relative">
 					{/* Subtle track background */}
 					<div className="absolute bottom-0 left-0 right-0 h-[2px] bg-slate-100 rounded-full" />
 

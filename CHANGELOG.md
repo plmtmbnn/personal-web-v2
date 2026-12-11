@@ -1,3 +1,10 @@
+# [0.136.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.135.2...v0.136.0) (2026-12-11)
+
+
+### Features
+
+* upgrade investment compass ([afe78fa](https://github.com/plmtmbnn/personal-web-v2/commit/afe78facaaa4e91140b6818972cb6b6c762123fa))
+
 ## [0.135.2](https://github.com/plmtmbnn/personal-web-v2/compare/v0.135.1...v0.135.2) (2026-12-01)
 
 

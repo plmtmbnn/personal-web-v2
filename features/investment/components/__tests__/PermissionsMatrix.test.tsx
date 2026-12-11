@@ -103,7 +103,7 @@ describe("PermissionsMatrix Component", () => {
 			<PermissionsMatrix permissions={mockPermissions} />,
 		);
 
-		expect(container.textContent).toContain("Trading limits");
+		expect(container.textContent).toContain("03 / Risk budget and trade plans");
 		expect(container.textContent).toContain("IHSG");
 		expect(container.textContent).toContain("Crypto");
 		expect(container.textContent).toContain("Altcoins");
@@ -132,5 +132,20 @@ describe("PermissionsMatrix Component", () => {
 		);
 
 		expect(container.textContent).not.toContain("Capital protection active");
+	});
+
+	it("renders advisory correlation guard when correlationWarning is present", () => {
+		const { container } = render(
+			<PermissionsMatrix
+				permissions={{
+					...mockPermissions,
+					correlationWarning:
+						"Both IHSG and Crypto are Risk-On. Keep combined tactical swing exposure within 15-20%.",
+				}}
+			/>,
+		);
+
+		expect(container.textContent).toContain("Correlation guard");
+		expect(container.textContent).toContain("15-20%");
 	});
 });

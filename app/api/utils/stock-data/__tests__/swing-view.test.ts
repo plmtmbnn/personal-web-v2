@@ -20,6 +20,7 @@ vi.mock("@/lib/core/redis", () => ({
 }));
 vi.mock("@/services/market-data/idx-research-store", () => ({
 	readIdxResearch: vi.fn(),
+	readIdxOutcomes: vi.fn(async () => []),
 }));
 vi.mock("@/services/market-data/idx-flows", () => ({
 	syncIdxStockSummary: vi.fn(),
@@ -34,6 +35,11 @@ const research = {
 } as unknown as ResearchSnapshot;
 const posture = {
 	session: research.session,
+	effectiveState: "selective",
+	score: 56,
+	headline: "Selective liquidity",
+	riskPerTradePct: 0.5,
+	maxExposurePct: 10,
 	isTradingLocked: false,
 	permissions: { swing: { status: "selective" } },
 } as NonNullable<ReturnType<typeof getIdxPosture>>;
@@ -51,32 +57,44 @@ describe("IDX scanner data view", () => {
 	it("serves the verified close during the next open without refreshing intraday quotes", async () => {
 		const response = await request();
 		expect(response.headers.get("cache-control")).toBe("no-store");
-		expect(await response.json()).toEqual({
+		expect(await response.json()).toMatchObject({
 			closeSession: "2026-11-23",
 			openingSession: "2026-11-24",
 			candidates: [{ symbol: "TEST" }],
 			reason: null,
+			compassCondition: expect.objectContaining({
+				state: "selective",
+				isTradingLocked: false,
+			}),
 		});
 		expect(getStockDataSnapshot).not.toHaveBeenCalled();
 		expect(redis.get).toHaveBeenCalledWith("compass:2026-11-23");
 	});
 
-	it("suppresses a stale scan and refuses stale or locked Compass permission", async () => {
+	it("keeps candidates visible when Compass snapshot is stale or locked, while suppressing stale IDX close", async () => {
 		vi.mocked(getIdxPosture).mockReturnValue({
 			...posture,
 			session: "2026-11-20",
 		});
 		expect(await (await request()).json()).toMatchObject({
-			candidates: [],
-			reason: expect.stringContaining("Compass permission"),
+			candidates: [{ symbol: "TEST" }],
+			reason: null,
+			compassCondition: expect.objectContaining({
+				message: expect.stringContaining("latest Compass snapshot"),
+			}),
 		});
 		vi.mocked(getIdxPosture).mockReturnValue({
 			...posture,
+			effectiveState: "defensive",
 			isTradingLocked: true,
 		});
 		expect(await (await request()).json()).toMatchObject({
-			candidates: [],
-			reason: "Compass has paused new swing entries.",
+			candidates: [{ symbol: "TEST" }],
+			reason: null,
+			compassCondition: expect.objectContaining({
+				state: "defensive",
+				isTradingLocked: true,
+			}),
 		});
 		vi.setSystemTime(new Date("2026-11-24T16:31:00+07:00"));
 		expect(await (await request()).json()).toMatchObject({

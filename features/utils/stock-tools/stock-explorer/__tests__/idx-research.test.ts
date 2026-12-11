@@ -75,6 +75,11 @@ describe("IDX research history", () => {
 		});
 		rising[259].volume = 149;
 		expect(run()).toMatchObject({ state: "developing" });
+		rising[259].volume = 200;
+		rising[259].high = 1040;
+		rising[259].low = 980;
+		rising[259].close = 990;
+		expect(run()).toMatchObject({ state: "developing" });
 	});
 
 	it("requires consecutive benchmark sessions and never uses future candles", () => {

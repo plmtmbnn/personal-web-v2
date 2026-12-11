@@ -113,16 +113,33 @@ function createMockData(
 					marketStatus: null,
 					source: "yahoo",
 				},
+				EIDO: {
+					symbol: "EIDO",
+					name: "MSCI Indonesia ETF",
+					last: 23.5,
+					change: 0.2,
+					changePct: 0.85,
+					open: null,
+					high: 23.6,
+					low: 23.2,
+					previousClose: 23.3,
+					high52w: 25.0,
+					low52w: 20.0,
+					currency: "USD",
+					lastTime: "2026-10-04",
+					marketStatus: null,
+					source: "yahoo",
+				},
 				USDIDR: {
 					symbol: "IDR=X",
 					name: "USD/IDR",
-					last: 15600,
+					last: 15500,
 					change: -20,
 					changePct: -0.13,
 					open: null,
 					high: 15650,
-					low: 15580,
-					previousClose: 15620,
+					low: 15480,
+					previousClose: 15520,
 					high52w: 16500,
 					low52w: 15200,
 					currency: "IDR",
@@ -150,13 +167,13 @@ function createMockData(
 				DXY: {
 					symbol: "DX-Y.NYB",
 					name: "US Dollar Index",
-					last: 101.2,
+					last: 100.2,
 					change: -0.1,
 					changePct: -0.1,
 					open: null,
-					high: 101.5,
-					low: 101.0,
-					previousClose: 101.3,
+					high: 100.5,
+					low: 100.0,
+					previousClose: 100.3,
 					high52w: 106.0,
 					low52w: 99.5,
 					currency: "USD",
@@ -196,14 +213,17 @@ function createMockData(
 					name: "Fed Funds Rate",
 					frequency: "Monthly",
 					units: "Percent",
-					data: [{ date: "2026-09-01", value: 4.25 }],
+					data: [{ date: "2026-09-01", value: 4.0 }],
 				},
 				BAMLH0A0HYM2: {
 					id: "BAMLH0A0HYM2",
 					name: "HY OAS Spread",
 					frequency: "Daily",
 					units: "Percent",
-					data: [{ date: "2026-10-02", value: 3.4 }],
+					data: Array.from({ length: 25 }, (_, i) => ({
+						date: `2026-09-${String(i + 1).padStart(2, "0")}`,
+						value: 3.4,
+					})),
 				},
 				DGS10: {
 					id: "DGS10",
@@ -211,6 +231,74 @@ function createMockData(
 					frequency: "Daily",
 					units: "Percent",
 					data: [{ date: "2026-10-02", value: 3.85 }],
+				},
+				DFII10: {
+					id: "DFII10",
+					name: "10Y TIPS Real Yield",
+					frequency: "Daily",
+					units: "Percent",
+					data: Array.from({ length: 25 }, (_, i) => ({
+						date: `2026-09-${String(i + 1).padStart(2, "0")}`,
+						value: 0.9 - i * 0.01,
+					})),
+				},
+				WALCL: {
+					id: "WALCL",
+					name: "Fed Total Assets",
+					frequency: "Weekly",
+					units: "Millions of Dollars",
+					data: Array.from({ length: 16 }, (_, i) => ({
+						date: new Date(Date.UTC(2026, 5, 1 + i * 7))
+							.toISOString()
+							.slice(0, 10),
+						value: 7_000_000 + i * 25_000,
+					})),
+				},
+				WTREGEN: {
+					id: "WTREGEN",
+					name: "Treasury General Account",
+					frequency: "Weekly",
+					units: "Millions of Dollars",
+					data: Array.from({ length: 16 }, (_, i) => ({
+						date: new Date(Date.UTC(2026, 5, 1 + i * 7))
+							.toISOString()
+							.slice(0, 10),
+						value: 650_000,
+					})),
+				},
+				RRPONTSYD: {
+					id: "RRPONTSYD",
+					name: "Overnight Reverse Repo",
+					frequency: "Daily",
+					units: "Billions of Dollars",
+					data: Array.from({ length: 16 }, (_, i) => ({
+						date: new Date(Date.UTC(2026, 5, 1 + i * 7))
+							.toISOString()
+							.slice(0, 10),
+						value: 200 - i * 5,
+					})),
+				},
+				NFCI: {
+					id: "NFCI",
+					name: "Chicago Fed NFCI",
+					frequency: "Weekly",
+					units: "Index",
+					data: Array.from({ length: 6 }, (_, i) => ({
+						date: new Date(Date.UTC(2026, 8, 1 + i * 7))
+							.toISOString()
+							.slice(0, 10),
+						value: -0.35 - i * 0.02,
+					})),
+				},
+				UNRATE: {
+					id: "UNRATE",
+					name: "Unemployment Rate",
+					frequency: "Monthly",
+					units: "Percent",
+					data: Array.from({ length: 16 }, (_, i) => ({
+						date: new Date(Date.UTC(2025, 5 + i, 1)).toISOString().slice(0, 10),
+						value: 4.0,
+					})),
 				},
 				M2SL: {
 					id: "M2SL",
@@ -250,7 +338,23 @@ function createMockData(
 					interval: "1d",
 					points: Array.from({ length: 220 }, (_, i) => ({
 						t: 1700000000 + i * 86400,
-						c: 7000 + i * 2.5,
+						c: 7000 + i * 2.2,
+					})),
+				},
+				EIDO: {
+					symbol: "EIDO",
+					interval: "1d",
+					points: Array.from({ length: 220 }, (_, i) => ({
+						t: 1700000000 + i * 86400,
+						c: 20.5 + i * 0.013,
+					})),
+				},
+				"DX-Y.NYB": {
+					symbol: "DX-Y.NYB",
+					interval: "1d",
+					points: Array.from({ length: 220 }, (_, i) => ({
+						t: 1700000000 + i * 86400,
+						c: 104.5 - i * 0.02,
 					})),
 				},
 				"BTC-USD": {
@@ -266,7 +370,55 @@ function createMockData(
 					interval: "1d",
 					points: Array.from({ length: 60 }, (_, i) => ({
 						t: 1700000000 + i * 86400,
-						c: 15700 - i * 2,
+						c: 15750 - i * 4,
+					})),
+				},
+				"BBCA.JK": {
+					symbol: "BBCA.JK",
+					interval: "1d",
+					points: Array.from({ length: 60 }, (_, i) => ({
+						t: 1700000000 + i * 86400,
+						c: 9000 + i * 20,
+					})),
+				},
+				"BBRI.JK": {
+					symbol: "BBRI.JK",
+					interval: "1d",
+					points: Array.from({ length: 60 }, (_, i) => ({
+						t: 1700000000 + i * 86400,
+						c: 4500 + i * 10,
+					})),
+				},
+				"BMRI.JK": {
+					symbol: "BMRI.JK",
+					interval: "1d",
+					points: Array.from({ length: 60 }, (_, i) => ({
+						t: 1700000000 + i * 86400,
+						c: 6200 + i * 15,
+					})),
+				},
+				"BBNI.JK": {
+					symbol: "BBNI.JK",
+					interval: "1d",
+					points: Array.from({ length: 60 }, (_, i) => ({
+						t: 1700000000 + i * 86400,
+						c: 4900 + i * 12,
+					})),
+				},
+				"PTBA.JK": {
+					symbol: "PTBA.JK",
+					interval: "1d",
+					points: Array.from({ length: 60 }, (_, i) => ({
+						t: 1700000000 + i * 86400,
+						c: 2600 + i * 8,
+					})),
+				},
+				"ICBP.JK": {
+					symbol: "ICBP.JK",
+					interval: "1d",
+					points: Array.from({ length: 60 }, (_, i) => ({
+						t: 1700000000 + i * 86400,
+						c: 10500 + i * 20,
 					})),
 				},
 			},
@@ -274,10 +426,17 @@ function createMockData(
 				totalStablecoinSupplyUsd: 165000000000,
 				stablecoin30dChangePct: 3.2,
 				btcFundingRate8hPct: 0.008,
+				btcFundingRate7dAvg8hPct: 0.008,
 				btcOpenInterestUsd: 18000000000,
 				updatedAt: 1700000000,
 			},
-			ihsgFlows: { streakDays: 3, netBuySell1dIdr: 500_000_000_000 },
+			ihsgFlows: {
+				streakDays: 3,
+				netBuySell1dIdr: 500_000_000_000,
+				netBuySell5dIdr: 2_800_000_000_000,
+				netBuySell10dIdr: 3_500_000_000_000,
+				liquidAdvancersPct: 68,
+			},
 		},
 		sources: {
 			cnn: { ok: true, label: "CNN" },
@@ -294,13 +453,19 @@ function createMockData(
 describe("Engine v2 computeCompass", () => {
 	it("reserves breadth weight when bellwether history is missing", () => {
 		const data = createMockData();
-		const missing = computeCompass(data);
-		for (const symbol of ["BBCA.JK", "ADRO.JK", "ICBP.JK", "ANTM.JK"])
-			data.markets.history![symbol] = {
-				...data.markets.history!["^JKSE"]!,
-				symbol,
-			};
 		const full = computeCompass(data);
+		for (const symbol of [
+			"BBCA.JK",
+			"BBRI.JK",
+			"BMRI.JK",
+			"BBNI.JK",
+			"PTBA.JK",
+			"ICBP.JK",
+		]) {
+			delete data.markets.history![symbol];
+		}
+		delete data.markets.ihsgFlows!.liquidAdvancersPct;
+		const missing = computeCompass(data);
 		expect(
 			missing.regimes.ihsg.factors.find(
 				(factor) => factor.key === "usdidr_trend",
@@ -311,7 +476,7 @@ describe("Engine v2 computeCompass", () => {
 		);
 		expect(
 			full.regimes.ihsg.coverage - missing.regimes.ihsg.coverage,
-		).toBeCloseTo(0.05);
+		).toBeCloseTo(0.2);
 		expect(missing.regimes.ihsg.missingFactors).toContain("ihsg_breadth");
 	});
 	it("honors exact coverage boundaries without relaxing stress", () => {
@@ -385,19 +550,20 @@ describe("Engine v2 computeCompass", () => {
 	it("propagates partial Global coverage into local carry-in and versions outputs", () => {
 		const data = createMockData();
 		const full = computeCompass(data);
-		delete data.markets.macro.M2SL;
+		delete data.markets.macro.WALCL;
 		const partial = computeCompass(data);
 		const carry = partial.regimes.ihsg.factors.find(
 			(factor) => factor.key === "global_liquidity_carry",
 		)!;
 		expect(partial.regimes.global.coverage).toBeCloseTo(
-			full.regimes.global.coverage - 0.1,
+			full.regimes.global.coverage - 0.25,
 		);
 		expect(partial.regimes.ihsg.coverage).toBeCloseTo(
-			full.regimes.ihsg.coverage - (carry.weight * 0.1) / 100,
+			full.regimes.ihsg.coverage - (carry.weight * 0.25) / 100,
 		);
-		expect(partial.modelVersion).toBe("4.1.0");
+		expect(partial.modelVersion).toBe("5.0.0");
 		expect(partial.evaluatedAt).toBe(data.fetchedAt);
+		expect(partial.dailyBrief?.global).toBeDefined();
 	});
 
 	it("marks Global insufficient when a core indicator is missing despite high coverage", () => {
@@ -420,9 +586,10 @@ describe("Engine v2 computeCompass", () => {
 		expect(output.permissions.ihsg.swing.status).toBe("allowed");
 		expect(output.permissions.crypto.swing.status).toBe("allowed");
 
-		// Altcoin gate: passes because Crypto is risk_on, BTC > 200D MA, and BTC.D (52.5%) <= 54%
+		// Altcoin gate: passes because Crypto is risk_on, BTC > 200D MA, and adj BTC.D <= 63%
 		expect(output.permissions.altcoins.swing.status).toBe("selective");
 		expect(output.permissions.altcoins.maxExposure).toContain("3.0%");
+		expect(output.permissions.correlationWarning).toContain("15-20%");
 	});
 
 	it("strictly locks out altcoins when BTC dominance is above threshold", () => {
@@ -438,16 +605,24 @@ describe("Engine v2 computeCompass", () => {
 
 	it("caps permissions to defensive when global liquidity is in stress", () => {
 		const mockData = createMockData();
-		// High credit spread + soaring dollar + high VIX + contracting liquidity
+		// High credit spread + draining net liquidity + tight NFCI + high real yield + soaring dollar + high VIX
 		mockData.markets.macro.BAMLH0A0HYM2.data = [
 			{ date: "2026-10-02", value: 6.2 },
-		]; // Stress
-		mockData.markets.macro.M2SL.data = [{ date: "2026-10-02", value: -2.5 }]; // Liquidity contraction
-		mockData.markets.macro.PCEPILFE.data = [{ date: "2026-10-02", value: 4.2 }]; // Hot inflation
-		mockData.markets.macro.DGS10.data = [{ date: "2026-10-02", value: 5.2 }]; // Yield stress
-		mockData.markets.macro.FEDFUNDS.data = [{ date: "2026-10-02", value: 5.5 }]; // Peak restrictive
-		mockData.markets.quotes.DXY.last = 106.5; // Severe headwind
-		mockData.markets.quotes.VIX.last = 32.0; // Panic
+		];
+		mockData.markets.macro.WALCL.data = Array.from({ length: 16 }, (_, i) => ({
+			date: new Date(Date.UTC(2026, 5, 1 + i * 7)).toISOString().slice(0, 10),
+			value: 7_500_000 - i * 40_000,
+		}));
+		mockData.markets.macro.NFCI.data = Array.from({ length: 6 }, (_, i) => ({
+			date: new Date(Date.UTC(2026, 8, 1 + i * 7)).toISOString().slice(0, 10),
+			value: 0.4 + i * 0.05,
+		}));
+		mockData.markets.macro.DFII10.data = [{ date: "2026-10-02", value: 2.5 }];
+		mockData.markets.macro.PCEPILFE.data = [{ date: "2026-10-02", value: 4.2 }];
+		mockData.markets.macro.DGS10.data = [{ date: "2026-10-02", value: 5.2 }];
+		mockData.markets.macro.FEDFUNDS.data = [{ date: "2026-10-02", value: 5.5 }];
+		mockData.markets.quotes.DXY.last = 107.5;
+		mockData.markets.quotes.VIX.last = 32.0;
 
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
 		expect(output.regimes.global.state).toBe("stress");
@@ -458,9 +633,9 @@ describe("Engine v2 computeCompass", () => {
 		expect(output.permissions.crypto.swing.status).not.toBe("allowed");
 	});
 
-	it("triggers IHSG sell-off alert using JKSE quote key", () => {
+	it("triggers IHSG sell-off alert using JKSE quote key on 2-sigma drop or extreme floor", () => {
 		const mockData = createMockData();
-		mockData.markets.quotes.JKSE.changePct = -1.85;
+		mockData.markets.quotes.JKSE.changePct = -2.1;
 
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
 		const ihsgAlert = output.alerts.find((a) => a.id === "ihsg-selloff");
@@ -470,28 +645,51 @@ describe("Engine v2 computeCompass", () => {
 
 	it("never allows lump-sum or aggressive DCA during stress state", () => {
 		const mockData = createMockData();
-		// Simulate capitulation: broken MAs and high drawdown, plus USD/IDR spike
-		mockData.markets.quotes.JKSE.last = 5800; // Deep down
-		mockData.markets.quotes.JKSE.high52w = 7800; // > 25% drawdown
-		mockData.markets.quotes.USDIDR.last = 16800; // Rupiah stress
+		// Simulate capitulation: broken MAs, foreign outflows, USD/IDR spike, and global stress
+		mockData.markets.quotes.JKSE.last = 5800;
+		mockData.markets.quotes.JKSE.high52w = 7800;
+		mockData.markets.quotes.EIDO.last = 18.0;
+		mockData.markets.quotes.USDIDR.last = 16800;
 		mockData.markets.history!["^JKSE"]!.points = Array.from(
 			{ length: 220 },
 			() => ({ t: 0, c: 7500 }),
-		); // Below 200D MA
+		);
+		mockData.markets.history!.EIDO!.points = Array.from(
+			{ length: 220 },
+			() => ({
+				t: 0,
+				c: 23.0,
+			}),
+		);
 		mockData.markets.history!["IDR=X"]!.points = Array.from(
 			{ length: 60 },
 			() => ({ t: 0, c: 15600 }),
-		); // Rupiah weakening
+		);
+		mockData.markets.ihsgFlows = {
+			streakDays: -5,
+			netBuySell1dIdr: -900_000_000_000,
+			netBuySell5dIdr: -3_500_000_000_000,
+			netBuySell10dIdr: -6_000_000_000_000,
+			liquidAdvancersPct: 22,
+		};
 		mockData.markets.macro.BAMLH0A0HYM2.data = [
 			{ date: "2026-10-02", value: 6.5 },
-		]; // Global stress
-		mockData.markets.macro.M2SL.data = [{ date: "2026-10-02", value: -2.5 }]; // Liquidity contraction
+		];
+		mockData.markets.macro.WALCL.data = Array.from({ length: 16 }, (_, i) => ({
+			date: new Date(Date.UTC(2026, 5, 1 + i * 7)).toISOString().slice(0, 10),
+			value: 7_500_000 - i * 40_000,
+		}));
+		mockData.markets.macro.NFCI.data = Array.from({ length: 6 }, (_, i) => ({
+			date: new Date(Date.UTC(2026, 8, 1 + i * 7)).toISOString().slice(0, 10),
+			value: 0.5 + i * 0.05,
+		}));
+		mockData.markets.macro.DFII10.data = [{ date: "2026-10-02", value: 2.5 }];
 		mockData.markets.macro.CPIAUCSL.data = [{ date: "2026-10-02", value: 4.2 }];
 		mockData.markets.macro.BI_POLICY_RATE.data = [
 			{ date: "2026-08-01", value: 6.0 },
 			{ date: "2026-09-01", value: 6.5 },
-		]; // BI hiking rate
-		mockData.markets.quotes.DXY.last = 106.5;
+		];
+		mockData.markets.quotes.DXY.last = 107.5;
 		mockData.markets.quotes.VIX.last = 35.0;
 
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
@@ -501,99 +699,97 @@ describe("Engine v2 computeCompass", () => {
 		expect(output.permissions.ihsg.swing.status).toBe("not_allowed");
 	});
 
-	it("evaluates M2 expansion and cooling Core PCE as bullish factors in global liquidity", () => {
+	it("evaluates US Net Liquidity expansion and NFCI loosening as bullish factors in global liquidity", () => {
 		const mockData = createMockData();
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
 
-		const m2Factor = output.regimes.global.factors.find(
-			(f) => f.key === "m2_growth",
+		const netLiqFactor = output.regimes.global.factors.find(
+			(f) => f.key === "net_liquidity",
 		);
-		const pceFactor = output.regimes.global.factors.find(
-			(f) => f.key === "core_pce_yoy",
+		const growthFactor = output.regimes.global.factors.find(
+			(f) => f.key === "growth_gate",
 		);
 
-		expect(m2Factor).toBeDefined();
-		expect(m2Factor?.direction).toBe("bullish");
-		expect(m2Factor?.weight).toBe(10);
-		expect(m2Factor?.valueStr).toBe("+4.8%");
+		expect(netLiqFactor).toBeDefined();
+		expect(netLiqFactor?.direction).toBe("bullish");
+		expect(netLiqFactor?.weight).toBe(25);
+		expect(netLiqFactor?.valueStr).toContain("T");
 
-		expect(pceFactor).toBeDefined();
-		expect(pceFactor?.direction).toBe("bullish");
-		expect(pceFactor?.weight).toBe(15);
-		expect(pceFactor?.valueStr).toBe("2.1%");
+		expect(growthFactor).toBeDefined();
+		expect(growthFactor?.direction).toBe("bullish");
+		expect(growthFactor?.weight).toBe(10);
 	});
 
-	it("flags sticky inflation when US Core PCE exceeds thresholds", () => {
+	it("flags sticky inflation when US Core PCE exceeds thresholds without polluting Global weight", () => {
 		const mockData = createMockData();
 		mockData.markets.macro.PCEPILFE.data = [{ date: "2026-09-01", value: 3.2 }];
 
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
-		const pceFactor = output.regimes.global.factors.find(
-			(f) => f.key === "core_pce_yoy",
-		);
-
-		expect(pceFactor?.direction).toBe("bearish");
 		expect(output.regimes.global.contextFlags).toContain(
 			"Sticky Core PCE (3.2%)",
 		);
 	});
 
-	it("evaluates Bank Indonesia rate cuts as bullish for IHSG", () => {
+	it("evaluates Bank Indonesia rate cuts and BI-Fed spread in bi_carry", () => {
 		const mockData = createMockData();
-		// Mock cutting: 6.0% -> 5.75%
+		// Mock cutting: 6.0% -> 5.75% with FEDFUNDS at 4.0% (+175 bps spread)
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
 
 		const biFactor = output.regimes.ihsg.factors.find(
-			(f) => f.key === "bi_rate",
+			(f) => f.key === "bi_carry",
 		);
 		expect(biFactor).toBeDefined();
 		expect(biFactor?.direction).toBe("bullish");
 		expect(biFactor?.weight).toBe(10);
-		expect(biFactor?.note).toContain("cutting benchmark rate");
+		expect(biFactor?.note).toContain("BI cutting cycle");
 	});
 
-	it("evaluates Bank Indonesia rate hikes and restrictive levels as bearish for IHSG", () => {
+	it("evaluates Bank Indonesia rate hikes and compressed BI-Fed spread as bearish for IHSG", () => {
 		const mockData = createMockData();
-		// Mock hiking: 6.0% -> 6.25%
 		mockData.markets.macro.BI_POLICY_RATE.data = [
-			{ date: "2026-08-01", value: 6.0 },
-			{ date: "2026-09-01", value: 6.25 },
+			{ date: "2026-08-01", value: 5.0 },
+			{ date: "2026-09-01", value: 5.25 },
 		];
+		mockData.markets.macro.FEDFUNDS.data = [
+			{ date: "2026-09-01", value: 4.75 },
+		]; // +50 bps spread
 
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
 		const biFactor = output.regimes.ihsg.factors.find(
-			(f) => f.key === "bi_rate",
+			(f) => f.key === "bi_carry",
 		);
 
 		expect(biFactor?.direction).toBe("bearish");
-		expect(biFactor?.note).toContain("hiking benchmark rate");
+		expect(biFactor?.note).toContain("BI hiking");
 		expect(output.regimes.ihsg.contextFlags).toContain(
-			"Restrictive BI Rate (6.25%)",
+			"Compressed BI-Fed Policy Spread (50 bps)",
 		);
 	});
 
 	it("evaluates US 10Y Real Yield as a primary factor in global liquidity", () => {
 		const mockData = createMockData();
+		delete mockData.markets.macro.DFII10;
 		// DGS10 = 3.85, PCEPILFE = 2.1 => Real Yield = 1.75%
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
 
 		const realYieldFactor = output.regimes.global.factors.find(
-			(f) => f.key === "us_real_yield",
+			(f) => f.key === "real_yield",
 		);
 		expect(realYieldFactor).toBeDefined();
-		expect(realYieldFactor?.weight).toBe(10);
+		expect(realYieldFactor?.weight).toBe(15);
 		expect(realYieldFactor?.valueStr).toBe("1.75%");
 		expect(realYieldFactor?.direction).toBe("neutral");
 	});
 
-	it("evaluates Foreign Institutional Flow streak as a primary factor in IHSG", () => {
+	it("evaluates Foreign Institutional Flow 5D magnitude in IHSG", () => {
 		const baseMock = createMockData();
 		const mockData = createMockData({
 			markets: {
 				...baseMock.markets,
 				ihsgFlows: {
-					netBuySell1dIdr: 450000000000,
-					netBuySell5dIdr: 1200000000000,
+					netBuySell1dIdr: 450_000_000_000,
+					netBuySell5dIdr: 2_800_000_000_000,
+					netBuySell10dIdr: 3_500_000_000_000,
 					streakDays: 4,
 					asOf: "2026-10-04",
 				},
@@ -606,9 +802,9 @@ describe("Engine v2 computeCompass", () => {
 		);
 
 		expect(flowFactor).toBeDefined();
-		expect(flowFactor?.weight).toBe(10);
+		expect(flowFactor?.weight).toBe(20);
 		expect(flowFactor?.direction).toBe("bullish");
-		expect(flowFactor?.valueStr).toContain("+4D Inflow");
+		expect(flowFactor?.valueStr).toContain("+Rp 2.80T 5D");
 		expect(output.regimes.ihsg.asymmetryZone?.type).toBe("accumulation");
 	});
 
@@ -760,13 +956,21 @@ describe("Engine v2 computeCompass", () => {
 		const mockData = createMockData();
 		mockData.markets.macro.BAMLH0A0HYM2.data = [
 			{ date: "2026-10-02", value: 6.2 },
-		]; // Stress
-		mockData.markets.macro.M2SL.data = [{ date: "2026-10-02", value: -2.5 }]; // Liquidity contraction
-		mockData.markets.macro.PCEPILFE.data = [{ date: "2026-10-02", value: 4.2 }]; // Hot inflation
-		mockData.markets.macro.DGS10.data = [{ date: "2026-10-02", value: 5.2 }]; // Yield stress
-		mockData.markets.macro.FEDFUNDS.data = [{ date: "2026-10-02", value: 5.5 }]; // Peak restrictive
-		mockData.markets.quotes.DXY.last = 106.5; // Severe headwind
-		mockData.markets.quotes.VIX.last = 32.0; // Panic
+		];
+		mockData.markets.macro.WALCL.data = Array.from({ length: 16 }, (_, i) => ({
+			date: new Date(Date.UTC(2026, 5, 1 + i * 7)).toISOString().slice(0, 10),
+			value: 7_500_000 - i * 40_000,
+		}));
+		mockData.markets.macro.NFCI.data = Array.from({ length: 6 }, (_, i) => ({
+			date: new Date(Date.UTC(2026, 8, 1 + i * 7)).toISOString().slice(0, 10),
+			value: 0.4 + i * 0.05,
+		}));
+		mockData.markets.macro.DFII10.data = [{ date: "2026-10-02", value: 2.5 }];
+		mockData.markets.macro.PCEPILFE.data = [{ date: "2026-10-02", value: 4.2 }];
+		mockData.markets.macro.DGS10.data = [{ date: "2026-10-02", value: 5.2 }];
+		mockData.markets.macro.FEDFUNDS.data = [{ date: "2026-10-02", value: 5.5 }];
+		mockData.markets.quotes.DXY.last = 107.5;
+		mockData.markets.quotes.VIX.last = 32.0;
 
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
 		expect(output.regimes.global.state).toBe("stress");
@@ -781,7 +985,7 @@ describe("Engine v2 computeCompass", () => {
 		);
 	});
 
-	it("inverts ihsg_drawdown in dualAxis.valuationScore so deep drawdowns increase value attractiveness", () => {
+	it("derives IHSG dualAxis Drawdown zone strictly from 52W drawdown without flow/seasonality contamination", () => {
 		const nearHighData = createMockData();
 		nearHighData.markets.quotes.JKSE.last = 7900;
 		nearHighData.markets.quotes.JKSE.high52w = 8000; // -1.25% drawdown
@@ -796,10 +1000,9 @@ describe("Engine v2 computeCompass", () => {
 			DEFAULT_THRESHOLDS,
 		);
 
-		const ddFactorDeep = deepDiscountOut.regimes.ihsg.factors.find(
-			(f) => f.key === "ihsg_drawdown",
+		expect(deepDiscountOut.regimes.ihsg.dualAxis?.valuationLabel).toBe(
+			"Drawdown zone",
 		);
-		expect(ddFactorDeep?.score).toBe(15); // Bearish for trend/composite
 		expect(
 			deepDiscountOut.regimes.ihsg.dualAxis?.valuationScore,
 		).toBeGreaterThan(nearHighOut.regimes.ihsg.dualAxis?.valuationScore ?? 0);
@@ -808,7 +1011,7 @@ describe("Engine v2 computeCompass", () => {
 		);
 	});
 
-	it("incorporates Indonesia CPI YoY and Real BI Policy Rate into bi_rate factor and contextFlags", () => {
+	it("incorporates Indonesia CPI YoY and Real BI Policy Rate into bi_carry and contextFlags", () => {
 		const mockData = createMockData();
 		mockData.markets.macro.ID_CPI_YOY = {
 			id: "ID_CPI_YOY",
@@ -820,9 +1023,9 @@ describe("Engine v2 computeCompass", () => {
 
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
 		const biFactor = output.regimes.ihsg.factors.find(
-			(f) => f.key === "bi_rate",
+			(f) => f.key === "bi_carry",
 		);
-		expect(biFactor?.note).toContain("exceeds BI's 1.5%-3.5% target corridor");
+		expect(biFactor?.note).toContain("Real BI rate +1.65%");
 		expect(output.regimes.ihsg.contextFlags).toContain(
 			"Elevated Domestic CPI (4.10% > 3.5% Target)",
 		);
@@ -874,7 +1077,7 @@ describe("Engine v2 computeCompass", () => {
 
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
 		const realYieldFactor = output.regimes.global.factors.find(
-			(f) => f.key === "us_real_yield",
+			(f) => f.key === "real_yield",
 		);
 		expect(realYieldFactor?.valueStr).toBe("0.35%");
 		expect(realYieldFactor?.direction).toBe("bullish");
@@ -882,7 +1085,7 @@ describe("Engine v2 computeCompass", () => {
 		expect(output.alerts.some((a) => a.id === "oil-surge")).toBe(true);
 	});
 
-	it("enriches Crypto factors with OKX Open Interest, implied MVRV dollar bands, and dynamic playbook keyLevels", () => {
+	it("enriches Crypto factors with OKX 7D funding, USD OI, implied MVRV bands, and dynamic playbook keyLevels", () => {
 		const mockData = createMockData();
 		mockData.markets.quotes.ETH = {
 			symbol: "ETH-USD",
@@ -905,7 +1108,9 @@ describe("Engine v2 computeCompass", () => {
 			totalStablecoinSupplyUsd: 172_000_000_000,
 			stablecoin30dChangePct: 2.4,
 			btcFundingRate8hPct: 0.008,
+			btcFundingRate7dAvg8hPct: 0.008,
 			btcOpenInterestUsd: 18_500_000_000,
+			btcOi14dChangePct: 5.2,
 			updatedAt: 1700000000,
 		};
 		mockData.markets.cryptoOnChain = {
@@ -916,7 +1121,7 @@ describe("Engine v2 computeCompass", () => {
 
 		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
 		const fundingFactor = output.regimes.crypto.factors.find(
-			(f) => f.key === "btc_funding",
+			(f) => f.key === "btc_derivatives",
 		);
 		const mvrvFactor = output.regimes.crypto.factors.find(
 			(f) => f.key === "crypto_mvrv",
@@ -929,6 +1134,37 @@ describe("Engine v2 computeCompass", () => {
 		).toBe(true);
 		expect(output.playbooks.ihsg.liveSummary).toContain("Dual-Axis Stance:");
 		expect(output.playbooks.crypto.keyLevels?.length).toBeGreaterThan(0);
+	});
+
+	it("scores negative BTC funding above 200D MA as bullish short-squeeze fuel and deduplicates SPX contagion alert", () => {
+		const mockData = createMockData();
+		mockData.markets.cryptoFlows!.btcFundingRate7dAvg8hPct = -0.025;
+		mockData.markets.quotes.SPX = {
+			symbol: ".SPX",
+			name: "S&P 500",
+			last: 5200,
+			change: -140,
+			changePct: -2.6,
+			open: null,
+			high: 5340,
+			low: 5190,
+			previousClose: 5340,
+			high52w: 5800,
+			low52w: 4800,
+			currency: "USD",
+			lastTime: "2026-10-04",
+			marketStatus: null,
+			source: "cnbc",
+		};
+
+		const output = computeCompass(mockData, DEFAULT_THRESHOLDS);
+		const derivFactor = output.regimes.crypto.factors.find(
+			(f) => f.key === "btc_derivatives",
+		);
+		expect(derivFactor?.direction).toBe("bullish");
+		expect(derivFactor?.note).toContain("short-squeeze fuel");
+		expect(output.alerts.some((a) => a.id === "systemic-contagion")).toBe(true);
+		expect(output.alerts.some((a) => a.id === "spx-selloff")).toBe(false);
 	});
 });
 
@@ -993,7 +1229,7 @@ describe("Compass correction policy", () => {
 		}
 	});
 
-	it("keeps standalone VIX panic as a warning without an independent lock", () => {
+	it("keeps standalone VIX panic as a danger alert without an independent lock", () => {
 		const data = createMockData();
 		data.markets.quotes.VIX.last = DEFAULT_THRESHOLDS.vix.panic;
 		data.markets.quotes.VIX.changePct = 25;
@@ -1001,9 +1237,9 @@ describe("Compass correction policy", () => {
 		expect(output.regimes.global.state).not.toBe("stress");
 		expect(output.permissions.ihsg.swing.status).toBe("allowed");
 		expect(output.permissions.crypto.swing.status).toBe("allowed");
-		expect(
-			output.alerts.find((alert) => alert.id === "vix-panic")?.message,
-		).toContain("Warning only");
+		const vixPanic = output.alerts.find((alert) => alert.id === "vix-panic");
+		expect(vixPanic?.type).toBe("danger");
+		expect(vixPanic?.message).toContain("Trading limits");
 	});
 
 	it.each([
@@ -1083,7 +1319,7 @@ it("exposes the final mandate and model through the IDX bridge", () => {
 	const data = createMockData();
 	data.engineOutput = computeCompass(data);
 	const bridge = getIdxPosture(data)!;
-	expect(bridge.modelVersion).toBe("4.1.0");
+	expect(bridge.modelVersion).toBe("5.0.0");
 	expect(bridge.riskCapitalBase).toBe("allocated_trading_bucket");
 	expect(bridge.tradingAllocationPct).toBe(15);
 	expect(bridge.coreRiskPerTradePct).toBe(

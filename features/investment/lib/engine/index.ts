@@ -16,8 +16,9 @@ import {
 	getUpcomingEvents,
 	getCriticalPreAlerts,
 } from "../../data/events";
-import { getHalvingCyclePhase, realizedVol, sma } from "../indicators";
+import { downsideRealizedVol, getHalvingCyclePhase, sma } from "../indicators";
 import { enforceEvidence, MODEL_VERSION } from "./evidence";
+import { getStateLabel } from "./states";
 
 export function computeCompass(
 	input: InvestmentCompassData,
@@ -54,13 +55,23 @@ export function computeCompass(
 		[];
 	const btcHistory = data.markets.history?.["BTC-USD"]?.points ?? [];
 
-	const ihsgVol = realizedVol(ihsgHistory, 30, 252);
-	const btcVol = realizedVol(btcHistory, 30, 365);
+	const ihsgVol = downsideRealizedVol(ihsgHistory, 30, 252);
+	const btcVol = downsideRealizedVol(btcHistory, 30, 365);
 	const btcPrice = data.markets.quotes.BTC?.last ?? null;
 	const btcMa200 = sma(btcHistory, 200);
 	const btcAbove200 =
 		btcPrice != null && btcMa200 != null ? btcPrice >= btcMa200 : false;
 	const btcDominance = data.markets.cryptoGlobal?.btcDominance ?? null;
+	const totalMcap = data.markets.cryptoGlobal?.totalMarketCapUsd ?? null;
+	const stableSupply =
+		data.markets.cryptoFlows?.totalStablecoinSupplyUsd ?? null;
+	const adjustedBtcDominance =
+		btcDominance != null &&
+		totalMcap != null &&
+		stableSupply != null &&
+		totalMcap > stableSupply
+			? (btcDominance * totalMcap) / (totalMcap - stableSupply)
+			: null;
 
 	// 5. Derive Centralized Permissions Matrix
 	const permissions = derivePermissions(
@@ -72,6 +83,7 @@ export function computeCompass(
 			ihsgRealizedVol: ihsgVol,
 			btcRealizedVol: btcVol,
 			btcDominance,
+			adjustedBtcDominance,
 			btcAbove200Ma: btcAbove200,
 			commodityQuotes: {
 				oilBrentChangePct: data.markets.quotes.OIL_BRENT?.changePct ?? null,
@@ -117,6 +129,12 @@ export function computeCompass(
 	const criticalPreAlerts = getCriticalPreAlerts(upcomingEvents, asOf);
 	const halvingCycle = getHalvingCyclePhase(asOf);
 
+	const dailyBrief = {
+		global: `${getStateLabel(globalRegime.state)} (${globalRegime.score}/100): ${globalRegime.headline}.`,
+		ihsg: `${getStateLabel(permissions.ihsg.mandate?.state ?? ihsgRegime.state)} (${ihsgRegime.score}/100): Swing ${permissions.ihsg.swing.label}, Core ${permissions.ihsg.dca.label}.`,
+		crypto: `${getStateLabel(permissions.crypto.mandate?.state ?? cryptoRegime.state)} (${cryptoRegime.score}/100): Swing ${permissions.crypto.swing.label}, Altcoins ${permissions.altcoins.swing.label}.`,
+	};
+
 	return {
 		modelVersion: MODEL_VERSION,
 		calendarVersion: CALENDAR_VERSION,
@@ -130,6 +148,7 @@ export function computeCompass(
 					? "No verified FOMC dates are available in this window. Recurrence estimates are context only."
 					: undefined,
 		evaluatedAt: input.fetchedAt,
+		dailyBrief,
 		regimes: {
 			global: globalRegime,
 			ihsg: ihsgRegime,

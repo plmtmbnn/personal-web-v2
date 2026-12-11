@@ -5,7 +5,7 @@ import {
 	RefreshCw,
 	BarChart3,
 	ChevronRight,
-	Activity,
+	Globe,
 	Coins,
 	Building2,
 	DollarSign,
@@ -99,11 +99,9 @@ export default function InvestmentCompassView({
 	const ihsgQuote = data?.markets.quotes.JKSE ?? data?.markets.quotes.IHSG;
 	const usdIdrQuote = data?.markets.quotes.USDIDR;
 	const btcQuote = data?.markets.quotes.BTC;
-	const cryptoScore = data?.sentiment.crypto?.data?.[0]?.value
-		? parseInt(data.sentiment.crypto.data[0].value, 10)
-		: null;
-	const cryptoRating =
-		data?.sentiment.crypto?.data?.[0]?.value_classification ?? "Unavailable";
+	const vixQuote = data?.markets.quotes.VIX;
+	const dxyQuote = data?.markets.quotes.DXY;
+	const globalRegime = engineOutput?.regimes.global;
 
 	// Moving averages for telemetry status
 	const ihsgHistory =
@@ -381,10 +379,79 @@ export default function InvestmentCompassView({
 						))}
 					</div>
 				)}
-				{/* 4-Column Primary Telemetry Strip */}
+				{/* 4-Column Causal Telemetry Strip */}
 				{!isLoading && data && (
 					<div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-						{/* 1. Indonesia IHSG */}
+						{/* 1. Global Liquidity */}
+						<div className="h-full bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
+							<div className="flex items-center justify-between gap-1.5">
+								<span className="text-xs font-bold text-slate-500 truncate">
+									Global liquidity
+								</span>
+								<Globe className="w-4 h-4 text-indigo-600 shrink-0" />
+							</div>
+							<div>
+								<div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 sm:gap-2">
+									<span className="text-lg sm:text-2xl font-bold tabular-nums text-slate-900 tracking-tight">
+										{globalRegime?.score ?? "---"}
+									</span>
+									<span className="text-xs font-bold text-slate-500">
+										/ 100
+									</span>
+									{globalRegime && (
+										<span className="text-xs font-bold text-slate-700 capitalize">
+											{globalRegime.state.replace("_", " ")}
+										</span>
+									)}
+								</div>
+								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed tabular-nums">
+									DXY{" "}
+									{dxyQuote?.last != null ? dxyQuote.last.toFixed(1) : "---"} |
+									VIX{" "}
+									{vixQuote?.last != null ? vixQuote.last.toFixed(1) : "---"}
+								</p>
+							</div>
+						</div>
+
+						{/* 2. USD / IDR Exchange Rate */}
+						<div className="h-full bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
+							<div className="flex items-center justify-between gap-1.5">
+								<span className="text-xs font-bold text-slate-500 truncate">
+									USD / IDR
+								</span>
+								<DollarSign className="w-4 h-4 text-emerald-700 shrink-0" />
+							</div>
+							<div>
+								<div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 sm:gap-2">
+									<span className="text-lg sm:text-2xl font-bold tabular-nums text-slate-900 tracking-tight truncate">
+										{usdIdrQuote?.last
+											? `Rp ${Math.round(usdIdrQuote.last).toLocaleString("id-ID")}`
+											: "---"}
+									</span>
+									{usdIdrQuote?.changePct != null && (
+										<span
+											className={`text-xs font-bold tabular-nums ${
+												usdIdrQuote.changePct > 0
+													? "text-rose-700"
+													: "text-emerald-700"
+											}`}
+										>
+											{usdIdrQuote.changePct > 0 ? "+" : ""}
+											{usdIdrQuote.changePct.toFixed(2)}%
+										</span>
+									)}
+								</div>
+								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed">
+									{usdIdrQuote?.changePct != null
+										? usdIdrQuote.changePct > 0
+											? "Rupiah weakening"
+											: "Rupiah strengthening"
+										: "FX liquidity transmission"}
+								</p>
+							</div>
+						</div>
+
+						{/* 3. Indonesia IHSG */}
 						<div className="h-full bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
 							<div className="flex items-center justify-between gap-1.5">
 								<span className="text-xs font-bold text-slate-500 truncate">
@@ -431,45 +498,7 @@ export default function InvestmentCompassView({
 							</div>
 						</div>
 
-						{/* 2. USD / IDR Exchange Rate */}
-						<div className="h-full bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
-							<div className="flex items-center justify-between gap-1.5">
-								<span className="text-xs font-bold text-slate-500 truncate">
-									USD / IDR
-								</span>
-								<DollarSign className="w-4 h-4 text-emerald-700 shrink-0" />
-							</div>
-							<div>
-								<div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 sm:gap-2">
-									<span className="text-lg sm:text-2xl font-bold tabular-nums text-slate-900 tracking-tight truncate">
-										{usdIdrQuote?.last
-											? `Rp ${Math.round(usdIdrQuote.last).toLocaleString("id-ID")}`
-											: "---"}
-									</span>
-									{usdIdrQuote?.changePct != null && (
-										<span
-											className={`text-xs font-bold tabular-nums ${
-												usdIdrQuote.changePct > 0
-													? "text-rose-700"
-													: "text-emerald-700"
-											}`}
-										>
-											{usdIdrQuote.changePct > 0 ? "+" : ""}
-											{usdIdrQuote.changePct.toFixed(2)}%
-										</span>
-									)}
-								</div>
-								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed">
-									{usdIdrQuote?.changePct != null
-										? usdIdrQuote.changePct > 0
-											? "Rupiah Weakening"
-											: "Rupiah Strengthening"
-										: "Bank Indonesia FX Rate"}
-								</p>
-							</div>
-						</div>
-
-						{/* 3. Bitcoin (BTC) Spot */}
+						{/* 4. Bitcoin (BTC) Spot */}
 						<div className="h-full bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
 							<div className="flex items-center justify-between gap-1.5">
 								<span className="text-xs font-bold text-slate-500 truncate">
@@ -506,30 +535,48 @@ export default function InvestmentCompassView({
 								</p>
 							</div>
 						</div>
+					</div>
+				)}
 
-						{/* 4. Crypto Sentiment (Alternative.me) */}
-						<div className="h-full bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
-							<div className="flex items-center justify-between gap-1.5">
-								<span className="text-xs font-bold text-slate-500 truncate">
-									Fear &amp; greed
+				{/* 3-Line Top-Down Daily Brief */}
+				{!isLoading && engineOutput?.dailyBrief && (
+					<section
+						aria-label="Daily market brief"
+						className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-6 space-y-2.5"
+					>
+						<div className="flex flex-wrap items-center justify-between gap-2">
+							<h2 className="text-sm font-bold text-slate-900">Daily brief</h2>
+							<span className="text-xs font-semibold text-slate-500">
+								Top-down synthesis
+							</span>
+						</div>
+						<div className="divide-y divide-slate-100 text-xs sm:text-sm">
+							<div className="py-2 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3">
+								<span className="font-bold text-slate-500 w-20 shrink-0">
+									Macro
 								</span>
-								<Activity className="w-4 h-4 text-indigo-600 shrink-0" />
+								<span className="font-medium text-slate-800">
+									{engineOutput.dailyBrief.global}
+								</span>
 							</div>
-							<div>
-								<div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 sm:gap-2">
-									<span className="text-lg sm:text-2xl font-bold tabular-nums text-slate-900 tracking-tight">
-										{cryptoScore ?? "---"}
-									</span>
-									<span className="text-xs font-bold text-slate-500">
-										/ 100
-									</span>
-								</div>
-								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed">
-									{cryptoRating}
-								</p>
+							<div className="py-2 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3">
+								<span className="font-bold text-slate-500 w-20 shrink-0">
+									IHSG
+								</span>
+								<span className="font-medium text-slate-800">
+									{engineOutput.dailyBrief.ihsg}
+								</span>
+							</div>
+							<div className="pt-2 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3">
+								<span className="font-bold text-slate-500 w-20 shrink-0">
+									Crypto
+								</span>
+								<span className="font-medium text-slate-800">
+									{engineOutput.dailyBrief.crypto}
+								</span>
 							</div>
 						</div>
-					</div>
+					</section>
 				)}
 
 				{!isLoading && data && (
@@ -538,12 +585,11 @@ export default function InvestmentCompassView({
 						className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x"
 					>
 						{[
-							["conditions", "Market conditions"],
-							["permissions", "Trading limits"],
-							["plans", "Trade plans"],
-							["scenarios", "Scenario test"],
-							["market-data", "Market data"],
-							["calendar", "Calendar"],
+							["macro-tide", "01 Macro tide"],
+							["regimes", "02 Regimes"],
+							["permissions", "03 Limits & plans"],
+							["market-data", "04 Market data"],
+							["scenarios", "05 Stress & calendar"],
 						].map(([id, label]) => (
 							<a
 								key={id}
@@ -561,14 +607,15 @@ export default function InvestmentCompassView({
 					<MarketDeltaAlerts data={data} alerts={engineOutput?.alerts} />
 				)}
 
-				{/* 1. Overview: 3 Regime Health Cards */}
+				{/* 01 / Macro Tide (Global Liquidity Anchor + Optional Macro Research) */}
 				{!isLoading && engineOutput && (
 					<section
-						id="conditions"
-						aria-label="Market conditions"
+						id="macro-tide"
+						aria-label="Macro tide"
 						className="scroll-mt-24"
 					>
 						<OverviewRegimes
+							section="global"
 							globalRegime={engineOutput.regimes.global}
 							ihsgRegime={engineOutput.regimes.ihsg}
 							cryptoRegime={engineOutput.regimes.crypto}
@@ -580,6 +627,25 @@ export default function InvestmentCompassView({
 				)}
 
 				{macroPanel}
+
+				{/* 02 / Local Market Regimes (IHSG & Crypto) */}
+				{!isLoading && engineOutput && (
+					<section
+						id="regimes"
+						aria-label="Market regimes"
+						className="scroll-mt-24"
+					>
+						<OverviewRegimes
+							section="markets"
+							globalRegime={engineOutput.regimes.global}
+							ihsgRegime={engineOutput.regimes.ihsg}
+							cryptoRegime={engineOutput.regimes.crypto}
+							ihsgPosture={posture}
+							previous={data?.previousSnapshot}
+							linkedSnapshot={linkedSnapshot}
+						/>
+					</section>
+				)}
 
 				{/* 2. Cheatsheet: Unified Permissions Matrix */}
 				{!isLoading && engineOutput && (

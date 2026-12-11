@@ -51,27 +51,46 @@ export default function InvestmentLoading() {
 					))}
 				</div>
 
+				{/* 3-Line Daily Brief Skeleton */}
+				<div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-3">
+					<div className="h-4 w-28 bg-slate-200 rounded motion-safe:animate-pulse" />
+					<div className="space-y-2">
+						<div className="h-4 w-full bg-slate-200 rounded motion-safe:animate-pulse" />
+						<div className="h-4 w-5/6 bg-slate-200 rounded motion-safe:animate-pulse" />
+						<div className="h-4 w-4/5 bg-slate-200 rounded motion-safe:animate-pulse" />
+					</div>
+				</div>
+
 				{/* Section Jump Pills */}
 				<div
 					className="flex items-center gap-2 overflow-x-hidden pb-1"
 					aria-hidden="true"
 				>
-					{[1, 2, 3, 4, 5, 6].map((item) => (
+					{[1, 2, 3, 4, 5].map((item) => (
 						<div
 							key={item}
-							className="h-11 w-28 shrink-0 rounded-xl border border-slate-200/80 bg-white motion-safe:animate-pulse"
+							className="h-11 w-32 shrink-0 rounded-xl border border-slate-200/80 bg-white motion-safe:animate-pulse"
 						/>
 					))}
 				</div>
 
-				{/* Market Conditions Section */}
+				{/* 01 / Macro Tide Section */}
+				<div className="space-y-4">
+					<div className="space-y-1.5">
+						<div className="h-7 w-40 rounded-lg bg-slate-200 motion-safe:animate-pulse" />
+						<div className="h-4 w-80 max-w-full rounded bg-slate-200 motion-safe:animate-pulse" />
+					</div>
+					<div className="h-44 rounded-3xl border border-slate-200/80 bg-white motion-safe:animate-pulse" />
+				</div>
+
+				{/* 02 / Market Regimes Section */}
 				<div className="space-y-4">
 					<div className="space-y-1.5">
 						<div className="h-7 w-44 rounded-lg bg-slate-200 motion-safe:animate-pulse" />
 						<div className="h-4 w-80 max-w-full rounded bg-slate-200 motion-safe:animate-pulse" />
 					</div>
 					<div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
-						<div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-7 shadow-xs h-[460px] motion-safe:animate-pulse flex flex-col justify-between">
+						<div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-7 shadow-xs h-[420px] motion-safe:animate-pulse flex flex-col justify-between">
 							<div>
 								<div className="flex items-center gap-3 mb-4">
 									<div className="w-10 h-10 rounded-xl bg-slate-200" />
@@ -83,7 +102,7 @@ export default function InvestmentLoading() {
 								<div className="h-4 w-5/6 bg-slate-200 rounded" />
 							</div>
 						</div>
-						<div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-7 shadow-xs h-[460px] motion-safe:animate-pulse flex flex-col justify-between">
+						<div className="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-7 shadow-xs h-[420px] motion-safe:animate-pulse flex flex-col justify-between">
 							<div>
 								<div className="flex items-center gap-3 mb-4">
 									<div className="w-10 h-10 rounded-xl bg-slate-200" />
@@ -96,7 +115,6 @@ export default function InvestmentLoading() {
 							</div>
 						</div>
 					</div>
-					<div className="h-44 rounded-3xl border border-slate-200/80 bg-white motion-safe:animate-pulse" />
 				</div>
 
 				{/* Trading Limits Section */}

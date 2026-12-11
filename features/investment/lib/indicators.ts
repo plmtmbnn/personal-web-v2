@@ -274,3 +274,147 @@ export function checkVolatilityExpansion(points: PricePointLike[]): {
 
 	return { isExpanded: false, shortVol, baselineVol };
 }
+
+/**
+ * Clamped piecewise linear interpolation mapping [lowX, highX] -> [lowY, highY].
+ */
+export function linearRamp(
+	value: number,
+	lowX: number,
+	lowY: number,
+	highX: number,
+	highY: number,
+): number {
+	if (!Number.isFinite(value)) return (lowY + highY) / 2;
+	if (lowX === highX) return (lowY + highY) / 2;
+	const t = Math.min(1, Math.max(0, (value - lowX) / (highX - lowX)));
+	return lowY + t * (highY - lowY);
+}
+
+/**
+ * Annualized downside realized semi-volatility based strictly on negative daily log returns.
+ */
+export function downsideRealizedVol(
+	points: PricePointLike[],
+	lookback = 30,
+	tradingDays = 252,
+): number | null {
+	if (!points || points.length < lookback + 1 || lookback <= 1) return null;
+	const recent = points.slice(points.length - (lookback + 1));
+	const negSquares: number[] = [];
+	let validCount = 0;
+
+	for (let i = 1; i < recent.length; i++) {
+		const prev = recent[i - 1].c;
+		const curr = recent[i].c;
+		if (prev > 0 && curr > 0) {
+			validCount++;
+			const r = Math.log(curr / prev);
+			negSquares.push(r < 0 ? r * r : 0);
+		}
+	}
+
+	if (validCount < lookback - 2) return null;
+	const semiVariance =
+		negSquares.reduce((acc, s) => acc + s, 0) / Math.max(1, validCount - 1);
+	return Math.sqrt(semiVariance) * Math.sqrt(tradingDays) * 100;
+}
+
+/**
+ * Resamples daily prices to weekly closes (Monday-anchored UTC week) and computes an N-week SMA.
+ */
+export function weeklySma(
+	dailyPoints: PricePointLike[],
+	weeks = 200,
+): number | null {
+	if (!dailyPoints || dailyPoints.length === 0 || weeks <= 0) return null;
+	const byWeek = new Map<number, { t: number; c: number }>();
+
+	for (const pt of dailyPoints) {
+		if (pt.t == null || !Number.isFinite(pt.c) || pt.c <= 0) continue;
+		const ms = pt.t < 1e11 ? pt.t * 1000 : pt.t;
+		// Shift so Monday = 0 mod 7 (Unix epoch Jan 1, 1970 was Thursday = day 3)
+		const dayIndex = Math.floor(ms / 86_400_000);
+		const weekIndex = Math.floor((dayIndex + 3) / 7);
+		const existing = byWeek.get(weekIndex);
+		if (!existing || ms >= existing.t) {
+			byWeek.set(weekIndex, { t: ms, c: pt.c });
+		}
+	}
+
+	const weeklyCloses = [...byWeek.entries()]
+		.sort((a, b) => a[0] - b[0])
+		.map((entry) => entry[1].c);
+
+	if (weeklyCloses.length < weeks) return null;
+	const slice = weeklyCloses.slice(weeklyCloses.length - weeks);
+	return slice.reduce((sum, c) => sum + c, 0) / weeks;
+}
+
+/**
+ * Latest daily log return expressed in standard deviations of the prior lookback window.
+ */
+export function returnZScore(
+	points: PricePointLike[],
+	lookback = 20,
+): number | null {
+	if (!points || points.length < lookback + 2 || lookback < 5) return null;
+	const latest = points[points.length - 1];
+	const prev = points[points.length - 2];
+	if (latest.c <= 0 || prev.c <= 0) return null;
+
+	const baseline = points.slice(
+		points.length - (lookback + 2),
+		points.length - 1,
+	);
+	const returns: number[] = [];
+	for (let i = 1; i < baseline.length; i++) {
+		if (baseline[i - 1].c > 0 && baseline[i].c > 0) {
+			returns.push(Math.log(baseline[i].c / baseline[i - 1].c));
+		}
+	}
+	if (returns.length < Math.floor(lookback * 0.7)) return null;
+
+	const mean = returns.reduce((a, b) => a + b, 0) / returns.length;
+	const variance =
+		returns.reduce((acc, r) => acc + (r - mean) ** 2, 0) / (returns.length - 1);
+	const stdDev = Math.sqrt(variance);
+	if (!Number.isFinite(stdDev) || stdDev <= 0) return null;
+
+	const latestReturn = Math.log(latest.c / prev.c);
+	return latestReturn / stdDev;
+}
+
+/**
+ * Computes change and percentage change across an ordered macro series over N observations.
+ */
+export function seriesDelta(
+	series: Array<{ date: string; value: number }> | undefined,
+	lookbackPoints: number,
+): {
+	latest: number;
+	prior: number;
+	delta: number;
+	pctChange: number;
+	date: string;
+} | null {
+	if (!series || series.length < 2 || lookbackPoints <= 0) return null;
+	const latest = series[series.length - 1];
+	const priorIdx = Math.max(0, series.length - 1 - lookbackPoints);
+	if (priorIdx >= series.length - 1) return null;
+	const prior = series[priorIdx];
+	if (!Number.isFinite(latest.value) || !Number.isFinite(prior.value))
+		return null;
+
+	const delta = latest.value - prior.value;
+	const pctChange =
+		prior.value !== 0 ? (delta / Math.abs(prior.value)) * 100 : 0;
+
+	return {
+		latest: latest.value,
+		prior: prior.value,
+		delta,
+		pctChange,
+		date: latest.date,
+	};
+}

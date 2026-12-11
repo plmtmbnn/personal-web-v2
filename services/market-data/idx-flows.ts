@@ -20,6 +20,7 @@ import type { IhsgAlphaCandidate } from "@/features/investment/types";
 export interface IhsgForeignFlowSnapshot extends RetrievedMarketData {
 	netBuySell1dIdr?: number | null;
 	netBuySell5dIdr?: number | null;
+	netBuySell10dIdr?: number | null;
 	streakDays?: number | null;
 	asOf?: string;
 	advancers?: number;
@@ -279,10 +280,17 @@ export async function fetchIhsgForeignFlow(
 			a > b ? -1 : 1,
 		);
 		const recentFlows = sortedDates.slice(0, 5).map((date) => historyMap[date]);
+		const tenDayFlows = sortedDates
+			.slice(0, 10)
+			.map((date) => historyMap[date]);
 		const streakDays = calculateStreak(
 			sortedDates.map((date) => historyMap[date]),
 		);
 		const netBuySell5dIdr = recentFlows.reduce((sum, val) => sum + val, 0);
+		const netBuySell10dIdr =
+			tenDayFlows.length > 0
+				? tenDayFlows.reduce((sum, val) => sum + val, 0)
+				: null;
 		const effectiveDateStr =
 			sortedDates.length > 0 ? sortedDates[0] : sessionDateStr;
 		const effective1dNet =
@@ -365,6 +373,7 @@ export async function fetchIhsgForeignFlow(
 		return {
 			netBuySell1dIdr: effective1dNet,
 			netBuySell5dIdr,
+			netBuySell10dIdr,
 			streakDays,
 			asOf: effectiveDateStr,
 			advancers,

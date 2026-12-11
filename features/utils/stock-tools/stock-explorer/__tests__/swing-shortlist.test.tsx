@@ -73,4 +73,53 @@ describe("Opening shortlist", () => {
 			"No qualifying breakouts",
 		);
 	});
+
+	it("shows Compass IHSG condition banner, developing watchlist, quick lookup, and plan trigger", () => {
+		const onPlanTrade = vi.fn();
+		const onInspectTicker = vi.fn();
+		render(
+			<SwingShortlist
+				onPlanTrade={onPlanTrade}
+				onInspectTicker={onInspectTicker}
+				scan={{
+					...scan,
+					compassCondition: {
+						state: "defensive",
+						score: 38,
+						headline: "Rupiah pressure",
+						riskPerTradePct: 0,
+						maxExposurePct: 0,
+						isTradingLocked: true,
+						message: "Defensive (38/100): Rupiah pressure.",
+					},
+					developing: [
+						{
+							symbol: "BBCA",
+							sector: "Banking",
+							close: 9900,
+							pivot: 10000,
+							stop: 9600,
+							percentile: 85,
+							volumeDryUp: 0.65,
+							distanceToPivotPct: 1.01,
+							foreignNet5d: 120_000_000_000,
+						},
+					],
+				}}
+			/>,
+		);
+		expect(
+			screen.getByText("Defensive (38/100): Rupiah pressure."),
+		).toBeTruthy();
+		expect(screen.getByText("Developing watchlist (near pivot)")).toBeTruthy();
+		expect(screen.getByText("BBCA")).toBeTruthy();
+		const input = screen.getByLabelText("Inspect any IDX ticker");
+		fireEvent.change(input, { target: { value: "bmri" } });
+		fireEvent.submit(input.closest("form")!);
+		expect(onInspectTicker).toHaveBeenCalledWith("BMRI");
+		const table = within(screen.getByRole("table"));
+		fireEvent.click(table.getByRole("button", { name: /TEST/ }));
+		fireEvent.click(table.getByRole("button", { name: /Plan in simulator/ }));
+		expect(onPlanTrade).toHaveBeenCalledWith(scan.candidates[0]);
+	});
 });

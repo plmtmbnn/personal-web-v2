@@ -19,7 +19,7 @@ import type {
 	IDXStock,
 	TickerHistoryRingBuffer,
 } from "../types";
-import type { SwingScanResponse } from "../utils/idx-research";
+import type { SwingCandidate, SwingScanResponse } from "../utils/idx-research";
 import StockDetailDrawer from "./analyst/StockDetailDrawer";
 import SwingShortlist, {
 	SwingShortlistSkeleton,
@@ -69,9 +69,17 @@ function StockExplorerDashboard() {
 	const [marketError, setMarketError] = useState(false);
 	const [refresh, setRefresh] = useState(0);
 	const [linkedTicker, setLinkedTicker] = useState<string | null>(null);
+	const [pendingPlan, setPendingPlan] = useState<SwingCandidate | null>(null);
+	const [inspectPending, setInspectPending] = useState<string | null>(null);
+	const [lookupNotice, setLookupNotice] = useState<string | null>(null);
 	const openedTicker = useRef<string | null>(null);
+	const { selectedStock } = useScreener();
 	const isScanner = workstationTab === "screener";
-	const needsMarket = !isScanner || linkedTicker !== null;
+	const needsMarket =
+		!isScanner ||
+		linkedTicker !== null ||
+		pendingPlan !== null ||
+		inspectPending !== null;
 
 	useEffect(() => {
 		const ticker = new URLSearchParams(window.location.search)
@@ -155,6 +163,66 @@ function StockExplorerDashboard() {
 		openedTicker.current = linkedTicker;
 		setSelectedStock(stock);
 	}, [linkedTicker, processed, setSelectedStock]);
+
+	useEffect(() => {
+		if (!inspectPending || !processed.length) return;
+		const stock = processed.find(
+			({ StockCode }) => StockCode === inspectPending,
+		);
+		if (!stock) {
+			setLookupNotice(
+				`${inspectPending} was not found in the current IDX session summary.`,
+			);
+			setInspectPending(null);
+			return;
+		}
+		setLookupNotice(null);
+		setSelectedStock(stock);
+		setInspectPending(null);
+	}, [inspectPending, processed, setSelectedStock]);
+
+	useEffect(() => {
+		if (!pendingPlan || !processed.length) return;
+		const base = processed.find(
+			({ StockCode }) => StockCode === pendingPlan.symbol,
+		);
+		if (!base) return;
+		const stopLossPct = Number(
+			(
+				((pendingPlan.stop - pendingPlan.entryHigh) / pendingPlan.entryHigh) *
+				100
+			).toFixed(2),
+		);
+		const target1Pct = Number(
+			(
+				((pendingPlan.target - pendingPlan.entryHigh) / pendingPlan.entryHigh) *
+				100
+			).toFixed(2),
+		);
+		openAddPickModal({
+			...base,
+			Opportunity: "Breakout",
+			TradePlan: {
+				...(base.TradePlan ?? {
+					stopLossPct,
+					target1Pct,
+					target2: pendingPlan.target,
+					target2Pct: target1Pct,
+					trailingStopPct: 5,
+					setupBucket: "swing",
+					riskRewardRatio: pendingPlan.netRAtCap,
+					setupNote: "IDX Swing Scanner breakout setup",
+				}),
+				entryLow: pendingPlan.entryLow,
+				entryHigh: pendingPlan.entryHigh,
+				stopLoss: pendingPlan.stop,
+				target1: pendingPlan.target,
+				netRiskRewardRatio: pendingPlan.netRAtCap,
+				setupBucket: "swing",
+			},
+		});
+		setPendingPlan(null);
+	}, [pendingPlan, processed, openAddPickModal]);
 
 	const busy = isScanner ? scan === null : marketLoading;
 	const closeSession = isScanner
@@ -291,7 +359,15 @@ function StockExplorerDashboard() {
 				>
 					{isScanner &&
 						(scan ? (
-							<SwingShortlist scan={scan} />
+							<SwingShortlist
+								scan={scan}
+								lookupNotice={lookupNotice}
+								onPlanTrade={(candidate) => setPendingPlan(candidate)}
+								onInspectTicker={(symbol) => {
+									setLookupNotice(null);
+									setInspectPending(symbol);
+								}}
+							/>
 						) : (
 							<SwingShortlistSkeleton />
 						))}
@@ -321,6 +397,17 @@ function StockExplorerDashboard() {
 
 			<StockDetailDrawer
 				stockSession={stockEvidence?.asOf?.slice(0, 10) ?? null}
+				swingCandidate={
+					selectedStock
+						? (scan?.candidates.find(
+								(c) => c.symbol === selectedStock.StockCode,
+							) ??
+							scan?.developing?.find(
+								(d) => d.symbol === selectedStock.StockCode,
+							) ??
+							null)
+						: null
+				}
 			/>
 			<StockpickModal
 				isOpen={isPickModalOpen}

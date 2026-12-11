@@ -32,7 +32,7 @@ export function monthlyPeriodEnd(
 }
 
 const dayMs = 86_400_000;
-// IDX notice Peng-00171/BEI.POP/09-2025. Refresh the schedule with the published calendar each year.
+// IDX notice Peng-00171/BEI.POP/09-2025 (2026) and projected 2027 Indonesian public/BEI holidays (verify against official 2027 BEI notice when published).
 const idxHolidays = new Set([
 	"2026-01-01",
 	"2026-01-16",
@@ -56,6 +56,20 @@ const idxHolidays = new Set([
 	"2026-12-24",
 	"2026-12-25",
 	"2026-12-31",
+	"2027-01-01",
+	"2027-02-08",
+	"2027-03-09",
+	"2027-03-10",
+	"2027-03-11",
+	"2027-03-12",
+	"2027-03-26",
+	"2027-05-06",
+	"2027-05-17",
+	"2027-06-01",
+	"2027-06-07",
+	"2027-08-17",
+	"2027-12-24",
+	"2027-12-31",
 ]);
 
 export function marketEvidence(

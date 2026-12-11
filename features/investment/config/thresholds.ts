@@ -30,10 +30,15 @@ export interface InvestmentThresholds {
 		correctionDrawdownPct: number;
 		bearDrawdownPct: number;
 		overnightSelloffPct: number;
+		foreignFlow5dBullIdr: number;
+		foreignFlow5dBearIdr: number;
 	};
 	usdIdr: {
 		stressLevel: number;
 		watchLevel: number;
+		ma50WatchPct: number;
+		ma50StressPct: number;
+		roc20StressPct: number;
 		overnightSurgePct: number;
 	};
 
@@ -45,6 +50,7 @@ export interface InvestmentThresholds {
 		stablecoinExpansionPct: number;
 		stablecoinContractionPct: number;
 		altcoinBtcDominanceMax: number;
+		altcoinAdjustedBtcDominanceMax: number;
 		mvrv: {
 			accumulation: number;
 			fairValueMax: number;
@@ -56,6 +62,8 @@ export interface InvestmentThresholds {
 	// Technical Filters & Buffers
 	technical: {
 		maHysteresisPct: number;
+		ihsgMaHysteresisPct: number;
+		cryptoMaHysteresisPct: number;
 	};
 
 	// Macro Liquidity & Policy Indicators
@@ -122,19 +130,25 @@ export const DEFAULT_THRESHOLDS: InvestmentThresholds = {
 		correctionDrawdownPct: 10.0,
 		bearDrawdownPct: 20.0,
 		overnightSelloffPct: -1.5,
+		foreignFlow5dBullIdr: 2.5e12,
+		foreignFlow5dBearIdr: -2.5e12,
 	},
 	usdIdr: {
 		stressLevel: 16400,
 		watchLevel: 15900,
+		ma50WatchPct: 0.5,
+		ma50StressPct: 2.0,
+		roc20StressPct: 3.0,
 		overnightSurgePct: 0.6,
 	},
 	crypto: {
 		overnightShockPct: 5.0,
-		fundingOverheated: 0.03, // 0.03% per 8h
-		fundingHeavilyNegative: -0.02,
-		stablecoinExpansionPct: 1.5,
-		stablecoinContractionPct: -1.0,
+		fundingOverheated: 0.035, // 0.035% per 8h (7D rolling avg)
+		fundingHeavilyNegative: -0.015,
+		stablecoinExpansionPct: 2.0,
+		stablecoinContractionPct: -1.5,
 		altcoinBtcDominanceMax: 59.0,
+		altcoinAdjustedBtcDominanceMax: 63.0,
 		mvrv: {
 			accumulation: 1.0,
 			fairValueMax: 2.4,
@@ -144,6 +158,8 @@ export const DEFAULT_THRESHOLDS: InvestmentThresholds = {
 	},
 	technical: {
 		maHysteresisPct: 1.0,
+		ihsgMaHysteresisPct: 1.0,
+		cryptoMaHysteresisPct: 3.0,
 	},
 	scoring: {
 		riskOnMin: 65,

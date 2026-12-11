@@ -219,8 +219,8 @@ describe("ScenarioSandbox Component", () => {
 			/>,
 		);
 
-		expect(container.textContent).toContain("Scenario test");
-		expect(container.textContent).toContain("Fed Funds Rate");
+		expect(container.textContent).toContain("05 / Scenario test");
+		expect(container.textContent).toContain("US Dollar Index (DXY)");
 		expect(container.textContent).toContain("USD / IDR FX Rate");
 		expect(container.textContent).toContain("Bitcoin Price (BTC)");
 		expect(container.textContent).toContain("IHSG Index Level");
@@ -238,8 +238,8 @@ describe("ScenarioSandbox Component", () => {
 			/>,
 		);
 
-		// Click Fed Easing preset
-		const easingBtn = getByText("Fed easing (3.25%)");
+		// Click Liquidity easing preset
+		const easingBtn = getByText("Liquidity easing (DXY 98.5)");
 		fireEvent.click(easingBtn);
 
 		// Simulation active badge should appear
@@ -287,7 +287,7 @@ describe("ScenarioSandbox Component", () => {
 
 		// Verify accessibility aria-labels
 		expect(sliders[0].getAttribute("aria-label")).toBe(
-			"Simulated Fed Funds Rate",
+			"Simulated US Dollar Index (DXY)",
 		);
 		expect(sliders[1].getAttribute("aria-label")).toBe(
 			"Simulated USD/IDR FX Rate",
@@ -299,10 +299,10 @@ describe("ScenarioSandbox Component", () => {
 			"Simulated IHSG Index Level",
 		);
 
-		// Change Fed Funds slider to 2.50%
-		fireEvent.change(sliders[0], { target: { value: "2.5" } });
+		// Change DXY slider to 97.5
+		fireEvent.change(sliders[0], { target: { value: "97.5" } });
 
-		expect(container.textContent).toContain("2.50%");
+		expect(container.textContent).toContain("97.5");
 		expect(container.textContent).toContain("Simulation");
 	});
 

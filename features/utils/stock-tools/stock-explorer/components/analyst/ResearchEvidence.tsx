@@ -29,6 +29,7 @@ const label: Record<string, string> = {
 	volumeDryUp: "Volume dry-up",
 	breakoutVolume: "Breakout volume",
 	pivotCross: "Close crossed the pivot",
+	candleQuality: "Breakout candle close quality",
 };
 const number = (value: number | null, unit = "") =>
 	value == null
@@ -121,10 +122,12 @@ export function ResearchEvidence({
 								["SMA200 slope", number(item.slope200Pct, "%")],
 								["52-week range position", number(item.rangePositionPct, "%")],
 								[
-									"63-session return vs IHSG",
+									"Multi-horizon RS vs IHSG",
 									number(item.relativeStrength, " pp"),
 								],
 								["Eligible-universe percentile", number(item.percentile)],
+								["ATR(14)", number(item.atr14 ?? null)],
+								["Candle close range", number(item.closeRangePct ?? null, "%")],
 								[
 									"Pivot / invalidation",
 									`${number(item.pivot)} / ${number(item.stop)}`,

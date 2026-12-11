@@ -73,7 +73,7 @@ describe("IDX opening shortlist", () => {
 		expect(candidates).toHaveLength(1);
 		const [pick] = candidates;
 		expect(pick).toMatchObject({
-			entryLow: 1005,
+			entryLow: 1000,
 			entryHigh: 1020,
 			stop: 980,
 			target: 1150,
@@ -83,7 +83,7 @@ describe("IDX opening shortlist", () => {
 		expect(netTradeRisk(1025, pick.stop, pick.target)?.ratio).toBeLessThan(2);
 	});
 
-	it("uses the nearest confirmed high and skips a high with fewer than two following closes", () => {
+	it("uses the nearest confirmed high and generates a blue-sky target when at 52W highs", () => {
 		const rows = history.map((row, i) =>
 			i === 150
 				? { ...row, high: 1125 }
@@ -92,15 +92,17 @@ describe("IDX opening shortlist", () => {
 					: row,
 		);
 		expect(scan(rows).candidates[0]?.target).toBe(1120);
-		expect(
-			scan(history.map((row) => ({ ...row, high: Math.min(row.high, 1010) })))
-				.candidates,
-		).toEqual([]);
+		const blueSky = scan(
+			history.map((row) => ({ ...row, high: Math.min(row.high, 1010) })),
+		).candidates;
+		expect(blueSky).toHaveLength(1);
+		expect(blueSky[0]?.isBlueSky).toBe(true);
+		expect(blueSky[0]?.netRAtClose).toBeGreaterThanOrEqual(2);
 	});
 
-	it("requires all twenty prior regular-market turnover observations", () => {
+	it("requires at least fifteen prior regular-market turnover observations and excludes penny stocks", () => {
 		const missing = history.map((row, i) =>
-			i === 240
+			i >= 240 && i <= 246
 				? {
 						...row,
 						provider: "yahoo" as const,
@@ -108,12 +110,65 @@ describe("IDX opening shortlist", () => {
 					}
 				: row,
 		);
-		expect(scan(missing)).toEqual({ candidates: [], missingEvidence: 1 });
+		expect(scan(missing)).toMatchObject({ candidates: [], missingEvidence: 1 });
 		const thin = history.map((row) => ({
 			...row,
 			turnover: row.session === session ? 100e9 : 4.9e9,
 		}));
-		expect(scan(thin)).toEqual({ candidates: [], missingEvidence: 0 });
+		expect(scan(thin)).toMatchObject({ candidates: [], missingEvidence: 0 });
+		expect(
+			scan(
+				history.map((row) => ({ ...row, close: 80, high: 82, low: 78 })),
+				{ ...stock, Close: 80 },
+				{ ...signal, close: 80, pivot: 79, stop: 75 },
+			).candidates,
+		).toEqual([]);
+	});
+
+	it("builds a verified developing watchlist and computes winRate and MFE/MAE in replay summary", () => {
+		const devScan = buildSwingScan(
+			{
+				session,
+				results: {
+					DEV1: {
+						...signal,
+						symbol: "DEV1",
+						state: "developing",
+						close: 990,
+						pivot: 1000,
+						stop: 960,
+					},
+				},
+			},
+			{ DEV1: history.map((row) => ({ ...row, symbol: "DEV1", close: 990 })) },
+			sessions,
+			new Map([["DEV1", { ...stock, StockCode: "DEV1", Close: 990 }]]),
+		);
+		expect(devScan.developing).toHaveLength(1);
+		expect(devScan.developing?.[0]).toMatchObject({
+			symbol: "DEV1",
+			distanceToPivotPct: 1.01,
+		});
+		const summary = summarizeOpeningReplay([
+			{
+				state: "filled",
+				date: "2026-11-10",
+				exit: "target",
+				netR: 2.4,
+				mfeR: 2.5,
+				maeR: -0.2,
+			},
+			{
+				state: "filled",
+				date: "2026-11-12",
+				exit: "stop",
+				netR: -1.0,
+				mfeR: 0.4,
+				maeR: -1.0,
+			},
+		]);
+		expect(summary.winRate).toBe(0.5);
+		expect(summary.avgMfeR).toBe(1.45);
 	});
 
 	it("excludes Watchlist Board names, halted shares, and missing quotes", () => {
@@ -183,7 +238,7 @@ describe("IDX opening replay", () => {
 			{ ...follow[0], low: 975, high: 1160 },
 			...follow.slice(1),
 		]);
-		expect(outcome).toEqual({
+		expect(outcome).toMatchObject({
 			state: "filled",
 			date: next[0],
 			exit: "stop",

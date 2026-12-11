@@ -307,8 +307,8 @@ async function getMacroData(
 	forceRefresh: boolean,
 	failures: Record<string, string> = {},
 ): Promise<{ data: Record<string, MacroSeries>; sourceOk: boolean }> {
-	const cacheKey = `${CACHE_KEYS.MACRO_FRED}:v4`;
-	const backupKey = `${CACHE_KEYS.MACRO_FRED_BACKUP}:v4`;
+	const cacheKey = `${CACHE_KEYS.MACRO_FRED}:v5`;
+	const backupKey = `${CACHE_KEYS.MACRO_FRED_BACKUP}:v5`;
 
 	if (!forceRefresh) {
 		try {
@@ -443,12 +443,18 @@ async function getHistoryData(forceRefresh: boolean): Promise<{
 }> {
 	const coreSymbols = [
 		{ symbol: "^JKSE", range: "2y", interval: "1d" },
+		{ symbol: "EIDO", range: "1y", interval: "1d" },
 		{ symbol: "IDR=X", range: "2y", interval: "1d" },
-		{ symbol: "BTC-USD", range: "2y", interval: "1d" },
+		{ symbol: "DX-Y.NYB", range: "1y", interval: "1d" },
+		{ symbol: "BTC-USD", range: "5y", interval: "1d" },
+		{ symbol: "ETH-USD", range: "6mo", interval: "1d" },
 	];
 	const sectorSymbols = [
 		{ symbol: "BBCA.JK", range: "6mo", interval: "1d" }, // Financials bellwether
-		{ symbol: "ADRO.JK", range: "6mo", interval: "1d" }, // Energy bellwether
+		{ symbol: "BBRI.JK", range: "6mo", interval: "1d" }, // Big-4 bank peer
+		{ symbol: "BMRI.JK", range: "6mo", interval: "1d" }, // Big-4 bank peer
+		{ symbol: "BBNI.JK", range: "6mo", interval: "1d" }, // Big-4 bank peer
+		{ symbol: "PTBA.JK", range: "6mo", interval: "1d" }, // Energy / coal bellwether
 		{ symbol: "ICBP.JK", range: "6mo", interval: "1d" }, // Consumer bellwether
 		{ symbol: "ANTM.JK", range: "6mo", interval: "1d" }, // Basic Materials bellwether
 		{ symbol: "TLKM.JK", range: "6mo", interval: "1d" }, // Telco/Infra bellwether
@@ -496,8 +502,9 @@ async function getCryptoFlowsData(
 	data: CryptoFlowsSnapshot | null;
 	sourceOk: boolean;
 }> {
-	const cacheKey = `${CACHE_KEYS.CRYPTO_FLOWS}:v4`;
-	const backupKey = `${CACHE_KEYS.CRYPTO_FLOWS_BACKUP}:v4`;
+	const cacheKey = `${CACHE_KEYS.CRYPTO_FLOWS}:v5`;
+	const backupKey = `${CACHE_KEYS.CRYPTO_FLOWS_BACKUP}:v5`;
+	const oiHistoryKey = "compass:crypto:oi:v5";
 
 	if (!forceRefresh) {
 		try {
@@ -549,6 +556,49 @@ async function getCryptoFlowsData(
 		}
 
 		if (stableData || okxData || previous) {
+			const openInterestUsd =
+				okxData?.openInterestUsd ?? previous?.btcOpenInterestUsd ?? null;
+			let btcOi14dChangePct = previous?.btcOi14dChangePct ?? null;
+
+			if (openInterestUsd != null && openInterestUsd > 0) {
+				try {
+					const rawOiHistory = await redis.get<Record<string, number> | string>(
+						oiHistoryKey,
+					);
+					const oiMap: Record<string, number> = rawOiHistory
+						? typeof rawOiHistory === "string"
+							? JSON.parse(rawOiHistory)
+							: rawOiHistory
+						: {};
+					const todayKey = jakartaDate(new Date().toISOString());
+					oiMap[todayKey] = openInterestUsd;
+					const sortedDates = Object.keys(oiMap).sort().slice(-21);
+					const pruned: Record<string, number> = {};
+					for (const d of sortedDates) pruned[d] = oiMap[d];
+					await redis.set(oiHistoryKey, JSON.stringify(pruned));
+
+					const targetPrior = new Date(Date.now() - 14 * 86_400_000)
+						.toISOString()
+						.slice(0, 10);
+					const baselineDate =
+						sortedDates.find((d) => d >= targetPrior && d < todayKey) ??
+						sortedDates[0];
+					if (
+						baselineDate &&
+						baselineDate < todayKey &&
+						pruned[baselineDate] > 0 &&
+						Date.parse(todayKey) - Date.parse(baselineDate) >= 7 * 86_400_000
+					) {
+						btcOi14dChangePct =
+							((openInterestUsd - pruned[baselineDate]) /
+								pruned[baselineDate]) *
+							100;
+					}
+				} catch {
+					// OI history ring buffer is opportunistic
+				}
+			}
+
 			const snapshot: CryptoFlowsSnapshot = {
 				totalStablecoinSupplyUsd:
 					stableData?.totalUsd ?? previous?.totalStablecoinSupplyUsd ?? null,
@@ -556,8 +606,14 @@ async function getCryptoFlowsData(
 					stableData?.change30dPct ?? previous?.stablecoin30dChangePct ?? null,
 				btcFundingRate8hPct:
 					okxData?.fundingRate8hPct ?? previous?.btcFundingRate8hPct ?? null,
-				btcOpenInterestUsd:
-					okxData?.openInterestUsd ?? previous?.btcOpenInterestUsd ?? null,
+				btcFundingRate7dAvg8hPct:
+					okxData?.fundingRate7dAvg8hPct ??
+					previous?.btcFundingRate7dAvg8hPct ??
+					okxData?.fundingRate8hPct ??
+					previous?.btcFundingRate8hPct ??
+					null,
+				btcOpenInterestUsd: openInterestUsd,
+				btcOi14dChangePct,
 				stablecoinAsOf: stableData?.asOf ?? previous?.stablecoinAsOf,
 				fundingAsOf:
 					okxData?.fundingRate8hPct != null
@@ -880,6 +936,6 @@ export async function getInvestmentCompass(
 
 export const getCachedInvestmentCompass = unstable_cache(
 	async () => getInvestmentCompass(false),
-	["investment-compass-data-v4.1"],
+	["investment-compass-data-v5.0"],
 	{ revalidate: 60, tags: ["compass-data"] },
 );

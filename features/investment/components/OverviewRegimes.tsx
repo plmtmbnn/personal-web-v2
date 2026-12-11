@@ -26,6 +26,7 @@ export default function OverviewRegimes({
 	ihsgPosture,
 	previous,
 	linkedSnapshot,
+	section = "all",
 }: {
 	globalRegime: MarketRegimeScore;
 	ihsgRegime: MarketRegimeScore;
@@ -33,6 +34,7 @@ export default function OverviewRegimes({
 	ihsgPosture?: CompassBridgeSummary | null;
 	previous?: InvestmentCompassData["previousSnapshot"];
 	linkedSnapshot?: string | null;
+	section?: "all" | "global" | "markets";
 }) {
 	const [activeFactor, setActiveFactor] = useState<RegimeFactor | null>(null);
 
@@ -159,7 +161,7 @@ export default function OverviewRegimes({
 							</div>
 							<div className="space-y-0.5">
 								<span className="text-xs font-bold text-slate-500 block">
-									Valuation
+									{regime.dualAxis.valuationLabel ?? "Valuation"}
 								</span>
 								<div className="flex items-center gap-1.5">
 									<span
@@ -186,13 +188,18 @@ export default function OverviewRegimes({
 					)}
 
 					{/* Diagnosis Narrative */}
-					<div className="space-y-1 mb-5">
+					<div className="space-y-1.5 mb-5">
 						<h4 className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
 							{regime.headline}
 						</h4>
 						<p className="text-xs font-medium text-slate-500 leading-relaxed">
 							{regime.diagnosis}
 						</p>
+						{regime.causalSummary && (
+							<p className="text-xs font-semibold text-indigo-800 leading-relaxed">
+								{regime.causalSummary}
+							</p>
+						)}
 					</div>
 
 					{regime.id === "ihsg" && ihsgPosture && (
@@ -374,6 +381,180 @@ export default function OverviewRegimes({
 		);
 	};
 
+	const renderGlobalAnchor = () => (
+		<div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-6">
+			<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+				<div className="flex items-center gap-3">
+					<div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 shadow-2xs">
+						<Globe className="w-4 h-4" />
+					</div>
+					<div>
+						<h3 className="text-base font-bold text-slate-900">
+							Global liquidity
+						</h3>
+						<p className="text-xs font-semibold text-slate-500">
+							US Net Liquidity, credit spreads, dollar trend and real yields
+						</p>
+					</div>
+				</div>
+
+				<div className="flex items-center gap-2">
+					<span
+						className={`px-2.5 py-0.5 rounded-lg text-xs font-bold border ${getStateBadge(globalRegime.state)}`}
+					>
+						{globalRegime.state.replace("_", " ")}
+					</span>
+					<div className="flex items-baseline gap-1 text-xs font-bold text-slate-800 px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-lg tabular-nums">
+						<span>{globalRegime.score}</span>
+						<span className="text-xs text-slate-500 font-bold">/100</span>
+					</div>
+				</div>
+			</div>
+
+			<p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed pt-3">
+				{globalRegime.headline}: {globalRegime.diagnosis}
+			</p>
+			<p className="mt-2 text-xs text-slate-600 tabular-nums">
+				Evidence coverage: {Math.round(globalRegime.coverage * 100)}%
+			</p>
+			{!!globalRegime.missingFactors?.length && (
+				<details className="mt-2 text-xs text-slate-700">
+					<summary className="cursor-pointer py-3 font-medium focus-visible:outline-2">
+						Missing evidence ({globalRegime.missingFactors.length})
+					</summary>
+					<ul className="list-disc space-y-1 pl-4">
+						{globalRegime.missingFactors.map((factor) => (
+							<li key={factor}>{factor.replaceAll("_", " ")}</li>
+						))}
+					</ul>
+				</details>
+			)}
+
+			<div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-slate-100 text-xs font-semibold text-slate-500">
+				{globalRegime.factors.map((f) => {
+					const isSelected = activeFactor?.key === f.key;
+					return (
+						<button
+							key={f.key}
+							type="button"
+							onClick={() => setActiveFactor(isSelected ? null : f)}
+							aria-expanded={isSelected}
+							aria-controls={`factor-detail-${globalRegime.id}`}
+							className={`min-h-11 px-3 py-1.5 rounded-lg text-left transition-colors cursor-pointer active:scale-95 touch-manipulation ${
+								isSelected
+									? "bg-slate-900 text-white shadow-2xs"
+									: "bg-slate-50 border border-slate-200/60 text-slate-700 hover:bg-slate-100"
+							}`}
+						>
+							{f.label
+								.replace("US High-Yield OAS Spread", "High-yield spread")
+								.replace("US Dollar Index Trend (DXY)", "DXY trend")}
+							:{" "}
+							<strong
+								className={isSelected ? "text-amber-300" : "text-slate-900"}
+							>
+								{f.valueStr}
+							</strong>
+						</button>
+					);
+				})}
+			</div>
+
+			{activeFactor &&
+				globalRegime.factors.some((f) => f.key === activeFactor.key) && (
+					<section
+						id={`factor-detail-${globalRegime.id}`}
+						aria-label="Factor breakdown detail"
+						className="mt-3 bg-white text-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs border border-slate-200/90 space-y-1.5"
+					>
+						<div className="flex items-center justify-between gap-2">
+							<div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center">
+								<span className="text-xs font-bold text-indigo-700 break-words">
+									{activeFactor.label}
+								</span>
+								<span className="text-xs font-bold text-slate-500 break-words">
+									{activeFactor.valueStr} (Score: {activeFactor.score}
+									/100 | Weight: {activeFactor.weight}%)
+								</span>
+							</div>
+							<button
+								type="button"
+								onClick={() => setActiveFactor(null)}
+								className="min-h-11 text-xs font-bold text-slate-600 hover:text-slate-900 px-3 py-1 bg-slate-100 hover:bg-slate-200/80 rounded-md cursor-pointer shrink-0"
+							>
+								Close
+							</button>
+						</div>
+						<p className="text-xs text-slate-600 font-medium leading-relaxed">
+							{activeFactor.note}
+						</p>
+					</section>
+				)}
+
+			{globalRegime.contextFlags.length > 0 && (
+				<div className="flex flex-wrap gap-1.5 pt-3 mt-3 border-t border-slate-100">
+					{globalRegime.contextFlags.map((flag, idx) => (
+						<span
+							key={idx}
+							className="px-2.5 py-0.5 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-600 text-xs font-medium"
+						>
+							{flag}
+						</span>
+					))}
+				</div>
+			)}
+		</div>
+	);
+
+	if (section === "global") {
+		return (
+			<div className="space-y-4">
+				<div>
+					<h2 className="text-xl font-bold tracking-tight text-slate-900">
+						01 / Macro tide
+					</h2>
+					<p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
+						Upstream dollar liquidity sets the risk ceiling for Indonesian
+						equities and crypto.
+					</p>
+				</div>
+				{renderGlobalAnchor()}
+			</div>
+		);
+	}
+
+	if (section === "markets") {
+		return (
+			<div className="space-y-4">
+				<div>
+					<h2 className="text-xl font-bold tracking-tight text-slate-900">
+						02 / Market regimes
+					</h2>
+					<p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
+						Local trend, breadth, and flow scored against global liquidity carry
+						(0 to 100 regime gauge, not a return forecast).
+					</p>
+				</div>
+				<div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
+					<div className="lg:col-span-6">
+						{renderRegimeCard(
+							ihsgRegime,
+							Building,
+							"hover:border-slate-300 transition-colors",
+						)}
+					</div>
+					<div className="lg:col-span-6">
+						{renderRegimeCard(
+							cryptoRegime,
+							Coins,
+							"hover:border-slate-300 transition-colors",
+						)}
+					</div>
+				</div>
+			</div>
+		);
+	}
+
 	return (
 		<div className="space-y-4">
 			<div>
@@ -386,7 +567,7 @@ export default function OverviewRegimes({
 				</p>
 			</div>
 			<div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
-				{/* 1. IHSG Regime Card (Span 6) */}
+				<div className="lg:col-span-12">{renderGlobalAnchor()}</div>
 				<div className="lg:col-span-6">
 					{renderRegimeCard(
 						ihsgRegime,
@@ -394,130 +575,12 @@ export default function OverviewRegimes({
 						"hover:border-slate-300 transition-colors",
 					)}
 				</div>
-
-				{/* 2. Crypto Regime Card (Span 6) */}
 				<div className="lg:col-span-6">
 					{renderRegimeCard(
 						cryptoRegime,
 						Coins,
 						"hover:border-slate-300 transition-colors",
 					)}
-				</div>
-
-				{/* 3. Global Liquidity Macro Context Strip (Span 12) */}
-				<div className="lg:col-span-12">
-					<div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-6">
-						<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-							<div className="flex items-center gap-3">
-								<div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 shadow-2xs">
-									<Globe className="w-4 h-4" />
-								</div>
-								<div>
-									<h3 className="text-base font-bold text-slate-900">
-										Global conditions
-									</h3>
-									<p className="text-xs font-semibold text-slate-500">
-										Dollar strength, interest rates and credit risk
-									</p>
-								</div>
-							</div>
-
-							<div className="flex items-center gap-2">
-								<span
-									className={`px-2.5 py-0.5 rounded-lg text-xs font-bold border ${getStateBadge(globalRegime.state)}`}
-								>
-									{globalRegime.state.replace("_", " ")}
-								</span>
-								<div className="flex items-baseline gap-1 text-xs font-bold text-slate-800 px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-lg">
-									<span>{globalRegime.score}</span>
-									<span className="text-xs text-slate-500 font-bold">/100</span>
-								</div>
-							</div>
-						</div>
-
-						<p className="text-xs font-medium text-slate-600 leading-relaxed pt-3">
-							{globalRegime.headline}: {globalRegime.diagnosis}
-						</p>
-						<p className="mt-2 text-xs text-slate-600">
-							Evidence coverage: {Math.round(globalRegime.coverage * 100)}%
-						</p>
-						{!!globalRegime.missingFactors?.length && (
-							<details className="mt-2 text-xs text-slate-700">
-								<summary className="cursor-pointer py-3 font-medium focus-visible:outline-2">
-									Missing evidence ({globalRegime.missingFactors.length})
-								</summary>
-								<ul className="list-disc space-y-1 pl-4">
-									{globalRegime.missingFactors.map((factor) => (
-										<li key={factor}>{factor.replaceAll("_", " ")}</li>
-									))}
-								</ul>
-							</details>
-						)}
-
-						<div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-slate-100 text-xs font-semibold text-slate-500">
-							{globalRegime.factors.map((f) => {
-								const isSelected = activeFactor?.key === f.key;
-								return (
-									<button
-										key={f.key}
-										type="button"
-										onClick={() => setActiveFactor(isSelected ? null : f)}
-										aria-expanded={isSelected}
-										aria-controls={`factor-detail-${globalRegime.id}`}
-										className={`px-2.5 py-1 rounded-lg text-left transition-colors cursor-pointer active:scale-95 touch-manipulation ${
-											isSelected
-												? "bg-slate-900 text-white shadow-2xs"
-												: "bg-slate-50 border border-slate-200/60 text-slate-700 hover:bg-slate-100"
-										}`}
-									>
-										{f.label
-											.replace("US High-Yield OAS Spread", "High-yield spread")
-											.replace("US M2 Money Supply (YoY)", "M2 growth (YoY)")}
-										:{" "}
-										<strong
-											className={
-												isSelected ? "text-amber-300" : "text-slate-900"
-											}
-										>
-											{f.valueStr}
-										</strong>
-									</button>
-								);
-							})}
-						</div>
-
-						{/* Inline Factor Detail for Global Macro */}
-						{activeFactor &&
-							globalRegime.factors.some((f) => f.key === activeFactor.key) && (
-								<section
-									id={`factor-detail-${globalRegime.id}`}
-									aria-label="Factor breakdown detail"
-									className="mt-3 bg-white text-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs border border-slate-200/90 space-y-1.5 motion-safe:animate-in fade-in slide-in-from-top-2 duration-200"
-								>
-									<div className="flex items-center justify-between gap-2">
-										<div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center">
-											<span className="text-xs font-bold text-indigo-700 break-words">
-												{activeFactor.label}
-											</span>
-											<span className="text-xs font-bold text-slate-500 break-words">
-												{activeFactor.valueStr} (Score: {activeFactor.score}
-												/100 | Weight: {activeFactor.weight}%)
-											</span>
-										</div>
-										<button
-											type="button"
-											onClick={() => setActiveFactor(null)}
-											className="text-xs font-bold text-slate-600 hover:text-slate-900 px-2 py-0.5 bg-slate-100 hover:bg-slate-200/80 rounded-md cursor-pointer shrink-0"
-										>
-											Close
-										</button>
-									</div>
-									<p className="text-xs text-slate-600 font-medium leading-relaxed">
-										{activeFactor.note}
-									</p>
-								</section>
-							)}
-					</div>
 				</div>
 			</div>
 		</div>

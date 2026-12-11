@@ -243,24 +243,24 @@ function createMockData(
 describe("MarketDataHub Component", () => {
 	it("moves tab focus and selection with arrow, Home and End keys", () => {
 		const { getAllByRole } = render(<MarketDataHub data={createMockData()} />);
-		const [indonesia, crypto, global] = getAllByRole("tab");
-		expect(indonesia.tabIndex).toBe(0);
-		expect(crypto.tabIndex).toBe(-1);
-		indonesia.focus();
-		fireEvent.keyDown(indonesia, { key: "ArrowRight" });
-		expect(document.activeElement).toBe(crypto);
-		expect(crypto.getAttribute("aria-selected")).toBe("true");
+		const [global, indonesia, crypto] = getAllByRole("tab");
+		expect(global.tabIndex).toBe(0);
 		expect(indonesia.tabIndex).toBe(-1);
-		fireEvent.keyDown(crypto, { key: "End" });
-		expect(document.activeElement).toBe(global);
+		global.focus();
 		fireEvent.keyDown(global, { key: "ArrowRight" });
 		expect(document.activeElement).toBe(indonesia);
-		fireEvent.keyDown(indonesia, { key: "ArrowLeft" });
+		expect(indonesia.getAttribute("aria-selected")).toBe("true");
+		expect(global.tabIndex).toBe(-1);
+		fireEvent.keyDown(indonesia, { key: "End" });
+		expect(document.activeElement).toBe(crypto);
+		fireEvent.keyDown(crypto, { key: "ArrowRight" });
 		expect(document.activeElement).toBe(global);
-		fireEvent.keyDown(global, { key: "Home" });
-		expect(document.activeElement).toBe(indonesia);
+		fireEvent.keyDown(global, { key: "ArrowLeft" });
+		expect(document.activeElement).toBe(crypto);
+		fireEvent.keyDown(crypto, { key: "Home" });
+		expect(document.activeElement).toBe(global);
 	});
-	it("uses normalized BI indicators and explains the retired spread adjustment", () => {
+	it("uses normalized BI indicators and links to External checks in Indonesia tab", () => {
 		const data = createMockData();
 		data.markets.macro.BI_POLICY_RATE = {
 			id: "BI_POLICY_RATE",
@@ -276,23 +276,22 @@ describe("MarketDataHub Component", () => {
 			frequency: "Monthly",
 			data: [{ date: "2026-09-01", value: 3.28 }],
 		};
-		const { container } = render(<MarketDataHub data={data} />);
+		const { container, getByRole } = render(<MarketDataHub data={data} />);
+		fireEvent.click(getByRole("tab", { name: "Indonesia" }));
 		expect(container.textContent).toContain("BI Policy Rate");
 		expect(container.textContent).toContain("6.00%");
 		expect(container.textContent).toContain("+2.72%");
-		expect(container.textContent).toContain(
-			"Sovereign yield-spread adjustment is unavailable and excluded from scoring",
-		);
+		expect(container.textContent).toContain("External checks (5)");
 		expect(container.textContent).not.toContain("6.85%");
 	});
-	it("renders terminal navigation and default active tab (Indonesia IDX)", () => {
+	it("renders terminal navigation and default active tab (Global)", () => {
 		const data = createMockData();
-		const { container } = render(<MarketDataHub data={data} />);
+		const { container, getByRole } = render(<MarketDataHub data={data} />);
 
-		expect(container.textContent).toContain("Market data");
+		expect(container.textContent).toContain("04 / Market data");
+		expect(container.textContent).toContain("Global");
 		expect(container.textContent).toContain("Indonesia");
 		expect(container.textContent).toContain("Crypto");
-		expect(container.textContent).toContain("Global");
 
 		// WAI-ARIA tab semantics
 		const tablist = container.querySelector('[role="tablist"]');
@@ -300,13 +299,14 @@ describe("MarketDataHub Component", () => {
 		const activeTab = tablist?.querySelector(
 			'[role="tab"][aria-selected="true"]',
 		);
-		expect(activeTab?.textContent).toContain("Indonesia");
-		expect(activeTab?.getAttribute("aria-controls")).toBe("tabpanel-indonesia");
+		expect(activeTab?.textContent).toContain("Global");
+		expect(activeTab?.getAttribute("aria-controls")).toBe("tabpanel-macro");
 
-		// Default active tab is Indonesia
-		expect(container.textContent).toContain("Indonesia");
+		// Switch to Indonesia tab and verify IDX metrics
+		fireEvent.click(getByRole("tab", { name: "Indonesia" }));
 		expect(container.textContent).toContain("200-Day Moving Average");
 		expect(container.textContent).toContain("Sector bellwethers");
+		expect(container.textContent).toContain("Big-4 banks breadth");
 	});
 
 	it("displays --- instead of dummy yield when 10Y yield data is null", () => {
@@ -322,32 +322,33 @@ describe("MarketDataHub Component", () => {
 				},
 			},
 		};
-		const { container } = render(<MarketDataHub data={noYieldData} />);
+		const { container, getByRole } = render(
+			<MarketDataHub data={noYieldData} />,
+		);
+		fireEvent.click(getByRole("tab", { name: "Indonesia" }));
 		expect(container.textContent).toContain("---");
 		expect(container.textContent).not.toContain("6.85%");
 	});
 
-	it("switches to Crypto tab and displays calibrated 59.0% dominance threshold", () => {
+	it("switches to Crypto tab and displays calibrated 63.0% adjusted dominance ceiling", () => {
 		const data = createMockData();
-		const { getByText, container } = render(<MarketDataHub data={data} />);
+		const { getByRole, container } = render(<MarketDataHub data={data} />);
 
-		const cryptoButton = getByText("Crypto");
-		fireEvent.click(cryptoButton);
+		fireEvent.click(getByRole("tab", { name: "Crypto" }));
 
 		expect(container.textContent).toContain("Crypto");
 		expect(container.textContent).toContain("Bitcoin MVRV Valuation");
 		expect(container.textContent).toContain("Stablecoin 30D Net Issuance");
-		// Calibrated post-ETF Bitcoin dominance threshold (59.0%)
-		expect(container.textContent).toContain("59.0%");
-		expect(container.textContent).not.toContain("54.0%");
+		expect(container.textContent).toContain("63.0%");
+		expect(container.textContent).toContain("0% score weight");
+		expect(container.textContent).toContain("External checks (3)");
 	});
 
 	it("switches to Global tab and displays Regional Transmission Pulse", () => {
 		const data = createMockData();
-		const { getByText, container } = render(<MarketDataHub data={data} />);
+		const { getByRole, container } = render(<MarketDataHub data={data} />);
 
-		const macroButton = getByText("Global");
-		fireEvent.click(macroButton);
+		fireEvent.click(getByRole("tab", { name: "Global" }));
 
 		expect(container.textContent).toContain("Global markets");
 		expect(container.textContent).toContain("Contagion Monitor");
@@ -355,6 +356,8 @@ describe("MarketDataHub Component", () => {
 		expect(container.textContent).toContain("Nasdaq Composite");
 		expect(container.textContent).toContain("Hang Seng");
 		expect(container.textContent).toContain("CBOE VIX");
+		expect(container.textContent).toContain("USD / CNY");
+		expect(container.textContent).toContain("Copper / Gold Ratio");
 	});
 
 	describe("Amount Formatting (formatFlowAmount & Foreign Flow)", () => {
@@ -382,7 +385,10 @@ describe("MarketDataHub Component", () => {
 				},
 			};
 
-			const { container } = render(<MarketDataHub data={testData} />);
+			const { container, getByRole } = render(
+				<MarketDataHub data={testData} />,
+			);
+			fireEvent.click(getByRole("tab", { name: "Indonesia" }));
 			expect(container.textContent).toContain("-Rp 2.15T");
 			expect(container.textContent).toContain("-Rp 7.42T");
 			expect(container.textContent).not.toContain("7418.7B");
@@ -406,7 +412,10 @@ describe("MarketDataHub Component", () => {
 				},
 			};
 
-			const { container } = render(<MarketDataHub data={testData} />);
+			const { container, getByRole } = render(
+				<MarketDataHub data={testData} />,
+			);
+			fireEvent.click(getByRole("tab", { name: "Indonesia" }));
 			expect(container.textContent).toContain("+Rp 2.15T");
 			expect(container.textContent).toContain("+Rp 7.42T");
 			expect(container.textContent).toContain("+4-Day Net Inflow Streak");

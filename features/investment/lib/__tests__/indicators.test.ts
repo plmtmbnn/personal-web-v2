@@ -8,6 +8,11 @@ import {
 	rsi,
 	sahmRule,
 	getHalvingCyclePhase,
+	linearRamp,
+	downsideRealizedVol,
+	weeklySma,
+	returnZScore,
+	seriesDelta,
 } from "../indicators";
 
 describe("Investment Indicators", () => {
@@ -90,5 +95,52 @@ describe("Investment Indicators", () => {
 		const cycle = getHalvingCyclePhase(testDate);
 		expect(cycle.monthsElapsed).toBe(6);
 		expect(cycle.phase).toContain("Euphoria");
+	});
+
+	it("clamps and interpolates linearRamp accurately", () => {
+		expect(linearRamp(0, -3, 15, 3, 85)).toBe(50);
+		expect(linearRamp(-10, -3, 15, 3, 85)).toBe(15);
+		expect(linearRamp(10, -3, 15, 3, 85)).toBe(85);
+		expect(linearRamp(100, 98, 85, 106, 15)).toBe(67.5);
+	});
+
+	it("computes downsideRealizedVol ignoring upside spikes", () => {
+		const upsideBreakout = Array.from({ length: 35 }, (_, i) => ({
+			c: 100 * 1.04 ** i,
+		}));
+		expect(downsideRealizedVol(upsideBreakout, 30, 365)).toBe(0);
+
+		const selloff = Array.from({ length: 35 }, (_, i) => ({
+			c: 100 * 0.97 ** i,
+		}));
+		expect(downsideRealizedVol(selloff, 30, 365)).toBeGreaterThan(30);
+	});
+
+	it("resamples daily closes into weeklySma", () => {
+		const daily = Array.from({ length: 1410 }, (_, i) => ({
+			t: 1_577_836_800 + i * 86_400, // daily timestamps starting 2020-01-01
+			c: 100,
+		}));
+		expect(weeklySma(daily, 200)).toBe(100);
+		expect(weeklySma(daily.slice(0, 700), 200)).toBeNull();
+	});
+
+	it("computes 20-day returnZScore and seriesDelta", () => {
+		const pts = Array.from({ length: 22 }, (_, i) => ({
+			c: 100 + (i % 2 === 0 ? 0.5 : -0.5),
+		}));
+		pts.push({ c: 94 }); // sudden -6% drop
+		const z = returnZScore(pts, 20);
+		expect(z).not.toBeNull();
+		expect(z!).toBeLessThan(-2.0);
+
+		const series = [
+			{ date: "2026-09-01", value: 100 },
+			{ date: "2026-09-08", value: 103 },
+			{ date: "2026-09-15", value: 105 },
+		];
+		const d = seriesDelta(series, 2);
+		expect(d?.delta).toBe(5);
+		expect(d?.pctChange).toBe(5);
 	});
 });

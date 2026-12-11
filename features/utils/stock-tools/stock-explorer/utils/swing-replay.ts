@@ -13,6 +13,8 @@ export const openingReplaySchema = z.discriminatedUnion("state", [
 		date: z.iso.date(),
 		exit: z.enum(["stop", "target", "mark"]),
 		netR: z.number(),
+		mfeR: z.number().optional(),
+		maeR: z.number().optional(),
 	}),
 ]);
 type OpeningReplay = z.infer<typeof openingReplaySchema>;
@@ -57,6 +59,8 @@ export function replaySwingOpening(
 		pick?.target ?? roundToIdxTick(entry + 3 * (entry - stop), "up");
 	const risk = netTradeRisk(entry, stop, target);
 	if (!risk || risk.loss <= 0 || risk.reward == null) return unverified;
+	let maxHigh = entry;
+	let minLow = entry;
 	const settle = (
 		bar: DailyBar,
 		exit: "stop" | "target" | "mark",
@@ -66,6 +70,10 @@ export function replaySwingOpening(
 		date: bar.session,
 		exit,
 		netR: (modeledFill(price, "sell") - risk.outlay) / risk.loss,
+		mfeR:
+			(modeledFill(Math.max(maxHigh, price), "sell") - risk.outlay) / risk.loss,
+		maeR:
+			(modeledFill(Math.min(minLow, price), "sell") - risk.outlay) / risk.loss,
 	});
 	let queuedStop = false;
 	let last = origin;
@@ -78,6 +86,8 @@ export function replaySwingOpening(
 		)
 			return unverified;
 		last = bar;
+		maxHigh = Math.max(maxHigh, bar.high);
+		minLow = Math.min(minLow, bar.low);
 		if (locked(bar)) {
 			queuedStop ||= bar.low <= stop;
 			continue;
@@ -107,12 +117,22 @@ export function summarizeOpeningReplay(results: OpeningReplay[]) {
 		(result) => result.state === "unverified",
 	).length;
 	const evaluated = results.length - unverified;
+	const wins = fills.filter((result) => result.netR > 0).length;
+	const mfeValues = fills
+		.map((result) => result.mfeR)
+		.filter(
+			(value): value is number => value != null && Number.isFinite(value),
+		);
 	return {
 		evaluated,
 		unverified,
 		fills: fills.length,
 		fillRate: evaluated ? fills.length / evaluated : null,
+		winRate: fills.length ? wins / fills.length : null,
 		meanNetR: fills.length ? cumulativeR / fills.length : null,
+		avgMfeR: mfeValues.length
+			? mfeValues.reduce((sum, v) => sum + v, 0) / mfeValues.length
+			: null,
 		maxDrawdownR: fills.length ? maxDrawdownR : null,
 	};
 }

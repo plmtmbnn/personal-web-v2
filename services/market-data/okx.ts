@@ -16,21 +16,25 @@ interface OkxOiResponse {
 	data?: Array<{
 		oi?: string;
 		oiCcy?: string;
+		oiUsd?: string;
 		ts?: string;
 	}>;
 }
 
 /**
- * Fetch BTC Perpetual swap funding rate and open interest from OKX public endpoints.
+ * Fetch BTC Perpetual swap funding rate (spot + 7D rolling average) and USD open interest from OKX.
  */
 export async function fetchOkxCryptoMetrics(policy: FetchPolicy): Promise<{
 	fundingRate8hPct: number | null;
+	fundingRate7dAvg8hPct: number | null;
 	fundingAsOf?: number;
 	fundingProvider?: string;
 	openInterestUsd: number | null;
 }> {
 	const fundingUrl =
 		"https://www.okx.com/api/v5/public/funding-rate?instId=BTC-USDT-SWAP";
+	const fundingHistoryUrl =
+		"https://www.okx.com/api/v5/public/funding-rate-history?instId=BTC-USDT-SWAP&limit=21";
 	const oiUrl =
 		"https://www.okx.com/api/v5/public/open-interest?instType=SWAP&instId=BTC-USDT-SWAP";
 
@@ -40,13 +44,18 @@ export async function fetchOkxCryptoMetrics(policy: FetchPolicy): Promise<{
 	});
 
 	let fundingRate8hPct: number | null = null;
+	let fundingRate7dAvg8hPct: number | null = null;
 	let fundingAsOf: number | undefined;
 	let fundingProvider: string | undefined;
 	let openInterestUsd: number | null = null;
 
 	try {
-		const [fundingRes, oiRes] = await Promise.allSettled([
+		const [fundingRes, historyRes, oiRes] = await Promise.allSettled([
 			fetch(fundingUrl, { ...fetchOptions, signal: AbortSignal.timeout(6000) }),
+			fetch(fundingHistoryUrl, {
+				...fetchOptions,
+				signal: AbortSignal.timeout(6000),
+			}),
 			fetch(oiUrl, { ...fetchOptions, signal: AbortSignal.timeout(6000) }),
 		]);
 
@@ -63,11 +72,24 @@ export async function fetchOkxCryptoMetrics(policy: FetchPolicy): Promise<{
 			}
 		}
 
+		if (historyRes.status === "fulfilled" && historyRes.value.ok) {
+			const json = (await historyRes.value.json()) as OkxFundingResponse;
+			const rates = (json?.data ?? [])
+				.map((row) =>
+					row.fundingRate ? parseFloat(row.fundingRate) * 100 : NaN,
+				)
+				.filter((val) => Number.isFinite(val));
+			if (rates.length > 0) {
+				fundingRate7dAvg8hPct =
+					rates.reduce((sum, val) => sum + val, 0) / rates.length;
+			}
+		}
+
 		if (oiRes.status === "fulfilled" && oiRes.value.ok) {
 			const json = (await oiRes.value.json()) as OkxOiResponse;
-			const oiStr = json?.data?.[0]?.oiCcy; // oi in coin or USD
-			if (oiStr) {
-				const num = parseFloat(oiStr);
+			const oiUsdStr = json?.data?.[0]?.oiUsd;
+			if (oiUsdStr) {
+				const num = parseFloat(oiUsdStr);
 				if (Number.isFinite(num) && num > 0) {
 					openInterestUsd = num;
 				}
@@ -133,6 +155,7 @@ export async function fetchOkxCryptoMetrics(policy: FetchPolicy): Promise<{
 
 	return {
 		fundingRate8hPct,
+		fundingRate7dAvg8hPct: fundingRate7dAvg8hPct ?? fundingRate8hPct,
 		fundingAsOf,
 		fundingProvider,
 		openInterestUsd,

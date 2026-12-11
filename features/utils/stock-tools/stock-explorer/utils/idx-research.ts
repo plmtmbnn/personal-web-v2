@@ -61,6 +61,10 @@ export const stockResearchSchema = z.object({
 	stop: z.number().nullable(),
 	volumeDryUp: z.number().nullable(),
 	breakoutVolume: z.number().nullable(),
+	atr14: z.number().positive().nullable().optional(),
+	closeRangePct: z.number().nullable().optional(),
+	foreignNet1d: z.number().nullable().optional(),
+	foreignNet5d: z.number().nullable().optional(),
 });
 export type StockResearch = z.infer<typeof stockResearchSchema>;
 
@@ -76,6 +80,7 @@ export const breadthSchema = z.object({
 });
 const swingCandidateSchema = z.object({
 	symbol: z.string(),
+	sector: z.string().optional(),
 	close: z.number().positive(),
 	pivot: z.number().positive(),
 	entryLow: z.number().positive(),
@@ -88,16 +93,66 @@ const swingCandidateSchema = z.object({
 	medianTurnover: z.number().positive(),
 	netRAtClose: z.number().min(2),
 	netRAtCap: z.number().min(2),
+	qualityScore: z.number().min(0).max(100).optional(),
+	relativeStrength: z.number().nullable().optional(),
+	percentile: z.number().nullable().optional(),
+	volumeDryUp: z.number().nullable().optional(),
+	closeRangePct: z.number().nullable().optional(),
+	foreignNet1d: z.number().nullable().optional(),
+	foreignNet5d: z.number().nullable().optional(),
+	negoRatio: z.number().nullable().optional(),
+	isBlueSky: z.boolean().optional(),
+	nearAraWarning: z.boolean().optional(),
+	sectorBreadthPct: z.number().nullable().optional(),
 	chart: z.array(
-		z.object({ session: z.iso.date(), close: z.number().positive() }),
+		z.object({
+			session: z.iso.date(),
+			close: z.number().positive(),
+			sma50: z.number().positive().nullable().optional(),
+		}),
 	),
 });
 export type SwingCandidate = z.infer<typeof swingCandidateSchema>;
+export const developingCandidateSchema = z.object({
+	symbol: z.string(),
+	sector: z.string(),
+	close: z.number().positive(),
+	pivot: z.number().positive(),
+	stop: z.number().positive(),
+	percentile: z.number().nullable(),
+	volumeDryUp: z.number().nullable(),
+	distanceToPivotPct: z.number(),
+	foreignNet5d: z.number().nullable(),
+	medianTurnover: z.number().positive().optional(),
+});
+export type DevelopingCandidate = z.infer<typeof developingCandidateSchema>;
+export interface SwingCompassCondition {
+	state: string;
+	score: number;
+	headline: string;
+	riskPerTradePct: number;
+	maxExposurePct: number;
+	isTradingLocked: boolean;
+	message: string;
+}
+export interface SwingReplaySummary {
+	evaluated: number;
+	fills: number;
+	fillRate: number | null;
+	winRate: number | null;
+	meanNetR: number | null;
+	avgMfeR: number | null;
+	maxDrawdownR: number | null;
+}
 export interface SwingScanResponse {
 	closeSession: string | null;
 	openingSession: string | null;
 	candidates: SwingCandidate[];
 	reason: string | null;
+	compassCondition?: SwingCompassCondition | null;
+	breadth?: { above50: number; covered50: number; total: number } | null;
+	replaySummary?: SwingReplaySummary | null;
+	developing?: DevelopingCandidate[];
 }
 
 export const researchSnapshotSchema = z.object({
@@ -110,6 +165,7 @@ export const researchSnapshotSchema = z.object({
 	swingScan: z
 		.object({
 			candidates: z.array(swingCandidateSchema).max(5),
+			developing: z.array(developingCandidateSchema).max(5).optional(),
 			missingEvidence: z.number().int().nonnegative(),
 		})
 		.optional(),
@@ -148,9 +204,16 @@ export function seriesThrough(
 	const expected = sessions.filter((date) => date <= asOf).slice(-minBars);
 	const walk = (byDate: Map<string, DailyBar>, allowJoin = false) => {
 		const bars: DailyBar[] = [];
+		let haltStreak = 0;
 		for (const session of expected.toReversed()) {
 			const item = byDate.get(session);
-			if (!item || item.discontinuity || item.volume <= 0) break;
+			if (!item || item.discontinuity) break;
+			if (item.volume <= 0) {
+				haltStreak++;
+				if (haltStreak > 2) break;
+				continue;
+			}
+			haltStreak = 0;
 			const next = bars.at(-1);
 			if (
 				next &&
@@ -192,7 +255,7 @@ export function seriesThrough(
 	return series.sort((a, b) => b.length - a.length)[0];
 }
 
-function contractionEvidence(bars: DailyBar[]) {
+function contractionEvidence(bars: DailyBar[], atr14: number | null = null) {
 	const window = bars.slice(-121, -1);
 	const contractions: {
 		high: number;
@@ -235,12 +298,30 @@ function contractionEvidence(bars: DailyBar[]) {
 		prior.depth >= 0.1 &&
 		last.depth > 0 &&
 		last.depth <= Math.min(prior.depth * 0.7, 0.15) &&
-		last.high <= prior.high &&
+		last.high <= prior.high * 1.015 &&
 		window.length - last.end <= 40;
-	const pivot = valid ? roundToIdxTick(last.high, "up") : null;
-	const stop = valid
-		? roundToIdxTick(last.low - getIdxPriceTick(last.low - 1))
-		: null;
+	const recentCoil = window.slice(-8);
+	const coilHigh = recentCoil.length
+		? Math.max(...recentCoil.map((bar) => bar.high))
+		: 0;
+	const coilLow = recentCoil.length
+		? Math.min(...recentCoil.map((bar) => bar.low))
+		: 0;
+	const coilDepth = coilHigh > 0 ? (coilHigh - coilLow) / coilHigh : 1;
+	const hasTightHandle =
+		valid &&
+		recentCoil.length >= 5 &&
+		window.length - last.end > 6 &&
+		coilHigh <= last.high * 1.015 &&
+		coilDepth > 0 &&
+		coilDepth <= Math.min(last.depth * 0.85, 0.08);
+	const pivotRaw = hasTightHandle ? coilHigh : last?.high;
+	const lowRaw = hasTightHandle ? coilLow : last?.low;
+	const pivot = valid && pivotRaw ? roundToIdxTick(pivotRaw, "up") : null;
+	const tick = lowRaw ? getIdxPriceTick(lowRaw - 1) : 1;
+	const stopBuffer = Math.max(2 * tick, Math.round((atr14 ?? 0) * 0.2));
+	const stop =
+		valid && lowRaw ? roundToIdxTick(lowRaw - stopBuffer, "down") : null;
 	const crossed =
 		pivot != null && window.at(-1)!.close <= pivot && today.close > pivot;
 	return {
@@ -300,14 +381,57 @@ export function evaluateIdxResearch(
 				? Math.max(...bars.slice(-252).map((b) => b.high))
 				: null;
 		const rankBase = bars.at(-64);
+		const rankBase21 = bars.at(-22);
+		const rankBase126 = bars.at(-127);
 		const latest = bars.at(-1);
 		const comparable =
 			close != null &&
 			Math.abs(close - stock.close) <= getIdxPriceTick(stock.close);
+		const excessReturn = (base: DailyBar | undefined) =>
+			latest &&
+			base &&
+			base.close > 0 &&
+			benchmark[session] > 0 &&
+			benchmark[base.session] > 0
+				? pct(latest.close, base.close) -
+					pct(benchmark[session], benchmark[base.session])
+				: null;
+		const rs21 = comparable ? excessReturn(rankBase21) : null;
+		const rs63 = comparable ? excessReturn(rankBase) : null;
+		const rs126 = comparable ? excessReturn(rankBase126) : null;
 		const relativeStrength =
-			latest && rankBase && comparable
-				? pct(latest.close, rankBase.close) -
-					pct(benchmark[session], benchmark[rankBase.session])
+			rs21 != null && rs63 != null && rs126 != null
+				? 0.25 * rs21 + 0.5 * rs63 + 0.25 * rs126
+				: rs63;
+		const atr14 =
+			bars.length >= 15
+				? mean(
+						bars.slice(-14).map((b, i, slice) => {
+							const prevClose =
+								i === 0 ? bars[bars.length - 15].close : slice[i - 1].close;
+							return Math.max(
+								b.high - b.low,
+								Math.abs(b.high - prevClose),
+								Math.abs(b.low - prevClose),
+							);
+						}),
+					)
+				: null;
+		const closeRangePct =
+			latest && comparable
+				? latest.high > latest.low
+					? ((latest.close - latest.low) / (latest.high - latest.low)) * 100
+					: 100
+				: null;
+		const isGreenBar = latest ? latest.close >= latest.open : false;
+		const recentForeign = bars
+			.slice(-5)
+			.map((b) => b.foreign_net)
+			.filter((v): v is number => v != null);
+		const foreignNet1d = latest?.foreign_net ?? null;
+		const foreignNet5d =
+			recentForeign.length > 0
+				? recentForeign.reduce((sum, v) => sum + v, 0)
 				: null;
 		const sector = stock.sector;
 		const groups: ReturnType<typeof participation>[] = [breadth];
@@ -350,7 +474,7 @@ export function evaluateIdxResearch(
 		test("aboveSma50", close! > sma50!);
 		test("distanceFromLow", close! >= low52! * 1.25);
 		test("distanceFromHigh", close! >= high52! * 0.75);
-		const pattern = hasHistory ? contractionEvidence(bars) : null;
+		const pattern = hasHistory ? contractionEvidence(bars, atr14) : null;
 		results[stock.symbol] = {
 			symbol: stock.symbol,
 			sector,
@@ -379,8 +503,16 @@ export function evaluateIdxResearch(
 			stop: pattern?.stop ?? null,
 			volumeDryUp: pattern?.volumeDryUp ?? null,
 			breakoutVolume: pattern?.breakoutVolume ?? null,
+			atr14,
+			closeRangePct,
+			foreignNet1d,
+			foreignNet5d,
 		};
-		if (pattern) criteria.pivotCross = pattern.crossed ? "pass" : "fail";
+		if (pattern) {
+			criteria.pivotCross = pattern.crossed ? "pass" : "fail";
+			criteria.candleQuality =
+				isGreenBar && (closeRangePct ?? 0) >= 50 ? "pass" : "fail";
+		}
 	}
 
 	const eligible = Object.values(results).filter(
@@ -440,15 +572,19 @@ export function evaluateIdxResearch(
 			item.reason = "The close is more than 5% above the pivot.";
 		} else if (
 			item.criteria.pivotCross === "pass" &&
-			item.criteria.breakoutVolume === "pass"
+			item.criteria.breakoutVolume === "pass" &&
+			item.criteria.candleQuality !== "fail" &&
+			(item.volumeDryUp == null || item.volumeDryUp <= 1.05)
 		) {
 			item.state = "confirmed";
 			item.reason =
-				"The completed session crossed the pivot on at least 1.5 times average volume.";
+				"The completed session crossed the pivot with a strong green close on at least 1.5 times average volume.";
 		} else {
 			item.state = "developing";
 			item.reason =
-				"The base meets the contraction check. Await a confirmed breakout.";
+				item.criteria.pivotCross === "pass"
+					? "Pivot crossed, but candle close or dry-up quality did not confirm."
+					: "The base meets the contraction check. Await a confirmed breakout.";
 		}
 	}
 	return { session, version: IDX_RESEARCH_VERSION, results, breadth };

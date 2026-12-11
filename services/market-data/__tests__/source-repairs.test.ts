@@ -5,6 +5,7 @@ import {
 	fetchIndonesiaMacro,
 } from "../indonesia-macro";
 import { fetchStablecoinSupply30d } from "../defillama";
+import { fetchOkxCryptoMetrics } from "../okx";
 import { registeredQuotes, quoteIsCurrent, registeredMacro } from "../registry";
 import { normalizeYahooMeta } from "../yahoo";
 import type { MarketQuote, MacroSeries } from "../types";
@@ -114,4 +115,50 @@ it("removes retired quote and macro mappings and preserves full crypto timestamp
 			registeredMacro({ BI_POLICY_RATE: series, IRLTLT01IDM156N: series }),
 		),
 	).toEqual(["BI_POLICY_RATE"]);
+});
+
+describe("OKX derivatives adapter", () => {
+	it("uses oiUsd instead of coin-denominated oiCcy and averages 7D funding history", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (url: string) => {
+				if (url.includes("funding-rate-history")) {
+					return {
+						ok: true,
+						json: async () => ({
+							code: "0",
+							data: [
+								{ fundingRate: "0.0001" },
+								{ fundingRate: "0.0002" },
+								{ fundingRate: "0.0003" },
+							],
+						}),
+					};
+				}
+				if (url.includes("funding-rate")) {
+					return {
+						ok: true,
+						json: async () => ({
+							code: "0",
+							data: [{ fundingRate: "0.0004", ts: "1795000000000" }],
+						}),
+					};
+				}
+				if (url.includes("open-interest")) {
+					return {
+						ok: true,
+						json: async () => ({
+							code: "0",
+							data: [{ oiCcy: "35000", oiUsd: "3150000000" }],
+						}),
+					};
+				}
+				return { ok: false };
+			}),
+		);
+		const metrics = await fetchOkxCryptoMetrics({ fresh: true });
+		expect(metrics.fundingRate8hPct).toBeCloseTo(0.04);
+		expect(metrics.fundingRate7dAvg8hPct).toBeCloseTo(0.02);
+		expect(metrics.openInterestUsd).toBe(3_150_000_000);
+	});
 });

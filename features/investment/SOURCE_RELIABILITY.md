@@ -1,9 +1,8 @@
-# Investment Compass source reliability, model 4.1.0
+# Investment Compass source reliability, model 5.0.0
 
-Factor score thresholds remain unchanged. Decision and risk-base corrections
-are listed below. The 100-point factor budget is established before data availability is checked. Missing macro
-carry no longer increases the weights of surviving local factors. Carry coverage
-also reflects the coverage of its upstream Global regime.
+Model `5.0.0` standardizes fixed 100-point factor budgets before checking data availability.
+Missing factors do not redistribute weight into surviving factors. Carry coverage reflects
+both upstream Global evidence and local observations, and missing core observations restrict permissions.
 
 Coverage below 50% or missing core price/trend evidence pauses new entries,
 including DCA. Between 50% and 70%, permissions cannot exceed Selective. Missing
@@ -41,9 +40,8 @@ market at Selective. Existing stricter stress and defensive restrictions apply.
 ## Deployment and verification
 
 No database migration, paid subscription, or new credential is required. Macro
-and crypto-flow caches use `:v4` keys and the aggregate Next cache uses a new
-version. Historical snapshots are retained; score comparisons require matching
-model versions.
+and crypto-flow caches use `:v5` keys (alongside the 14D BTC open interest ring buffer `compass:crypto:oi:v5`), and the aggregate Next cache uses `investment-compass-data-v5.0`. Historical snapshots are retained; score comparisons require matching
+model versions. Run the external snapshot cron after deployment so Stock Explorer paper gating observes `MODEL_VERSION = "5.0.0"`.
 
 Before production rollout, check BI, BIS, DefiLlama, and the IDX endpoint from
 the hosting region. BI pages are public HTML and their markup can change; the
@@ -64,36 +62,16 @@ entries, missing evidence, partial refreshes, IDX session rollover, coverage
 boundaries, and permission restrictions. Local live adapter checks on
 2026-11-18 confirmed BI policy rate, CPI, and stablecoin observations.
 
-## Decision corrections, model 4.1.0
+## Decision rules, model 5.0.0
 
-New swing permissions use the evidence-limited trend gate. Confirmed Global
-stress blocks new swings, including altcoins, while exits and reductions stay
-available. Fresh VIX at or above the configured panic threshold produces a
-warning; it has no separate lock or sizing cap. Its macro score contribution
-remains. The final mandate feeds playbooks, the IDX bridge, paper checks and
-notification summaries. Instrument setup checks remain separate from the market
-trend gate.
+Model `5.0.0` introduces orthogonal 100-point scoring with continuous `linearRamp` grading and strict separation between executable factors and informational context:
 
-Tactical risk is a percentage of the allocated trading bucket. With the current
-15% allocation, 1% risk means 0.15% of total investable equity, and 0.5% means
-0.075%. Exposure caps remain percentages of total investable equity and do not
-change that risk denominator. Account equity excludes emergency reserves. Core
-paper sizing retains its prior independent risk calculation and 45% capacity.
-The 40/45/15 allocation is a baseline pending validation, not an optimized result.
+1. **Global Liquidity (`global.ts`)**: 6 factors (`net_liquidity` 25 via `WALCL - WTREGEN - RRPONTSYD`, `hy_spread` 20 via `BAMLH0A0HYM2`, `dxy_trend` 20 vs 50D/200D MA + 20D RoC, `real_yield` 15 via `DFII10`, `vix` 10, `growth_gate` 10 via `SAHMREALTIME` + `NFCI`). `T10Y2Y`, `PCEPILFE`, `COPPER/GOLD`, and `USDCNY` remain 0%-weight context.
+2. **IHSG (`ihsg.ts`)**: 6 factors (`ihsg_trend` 25 blending 60% `^JKSE` + 40% `EIDO` with `±1%` hysteresis, `ihsg_breadth` 20 across Big-4 banks + 6 sectors using `PTBA.JK` + `liquidAdvancersPct`, `ihsg_foreign_flow` 20 using 5D/10D net flows, `usdidr_trend` 15 via 50D MA + 20D RoC, `bi_carry` 10 via BI-Fed spread + real BI rate, `global_liquidity_carry` 10). Seasonality contributes 0% weight, and `valuationState` reflects strictly 52-week drawdown bands (`Drawdown zone`).
+3. **Crypto (`crypto.ts`)**: 5 factors (`btc_trend` 30 with `±3%` hysteresis, `stablecoin_supply` 20, `btc_derivatives` 15 using OKX 7D average funding + `oiUsd` + bullish short-squeeze above 200D MA, `crypto_mvrv` 15 aligned to `mvrv.asOf`, `crypto_macro_carry` 20). Stablecoin-adjusted BTC dominance (`<= 63.0%` altcoin ceiling, `59.0%` raw fallback), `ETH/BTC` vs 50D MA, Fear & Greed, and halving cycle clock are 0%-weight context.
+4. **Permissions, volatility, and correlation (`permissions.ts`, `alerts.ts`)**: Downside realized volatility caps (`> 22%` IHSG, `> 50%` BTC), advisory Cross-Market Correlation Guard (`15-20%` combined cap notice when both IHSG and Crypto are `risk_on`), and 2-sigma `returnZScore` shock gating with SPX contagion deduplication.
 
-Bitcoin MVRV determines Bitcoin valuation; Fear & Greed remains sentiment.
-Missing, non-finite or non-positive MVRV makes valuation unavailable; it cannot
-create a valuation buy or accelerate an independently authorized core schedule. Bitcoin implied valuation bands do not value
-ETH or other tokens. DCA labels, statuses and pace agree, including conditional
-tranches and valuation pauses. Valuation never reopens a closed swing gate.
-
-Assessment time comes from the snapshot, including seasonality, halving-cycle
-weights and calendar alerts. Model and calendar versions are saved in the output.
-Use saved historical outputs for historical review rather than relabeling them
-with the new model. Old records and realized P&L are not migrated. The aggregate
-Next cache key is versioned independently from source caches.
-
-New paper entries and exposure increases require model 4.1.0, an assessment no
+New paper entries and exposure increases require model `5.0.0`, an assessment no
 older than 24 hours and current matching IDX session evidence. Missing data,
 closed permissions, invalid stops, risk excess and capacity excess cannot be
 overridden. Existing documented paper exceptions remain available for liquidity

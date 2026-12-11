@@ -25,15 +25,14 @@ export default function ScenarioSandbox({
 	initialOpen = false,
 }: ScenarioSandboxProps) {
 	// Extract initial default values from live data
-	const defaultFedFunds =
-		data.markets.macro?.FEDFUNDS?.data?.slice(-1)[0]?.value ?? 4.5;
+	const defaultDxy = data.markets.quotes.DXY?.last ?? 103.5;
 	const defaultUsdIdr = data.markets.quotes.USDIDR?.last ?? 15850;
 	const defaultBtcPrice = data.markets.quotes.BTC?.last ?? 88000;
 	const defaultIhsgPrice =
 		data.markets.quotes.JKSE?.last ?? data.markets.quotes.IHSG?.last ?? 7200;
 
 	// Simulation states
-	const [fedFunds, setFedFunds] = useState<number>(defaultFedFunds);
+	const [dxy, setDxy] = useState<number>(defaultDxy);
 	const [usdIdr, setUsdIdr] = useState<number>(defaultUsdIdr);
 	const [btcPrice, setBtcPrice] = useState<number>(defaultBtcPrice);
 	const [ihsgPrice, setIhsgPrice] = useState<number>(defaultIhsgPrice);
@@ -41,14 +40,14 @@ export default function ScenarioSandbox({
 
 	// Check if simulated parameters have deviated from live data
 	const isModified =
-		fedFunds !== defaultFedFunds ||
+		dxy !== defaultDxy ||
 		usdIdr !== defaultUsdIdr ||
 		btcPrice !== defaultBtcPrice ||
 		ihsgPrice !== defaultIhsgPrice;
 
 	// Reset all sliders back to live telemetry
 	const handleReset = () => {
-		setFedFunds(defaultFedFunds);
+		setDxy(defaultDxy);
 		setUsdIdr(defaultUsdIdr);
 		setBtcPrice(defaultBtcPrice);
 		setIhsgPrice(defaultIhsgPrice);
@@ -57,17 +56,17 @@ export default function ScenarioSandbox({
 	// Presets for rapid stress-testing
 	const applyPreset = (preset: "easing" | "hawkish" | "floor") => {
 		if (preset === "easing") {
-			setFedFunds(3.25);
+			setDxy(98.5);
 			setUsdIdr(15100);
 			setBtcPrice(105000);
 			setIhsgPrice(7800);
 		} else if (preset === "hawkish") {
-			setFedFunds(5.5);
+			setDxy(108.0);
 			setUsdIdr(17200);
 			setBtcPrice(54000);
 			setIhsgPrice(6600);
 		} else if (preset === "floor") {
-			setFedFunds(4.25);
+			setDxy(103.0);
 			setUsdIdr(15900);
 			setBtcPrice(42000);
 			setIhsgPrice(6100);
@@ -133,6 +132,20 @@ export default function ScenarioSandbox({
 			};
 		}
 
+		if (simulatedHistory["DX-Y.NYB"]?.points) {
+			const dxyPoints = [...simulatedHistory["DX-Y.NYB"].points];
+			if (dxyPoints.length > 0) {
+				const lastPoint = dxyPoints[dxyPoints.length - 1];
+				dxyPoints[dxyPoints.length - 1] = { ...lastPoint, c: dxy };
+			} else {
+				dxyPoints.push({ t: Date.now(), c: dxy });
+			}
+			simulatedHistory["DX-Y.NYB"] = {
+				...simulatedHistory["DX-Y.NYB"],
+				points: dxyPoints,
+			};
+		}
+
 		// Deep clone data structures for simulation
 		const simulatedData: InvestmentCompassData = {
 			...data,
@@ -141,6 +154,14 @@ export default function ScenarioSandbox({
 				history: simulatedHistory,
 				quotes: {
 					...data.markets.quotes,
+					...(data.markets.quotes.DXY
+						? {
+								DXY: {
+									...data.markets.quotes.DXY,
+									last: dxy,
+								},
+							}
+						: {}),
 					...(data.markets.quotes.USDIDR
 						? {
 								USDIDR: {
@@ -174,28 +195,11 @@ export default function ScenarioSandbox({
 							}
 						: {}),
 				},
-				macro: {
-					...data.markets.macro,
-					...(data.markets.macro.FEDFUNDS
-						? {
-								FEDFUNDS: {
-									...data.markets.macro.FEDFUNDS,
-									data: [
-										...(data.markets.macro.FEDFUNDS.data ?? []).slice(0, -1),
-										{
-											date: new Date().toISOString().split("T")[0],
-											value: fedFunds,
-										},
-									],
-								},
-							}
-						: {}),
-				},
 			},
 		};
 
 		return computeCompass(simulatedData);
-	}, [data, fedFunds, usdIdr, btcPrice, ihsgPrice]);
+	}, [data, dxy, usdIdr, btcPrice, ihsgPrice]);
 
 	const getStateBadge = (state: string) => {
 		switch (state) {
@@ -227,7 +231,7 @@ export default function ScenarioSandbox({
 				<div className="min-w-0">
 					<div className="flex flex-wrap items-center gap-2">
 						<h2 className="text-xl font-bold text-slate-900 tracking-tight">
-							Scenario test
+							05 / Scenario test
 						</h2>
 						{isModified ? (
 							<span className="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200/80">
@@ -288,14 +292,14 @@ export default function ScenarioSandbox({
 							onClick={() => applyPreset("easing")}
 							className="min-h-11 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/80 hover:bg-emerald-100/70 transition-colors cursor-pointer"
 						>
-							Fed easing (3.25%)
+							Liquidity easing (DXY 98.5)
 						</button>
 						<button
 							type="button"
 							onClick={() => applyPreset("hawkish")}
 							className="min-h-11 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200/80 hover:bg-rose-100/70 transition-colors cursor-pointer"
 						>
-							Rate shock (5.50%)
+							Dollar squeeze (DXY 108)
 						</button>
 						<button
 							type="button"
@@ -308,30 +312,30 @@ export default function ScenarioSandbox({
 
 					{/* Sliders Grid */}
 					<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-						{/* 1. Fed Funds Rate Slider */}
+						{/* 1. DXY Slider */}
 						<div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/70 space-y-3">
 							<div className="flex flex-wrap items-center justify-between gap-2">
 								<span className="text-xs font-bold text-slate-700">
-									Fed Funds Rate
+									US Dollar Index (DXY)
 								</span>
 								<span className="text-sm font-bold tabular-nums text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200/80 shadow-2xs">
-									{fedFunds.toFixed(2)}%
+									{dxy.toFixed(1)}
 								</span>
 							</div>
 							<input
 								type="range"
-								aria-label="Simulated Fed Funds Rate"
-								min="2.00"
-								max="6.50"
-								step="0.25"
-								value={fedFunds}
-								onChange={(e) => setFedFunds(parseFloat(e.target.value))}
+								aria-label="Simulated US Dollar Index (DXY)"
+								min="95.0"
+								max="112.0"
+								step="0.5"
+								value={dxy}
+								onChange={(e) => setDxy(parseFloat(e.target.value))}
 								className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-900"
 							/>
 							<div className="flex justify-between gap-1 text-xs font-semibold text-slate-500 tabular-nums">
-								<span>2.00%</span>
-								<span>Live: {defaultFedFunds.toFixed(2)}%</span>
-								<span>6.50%</span>
+								<span>95.0</span>
+								<span>Live: {defaultDxy.toFixed(1)}</span>
+								<span>112.0</span>
 							</div>
 						</div>
 

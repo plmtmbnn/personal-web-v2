@@ -29,7 +29,7 @@ function applyTradingPolicy(
 		regime.id === "crypto" &&
 		(state === "risk_on" || state === "selective") &&
 		regime.factors.some(
-			(factor) => factor.key === "btc_200ma" && factor.direction === "bearish",
+			(factor) => factor.key === "btc_trend" && factor.direction === "bearish",
 		)
 	)
 		state = "defensive";
@@ -83,6 +83,7 @@ export function derivePermissions(
 		ihsgRealizedVol?: number | null;
 		btcRealizedVol?: number | null;
 		btcDominance?: number | null;
+		adjustedBtcDominance?: number | null;
 		btcAbove200Ma?: boolean;
 		commodityQuotes?: {
 			oilBrentChangePct?: number | null;
@@ -112,11 +113,11 @@ export function derivePermissions(
 	}
 
 	const isIhsgVolExpanded =
-		options?.ihsgRealizedVol != null && options.ihsgRealizedVol > 26;
+		options?.ihsgRealizedVol != null && options.ihsgRealizedVol > 22;
 	if (isIhsgVolExpanded && ihsgEffectiveState === "risk_on") {
 		ihsgEffectiveState = "selective";
 		summaryNotes.push(
-			"IHSG realized volatility expanded (> 26%): swing exposure capped.",
+			"IHSG downside realized volatility expanded (> 22%): swing exposure capped.",
 		);
 	}
 
@@ -298,11 +299,11 @@ export function derivePermissions(
 	}
 
 	const isBtcVolExpanded =
-		options?.btcRealizedVol != null && options.btcRealizedVol > 60;
+		options?.btcRealizedVol != null && options.btcRealizedVol > 50;
 	if (isBtcVolExpanded && cryptoEffectiveState === "risk_on") {
 		cryptoEffectiveState = "selective";
 		summaryNotes.push(
-			"Bitcoin realized volatility elevated (> 60%): swing sizing constrained.",
+			"Bitcoin downside realized volatility elevated (> 50%): swing sizing constrained.",
 		);
 	}
 
@@ -462,7 +463,14 @@ export function derivePermissions(
 
 	// 3. Altcoin Gating Protocol
 	// Hard Gate: Altcoins are locked unless BTC is above 200D MA and Dominance is below cap
-	const btcDom = options?.btcDominance ?? null;
+	const adjDom = options?.adjustedBtcDominance ?? null;
+	const rawDom = options?.btcDominance ?? null;
+	const btcDom = adjDom ?? rawDom;
+	const domCeiling =
+		adjDom != null
+			? thresholds.crypto.altcoinAdjustedBtcDominanceMax
+			: thresholds.crypto.altcoinBtcDominanceMax;
+	const domLabel = adjDom != null ? "Adjusted BTC Dominance" : "BTC Dominance";
 	const btcAbove200 = options?.btcAbove200Ma ?? false;
 
 	let altcoinPerms: MarketPermissions;
@@ -492,20 +500,17 @@ export function derivePermissions(
 			riskPerTrade: "0% (Hard Locked)",
 			mandate: getSizingMandate("defensive"),
 		};
-	} else if (
-		btcDom != null &&
-		btcDom > thresholds.crypto.altcoinBtcDominanceMax
-	) {
+	} else if (btcDom > domCeiling) {
 		altcoinPerms = {
 			scalp: {
 				status: "not_allowed",
 				label: "Locked Out",
-				reason: `BTC Dominance is high (${btcDom.toFixed(1)}% > ${thresholds.crypto.altcoinBtcDominanceMax}%). Capital is concentrating in Bitcoin.`,
+				reason: `${domLabel} is high (${btcDom.toFixed(1)}% > ${domCeiling}%). Capital is concentrating in Bitcoin.`,
 			},
 			swing: {
 				status: "not_allowed",
 				label: "Locked Out",
-				reason: `BTC Dominance is high (${btcDom.toFixed(1)}%). Bitcoin absorbing market liquidity; altcoins underperforming BTC.`,
+				reason: `${domLabel} is high (${btcDom.toFixed(1)}%). Bitcoin absorbing market liquidity; altcoins underperforming BTC.`,
 			},
 			dca: {
 				status: "not_allowed",
@@ -622,11 +627,19 @@ export function derivePermissions(
 
 	if (
 		ihsgRegime.contextFlags.some((f) =>
-			f.includes("Tight Indo-US Yield Spread"),
+			f.includes("Compressed BI-Fed Policy Spread"),
 		)
 	) {
 		ihsgSectorGates.push(
-			"CAUTION: Rate-Sensitive Property & High-Debt Issuers (Compressed Indo-US Yield Spread)",
+			"CAUTION: Rate-Sensitive Property & High-Debt Issuers (Compressed BI-Fed Policy Spread)",
+		);
+	}
+
+	if (
+		ihsgRegime.contextFlags.some((f) => f.includes("Conglomerate Divergence"))
+	) {
+		ihsgSectorGates.push(
+			"DIVERGENCE: ^JKSE and EIDO diverging; confirm Big-4 bank and LQ45 participation before sizing",
 		);
 	}
 
@@ -657,9 +670,9 @@ export function derivePermissions(
 	const oilChg = options?.commodityQuotes?.oilBrentChangePct ?? null;
 	const goldChg = options?.commodityQuotes?.goldChangePct ?? null;
 	const copperChg = options?.commodityQuotes?.copperChangePct ?? null;
-	if (oilChg != null && oilChg >= 2.0) {
+	if (oilChg != null && oilChg >= 3.0) {
 		ihsgSectorGates.push(
-			`COMMODITY TAILWIND: Energy/Coal Exporters (ADRO) on Brent +${oilChg.toFixed(1)}% | Watch Logistics Cost`,
+			`COMMODITY HEADWIND: Energy import and APBN subsidy pressure on Brent +${oilChg.toFixed(1)}%`,
 		);
 	}
 	if (goldChg != null && goldChg >= 1.2) {
@@ -721,12 +734,19 @@ export function derivePermissions(
 	}
 
 	if (altcoinPerms.mandate) altcoinPerms.mandate.dcaPace = "paused";
+	const correlationWarning =
+		ihsgPerms.mandate?.state === "risk_on" &&
+		cryptoPerms.mandate?.state === "risk_on"
+			? "Both IHSG and Crypto are Risk-On. Because both share global dollar liquidity risk, keep combined tactical swing exposure within 15-20% of total equity."
+			: null;
+
 	return {
 		ihsg: ihsgPerms,
 		crypto: cryptoPerms,
 		altcoins: altcoinPerms,
 		ihsgSectorGates,
 		globalStressActive,
+		correlationWarning,
 		summaryNotes,
 	};
 }

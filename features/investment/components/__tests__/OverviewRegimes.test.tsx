@@ -115,7 +115,7 @@ describe("OverviewRegimes Component", () => {
 
 		expect(getByRole("heading", { name: "IHSG" })).toBeDefined();
 		expect(getByRole("heading", { name: "Crypto" })).toBeDefined();
-		expect(container.textContent).toContain("Global conditions");
+		expect(container.textContent).toContain("Global liquidity");
 
 		// State badges
 		expect(container.textContent).toContain("defensive");
@@ -185,6 +185,35 @@ describe("OverviewRegimes Component", () => {
 		expect(container.textContent).toContain("Accumulation zone");
 		expect(container.textContent).toContain(
 			"Bitcoin is at a historic valuation floor",
+		);
+	});
+
+	it("supports top-down section splitting (global vs markets) with causal summary", () => {
+		const { container, queryByRole } = render(
+			<OverviewRegimes
+				section="global"
+				globalRegime={mockGlobalRegime}
+				ihsgRegime={mockIhsgRegime}
+				cryptoRegime={mockCryptoRegime}
+			/>,
+		);
+		expect(container.textContent).toContain("01 / Macro tide");
+		expect(queryByRole("heading", { name: "IHSG" })).toBeNull();
+
+		const { container: marketsContainer } = render(
+			<OverviewRegimes
+				section="markets"
+				globalRegime={mockGlobalRegime}
+				ihsgRegime={{
+					...mockIhsgRegime,
+					causalSummary: "Tight global liquidity caps IHSG.",
+				}}
+				cryptoRegime={mockCryptoRegime}
+			/>,
+		);
+		expect(marketsContainer.textContent).toContain("02 / Market regimes");
+		expect(marketsContainer.textContent).toContain(
+			"Tight global liquidity caps IHSG.",
 		);
 	});
 });

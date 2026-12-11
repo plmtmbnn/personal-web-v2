@@ -164,9 +164,19 @@ async function fillSwingTurnover(
 		.filter((day) => day < research.session)
 		.slice(-SWING_TURNOVER_SESSIONS);
 	const missing = new Set<string>();
-	for (const { symbol, state } of Object.values(research.results)) {
+	for (const { symbol, state, trendLeader, pivot, close } of Object.values(
+		research.results,
+	)) {
+		const isNearDeveloping =
+			state === "developing" &&
+			trendLeader &&
+			pivot != null &&
+			close != null &&
+			close > 0 &&
+			(pivot - close) / close <= 0.06 &&
+			(pivot - close) / close >= 0;
 		if (
-			state !== "confirmed" ||
+			(state !== "confirmed" && !isNearDeveloping) ||
 			swingTradability(stocks.get(symbol)) !== "tradable"
 		)
 			continue;
@@ -449,7 +459,7 @@ export async function runIdxResearch() {
 			.sort((a, b) =>
 				(attempts[a.symbol] ?? "").localeCompare(attempts[b.symbol] ?? ""),
 			)
-			.slice(0, 10);
+			.slice(0, 25);
 		let backfillFailures = 0;
 		for (let i = 0; i < batch.length; i += 5) {
 			await Promise.all(

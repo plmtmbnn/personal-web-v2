@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import type { InvestmentCompassData } from "@/features/investment/types";
-import { sahmRule } from "../lib/indicators";
+import { sahmRule, seriesDelta } from "../lib/indicators";
 
 export default function MacroLens({ data }: { data: InvestmentCompassData }) {
 	// Helper to extract the latest value from a FRED MacroSeries
@@ -31,6 +31,31 @@ export default function MacroLens({ data }: { data: InvestmentCompassData }) {
 		const hySpread = getLatest("BAMLH0A0HYM2");
 
 		const sahm = sahmRule(data.markets.macro?.UNRATE?.data ?? []);
+		const nfciSeries = data.markets.macro?.NFCI?.data;
+		const nfciLatest = getLatest("NFCI");
+		const nfciDelta4w = seriesDelta(nfciSeries, 4);
+
+		// Compute weekly US Net Liquidity (WALCL - TGA - RRP*1000) in Trillions
+		const walcl = data.markets.macro?.WALCL?.data ?? [];
+		const tga = data.markets.macro?.WTREGEN?.data ?? [];
+		const rrp = data.markets.macro?.RRPONTSYD?.data ?? [];
+		const netLiqPoints: Array<{ date: string; value: number }> = [];
+		for (const row of walcl) {
+			if (!Number.isFinite(row.value) || row.value <= 1_000_000) continue;
+			const tgaRow = [...tga].reverse().find((r) => r.date <= row.date);
+			const rrpRow = [...rrp].reverse().find((r) => r.date <= row.date);
+			if (!tgaRow || !rrpRow) continue;
+			netLiqPoints.push({
+				date: row.date,
+				value: (row.value - tgaRow.value - rrpRow.value * 1000) / 1_000_000,
+			});
+		}
+		const netLiqDelta =
+			netLiqPoints.length >= 14
+				? seriesDelta(netLiqPoints, 13)
+				: netLiqPoints.length >= 2
+					? seriesDelta(netLiqPoints, netLiqPoints.length - 1)
+					: null;
 
 		// DXY from quotes
 		const dxy = data.markets.quotes.DXY;
@@ -47,6 +72,29 @@ export default function MacroLens({ data }: { data: InvestmentCompassData }) {
 			dfii10?.change ?? (dgs10?.change != null ? dgs10.change : null);
 
 		const usTiles = [
+			{
+				label: "US Net Liquidity (13W)",
+				value: netLiqDelta ? `$${netLiqDelta.latest.toFixed(2)}T` : "---",
+				change: netLiqDelta?.pctChange ?? null,
+				changeSuffix: "%",
+				desc: "Fed Assets minus TGA and Reverse Repo.",
+				isInverse: false,
+				historicalMsg:
+					netLiqDelta && netLiqDelta.pctChange <= -2.0
+						? "Draining dollar reserves tightens liquidity for BTC and emerging markets."
+						: undefined,
+			},
+			{
+				label: "Chicago Fed NFCI",
+				value: nfciLatest ? nfciLatest.value.toFixed(2) : "---",
+				change: nfciDelta4w?.delta ?? null,
+				desc: "Negative values signal loose financial conditions.",
+				isInverse: true,
+				historicalMsg:
+					nfciLatest && nfciLatest.value > 0
+						? "Positive NFCI reflects above-average financial stress across credit and money markets."
+						: undefined,
+			},
 			{
 				label: "Fed Funds Rate",
 				value: fedFunds ? `${fedFunds.value.toFixed(2)}%` : "---",
@@ -195,6 +243,7 @@ export default function MacroLens({ data }: { data: InvestmentCompassData }) {
 							>
 								{tile.change > 0 ? "+" : ""}
 								{tile.change.toFixed(2)}
+								{tile.changeSuffix ?? ""}
 							</span>
 						)}
 					</div>

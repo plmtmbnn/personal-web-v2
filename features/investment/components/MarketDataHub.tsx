@@ -18,6 +18,7 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import type { InvestmentCompassData } from "@/features/investment/types";
 import {
 	sma,
+	weeklySma,
 	distancePct,
 	drawdownFromHigh,
 	getHalvingCyclePhase,
@@ -25,8 +26,55 @@ import {
 
 import MacroLens from "@/features/investment/components/MacroLens";
 import { DEFAULT_THRESHOLDS } from "../config/thresholds";
+import {
+	EXTERNAL_CHECKS,
+	type ExternalCheckGroup,
+} from "../data/external-checks";
+import { ChevronDown } from "lucide-react";
 
-type TabId = "indonesia" | "crypto" | "macro";
+type TabId = "macro" | "indonesia" | "crypto";
+
+function ExternalChecksDisclosure({ group }: { group: ExternalCheckGroup }) {
+	const items = EXTERNAL_CHECKS[group];
+	if (!items.length) return null;
+	return (
+		<details className="group pt-4 border-t border-slate-100">
+			<summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 py-2 text-xs font-bold text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 [&::-webkit-details-marker]:hidden">
+				<span>External checks ({items.length})</span>
+				<ChevronDown
+					aria-hidden="true"
+					className="w-3.5 h-3.5 text-slate-500 transition-transform group-open:rotate-180"
+				/>
+			</summary>
+			<div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-3">
+				{items.map((item) => (
+					<a
+						key={item.id}
+						href={item.url}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="min-h-11 p-3.5 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/80 hover:border-slate-300 transition-colors flex flex-col justify-between gap-1.5 !no-underline group/link"
+					>
+						<div className="flex items-start justify-between gap-2">
+							<div className="min-w-0">
+								<span className="text-xs font-bold text-slate-900 block">
+									{item.label}
+								</span>
+								<span className="text-xs font-medium text-slate-500">
+									{item.provider}
+								</span>
+							</div>
+							<ArrowUpRight className="w-3.5 h-3.5 text-slate-500 group-hover/link:text-slate-900 shrink-0 mt-0.5" />
+						</div>
+						<p className="text-xs text-slate-600 leading-relaxed">
+							{item.readingRule}
+						</p>
+					</a>
+				))}
+			</div>
+		</details>
+	);
+}
 
 /**
  * Formats monetary amounts in compact units (T, B, M).
@@ -54,13 +102,13 @@ export default function MarketDataHub({
 	data: InvestmentCompassData;
 }) {
 	data = currentMarketInputs(data);
-	const [activeTab, setActiveTab] = useState<TabId>("indonesia");
+	const [activeTab, setActiveTab] = useState<TabId>("macro");
 	const reduceMotion = useReducedMotion();
 
 	const TABS = [
+		{ id: "macro", label: "Global", icon: LineChart },
 		{ id: "indonesia", label: "Indonesia", icon: Building2 },
 		{ id: "crypto", label: "Crypto", icon: Coins },
-		{ id: "macro", label: "Global", icon: LineChart },
 	] as const;
 
 	// Calculate live Indonesia metrics
@@ -98,6 +146,32 @@ export default function MarketDataHub({
 			: null;
 
 	const ihsgFlows = data.markets.ihsgFlows;
+	const eidoQuote = data.markets.quotes.EIDO;
+	const eidoHistory = data.markets.history?.EIDO?.points ?? [];
+	const eidoMa50 = sma(eidoHistory, 50);
+	const fedFundsLatest =
+		data.markets.macro?.FEDFUNDS?.data?.slice(-1)[0]?.value ?? null;
+	const biFedSpreadBps =
+		latestBiRate != null && fedFundsLatest != null
+			? Math.round((latestBiRate - fedFundsLatest) * 100)
+			: null;
+
+	const big4Banks = [
+		{ symbol: "BBCA.JK", ticker: "BBCA" },
+		{ symbol: "BBRI.JK", ticker: "BBRI" },
+		{ symbol: "BMRI.JK", ticker: "BMRI" },
+		{ symbol: "BBNI.JK", ticker: "BBNI" },
+	].map((bank) => {
+		const pts = data.markets.history?.[bank.symbol]?.points ?? [];
+		const price = pts.length > 0 ? pts[pts.length - 1].c : null;
+		const ma50 = sma(pts, 50);
+		const dist50 =
+			price != null && ma50 != null ? distancePct(price, ma50) : null;
+		return { ...bank, price, dist50 };
+	});
+	const banksAbove50Count = big4Banks.filter(
+		(b) => b.dist50 != null && b.dist50 >= 0,
+	).length;
 
 	const sectorBellwethers = [
 		{
@@ -107,10 +181,10 @@ export default function MarketDataHub({
 			label: "Bank Central Asia",
 		},
 		{
-			symbol: "ADRO.JK",
-			ticker: "ADRO",
+			symbol: "PTBA.JK",
+			ticker: "PTBA",
 			sector: "Energy",
-			label: "Adaro Energy",
+			label: "Bukit Asam",
 		},
 		{
 			symbol: "ICBP.JK",
@@ -163,7 +237,9 @@ export default function MarketDataHub({
 	const btcQuote = data.markets.quotes.BTC;
 	const ethQuote = data.markets.quotes.ETH;
 	const btcHistory = data.markets.history?.["BTC-USD"]?.points ?? [];
+	const ethHistory = data.markets.history?.["ETH-USD"]?.points ?? [];
 	const btcMa200 = sma(btcHistory, 200);
+	const btcMa200w = weeklySma(btcHistory, 200);
 	const flows = data.markets.cryptoFlows;
 	const mvrvRatio =
 		data.markets.cryptoOnChain?.mvrvRatio ??
@@ -177,10 +253,34 @@ export default function MarketDataHub({
 		btcQuote?.last != null && btcQuote.last > 0 && ethQuote?.last != null
 			? ethQuote.last / btcQuote.last
 			: null;
+	let ethBtcMa50: number | null = null;
+	if (ethHistory.length >= 50 && btcHistory.length >= 50) {
+		const btcByDay = new Map(
+			btcHistory.map((p) => [Math.floor((p.t ?? 0) / 86400), p.c]),
+		);
+		const ratioSeries = ethHistory
+			.map((p) => {
+				const b = btcByDay.get(Math.floor((p.t ?? 0) / 86400));
+				return b && b > 0 ? { c: p.c / b, t: p.t } : null;
+			})
+			.filter(Boolean) as Array<{ c: number; t?: number }>;
+		ethBtcMa50 = sma(ratioSeries, 50);
+	}
 	const ethRelChange =
 		ethQuote?.changePct != null && btcQuote?.changePct != null
 			? ethQuote.changePct - btcQuote.changePct
 			: null;
+	const rawBtcDom = data.markets.cryptoGlobal?.btcDominance ?? null;
+	const totalMcap = data.markets.cryptoGlobal?.totalMarketCapUsd ?? null;
+	const stableSupply = flows?.totalStablecoinSupplyUsd ?? null;
+	const adjBtcDom =
+		rawBtcDom != null &&
+		totalMcap != null &&
+		stableSupply != null &&
+		totalMcap > stableSupply
+			? (rawBtcDom * totalMcap) / (totalMcap - stableSupply)
+			: null;
+	const cryptoFng = data.sentiment.crypto?.data?.[0] ?? null;
 	const halving = getHalvingCyclePhase();
 
 	const dfii10Val =
@@ -232,6 +332,13 @@ export default function MarketDataHub({
 			inverse: false,
 		},
 		{
+			id: "USDCNY",
+			name: "USD / CNY",
+			region: "China FX Pressure",
+			quote: data.markets.quotes.USDCNY,
+			inverse: true,
+		},
+		{
 			id: "DXY",
 			name: "US Dollar Index",
 			region: "Global Liquidity",
@@ -280,10 +387,11 @@ export default function MarketDataHub({
 		<div className="space-y-4">
 			<div>
 				<h2 className="text-xl font-bold text-slate-900 tracking-tight">
-					Market data
+					04 / Market data
 				</h2>
 				<p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
-					Prices, flows and macro indicators
+					Underlying prices, liquidity plumbing, flows, and external
+					verification checks.
 				</p>
 			</div>
 
@@ -475,6 +583,29 @@ export default function MarketDataHub({
 														</span>
 													</div>
 												)}
+												{ihsgFlows.netBuySell10dIdr != null && (
+													<div className="bg-white px-3 py-1.5 rounded-xl border border-slate-200/80 shadow-2xs">
+														<span className="text-xs font-bold text-slate-500 block">
+															10-Day Cumulative
+														</span>
+														<span
+															className={`font-bold ${
+																ihsgFlows.netBuySell10dIdr > 0
+																	? "text-emerald-700"
+																	: ihsgFlows.netBuySell10dIdr < 0
+																		? "text-rose-700"
+																		: "text-slate-600"
+															}`}
+														>
+															{ihsgFlows.netBuySell10dIdr > 0
+																? "+"
+																: ihsgFlows.netBuySell10dIdr < 0
+																	? "-"
+																	: ""}
+															Rp {formatFlowAmount(ihsgFlows.netBuySell10dIdr)}
+														</span>
+													</div>
+												)}
 											</div>
 										</div>
 									)}
@@ -550,52 +681,129 @@ export default function MarketDataHub({
 											</p>
 										</div>
 
-										{/* Indo-US 10Y Yield Spread */}
+										{/* Real BI Policy Rate & BI-Fed Spread */}
 										<div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/70 space-y-2">
 											<span className="text-xs font-bold text-slate-500 block">
-												Real BI Policy Rate
+												Real BI Rate &amp; Policy Spread
 											</span>
-											<div className="flex items-baseline gap-2">
+											<div className="flex flex-wrap items-baseline gap-2">
 												<span className="text-xl sm:text-2xl font-bold text-slate-900">
 													{realBiRate != null
 														? `${realBiRate >= 0 ? "+" : ""}${realBiRate.toFixed(2)}%`
 														: "---"}
 												</span>
-											</div>
-											<p className="text-xs text-slate-500">
-												BI rate minus CPI YoY. Sovereign yield-spread adjustment
-												is unavailable and excluded from scoring.
-											</p>
-										</div>
-
-										{/* Indonesia CPI YoY */}
-										<div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/70 space-y-2">
-											<span className="text-xs font-bold text-slate-500 block">
-												Indonesia CPI Inflation (YoY)
-											</span>
-											<div className="flex items-baseline gap-2">
-												<span className="text-xl sm:text-2xl font-bold text-slate-900">
-													{latestIdCpi != null
-														? `${latestIdCpi.toFixed(2)}%`
-														: "---"}
-												</span>
-												{latestIdCpi != null && (
+												{biFedSpreadBps != null && (
 													<span
 														className={`text-xs font-bold ${
-															latestIdCpi >= 1.5 && latestIdCpi <= 3.5
+															biFedSpreadBps >= 175
 																? "text-emerald-700"
-																: "text-amber-800"
+																: biFedSpreadBps < 100
+																	? "text-rose-700"
+																	: "text-slate-600"
 														}`}
 													>
-														{latestIdCpi >= 1.5 && latestIdCpi <= 3.5
-															? "In BI Target Corridor"
-															: "Outside Corridor"}
+														{biFedSpreadBps >= 0 ? "+" : ""}
+														{biFedSpreadBps} bps vs Fed
 													</span>
 												)}
 											</div>
 											<p className="text-xs text-slate-500">
-												Bank Indonesia Target Corridor: 1.5% - 3.5%
+												BI rate minus CPI YoY and Fed Funds differential. See
+												External checks for INDOGB 10Y spread.
 											</p>
+										</div>
+
+										{/* EIDO MSCI Indonesia Proxy */}
+										<div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/70 space-y-2">
+											<span className="text-xs font-bold text-slate-500 block">
+												EIDO (MSCI Indonesia ETF)
+											</span>
+											<div className="flex items-baseline gap-2">
+												<span className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
+													{eidoQuote?.last != null
+														? `$${eidoQuote.last.toFixed(2)}`
+														: "---"}
+												</span>
+												{eidoQuote?.last != null && eidoMa50 != null && (
+													<span
+														className={`text-xs font-bold ${
+															eidoQuote.last >= eidoMa50
+																? "text-emerald-700"
+																: "text-rose-700"
+														}`}
+													>
+														{distancePct(eidoQuote.last, eidoMa50)! >= 0
+															? "+"
+															: ""}
+														{distancePct(eidoQuote.last, eidoMa50)?.toFixed(1)}%
+														vs 50D
+													</span>
+												)}
+											</div>
+											<p className="text-xs text-slate-500">
+												CPI YoY:{" "}
+												<strong>
+													{latestIdCpi != null
+														? `${latestIdCpi.toFixed(2)}%`
+														: "---"}
+												</strong>{" "}
+												(BI corridor 1.5% - 3.5%)
+											</p>
+										</div>
+									</div>
+
+									{/* Big-4 Banks Breadth Strip */}
+									<div className="space-y-3 pt-3 border-t border-slate-100">
+										<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+											<span className="text-xs font-bold text-slate-900">
+												Big-4 banks breadth
+											</span>
+											<span
+												className={`text-xs font-bold px-2.5 py-0.5 rounded-lg border self-start sm:self-auto ${
+													banksAbove50Count >= 3
+														? "bg-emerald-50 text-emerald-700 border-emerald-200"
+														: banksAbove50Count <= 1
+															? "bg-rose-50 text-rose-700 border-rose-200"
+															: "bg-slate-50 text-slate-700 border-slate-200"
+												}`}
+											>
+												{banksAbove50Count}/4 Banks &gt; 50D MA
+											</span>
+										</div>
+										<div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+											{big4Banks.map((b) => {
+												const isAbove = b.dist50 != null && b.dist50 >= 0;
+												return (
+													<div
+														key={b.symbol}
+														className="p-3 rounded-2xl bg-slate-50/70 border border-slate-200/80 flex items-center justify-between gap-2"
+													>
+														<div>
+															<span className="text-xs font-bold text-slate-900 block">
+																{b.ticker}
+															</span>
+															<span className="text-xs font-semibold text-slate-600 tabular-nums">
+																{b.price != null
+																	? `Rp ${b.price.toLocaleString("id-ID")}`
+																	: "---"}
+															</span>
+														</div>
+														<span
+															className={`text-xs font-bold tabular-nums ${
+																b.dist50 == null
+																	? "text-slate-500"
+																	: isAbove
+																		? "text-emerald-700"
+																		: "text-rose-700"
+															}`}
+														>
+															{b.dist50 != null
+																? `${isAbove ? "+" : ""}${b.dist50.toFixed(1)}%`
+																: "---"}
+														</span>
+													</div>
+												);
+											})}
 										</div>
 									</div>
 
@@ -773,6 +981,8 @@ export default function MarketDataHub({
 												</div>
 											</div>
 										)}
+
+									<ExternalChecksDisclosure group="indonesia" />
 								</div>
 							)}
 
@@ -883,12 +1093,13 @@ export default function MarketDataHub({
 										{/* BTC Funding Rate & Open Interest */}
 										<div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/70 space-y-2">
 											<span className="text-xs font-bold text-slate-500 block">
-												BTC Perp Funding Rate (8h)
+												BTC 7D Avg Funding &amp; OI
 											</span>
-											<div className="flex items-baseline gap-2">
+											<div className="flex flex-wrap items-baseline gap-2">
 												<span className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
-													{flows?.btcFundingRate8hPct != null
-														? `${flows.btcFundingRate8hPct >= 0 ? "+" : ""}${flows.btcFundingRate8hPct.toFixed(3)}%`
+													{(flows?.btcFundingRate7dAvg8hPct ??
+														flows?.btcFundingRate8hPct) != null
+														? `${(flows?.btcFundingRate7dAvg8hPct ?? flows?.btcFundingRate8hPct)! >= 0 ? "+" : ""}${(flows?.btcFundingRate7dAvg8hPct ?? flows?.btcFundingRate8hPct)!.toFixed(3)}%`
 														: "---"}
 												</span>
 												{flows?.btcOpenInterestUsd != null &&
@@ -896,52 +1107,53 @@ export default function MarketDataHub({
 														<span className="text-xs font-bold text-slate-600 tabular-nums">
 															OI: ${(flows.btcOpenInterestUsd / 1e9).toFixed(2)}
 															B
+															{flows.btcOi14dChangePct != null
+																? ` (${flows.btcOi14dChangePct >= 0 ? "+" : ""}${flows.btcOi14dChangePct.toFixed(1)}% 14D)`
+																: ""}
 														</span>
 													)}
 											</div>
 											<p className="text-xs text-slate-500">
-												Overheated threshold: &gt; +0.03% (OKX Perps)
+												Overheated threshold: &gt; +
+												{DEFAULT_THRESHOLDS.crypto.fundingOverheated.toFixed(3)}
+												% (OKX Perps)
 											</p>
 										</div>
 
-										{/* BTC Dominance */}
+										{/* Stablecoin-Adjusted BTC Dominance */}
 										<div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/70 space-y-2">
 											<span className="text-xs font-bold text-slate-500 block">
-												Bitcoin Dominance
+												{adjBtcDom != null
+													? "Adjusted BTC Dominance"
+													: "Bitcoin Dominance"}
 											</span>
 											<div className="flex items-baseline gap-2">
 												<span className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
-													{data.markets.cryptoGlobal?.btcDominance
-														? `${data.markets.cryptoGlobal.btcDominance.toFixed(1)}%`
+													{(adjBtcDom ?? rawBtcDom) != null
+														? `${(adjBtcDom ?? rawBtcDom)!.toFixed(1)}%`
 														: "---"}
 												</span>
+												{adjBtcDom != null && rawBtcDom != null && (
+													<span className="text-xs font-medium text-slate-500 tabular-nums">
+														(Raw {rawBtcDom.toFixed(1)}%)
+													</span>
+												)}
 											</div>
 											<p className="text-xs text-slate-500">
-												Altcoin gate threshold: &lt;={" "}
-												{DEFAULT_THRESHOLDS.crypto.altcoinBtcDominanceMax.toFixed(
-													1,
-												)}
+												Altcoin gate ceiling: &lt;={" "}
+												{(adjBtcDom != null
+													? DEFAULT_THRESHOLDS.crypto
+															.altcoinAdjustedBtcDominanceMax
+													: DEFAULT_THRESHOLDS.crypto.altcoinBtcDominanceMax
+												).toFixed(1)}
 												%
 											</p>
-										</div>
-
-										{/* Halving Cycle Phase */}
-										<div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/70 space-y-2">
-											<span className="text-xs font-bold text-slate-500 block">
-												Halving Cycle Position
-											</span>
-											<div className="flex items-baseline gap-2">
-												<span className="text-base sm:text-lg font-bold text-slate-900">
-													Month +{halving.monthsElapsed}
-												</span>
-											</div>
-											<p className="text-xs text-slate-500">{halving.phase}</p>
 										</div>
 
 										{/* Ethereum & ETH/BTC Ratio */}
 										<div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/70 space-y-2">
 											<span className="text-xs font-bold text-slate-500 block">
-												Ethereum (ETH) Spot
+												Ethereum &amp; ETH/BTC Rotation
 											</span>
 											<div className="flex items-baseline gap-2">
 												<span className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
@@ -964,15 +1176,15 @@ export default function MarketDataHub({
 											</div>
 											<p className="text-xs text-slate-500">
 												{ethBtcRatio != null
-													? `ETH/BTC: ${ethBtcRatio.toFixed(4)}${ethRelChange != null ? ` (${ethRelChange >= 0 ? "+" : ""}${ethRelChange.toFixed(2)}% vs BTC)` : ""}`
+													? `ETH/BTC: ${ethBtcRatio.toFixed(4)}${ethBtcMa50 != null ? (ethBtcRatio >= ethBtcMa50 ? " (> 50D MA)" : " (< 50D MA)") : ethRelChange != null ? ` (${ethRelChange >= 0 ? "+" : ""}${ethRelChange.toFixed(2)}% vs BTC)` : ""}`
 													: "Smart-contract platform leader"}
 											</p>
 										</div>
 
-										{/* Bitcoin 200D MA */}
+										{/* Bitcoin 200D & 200W MA */}
 										<div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/70 space-y-2">
 											<span className="text-xs font-bold text-slate-500 block">
-												Bitcoin 200D MA Baseline
+												Bitcoin 200D &amp; 200W Baselines
 											</span>
 											<div className="flex items-baseline gap-2">
 												<span className="text-xl sm:text-2xl font-bold text-slate-900 tabular-nums">
@@ -996,10 +1208,38 @@ export default function MarketDataHub({
 												)}
 											</div>
 											<p className="text-xs text-slate-500">
-												Macro cycle structural trend threshold
+												200-week MA:{" "}
+												<strong>
+													{btcMa200w
+														? `$${Math.round(btcMa200w).toLocaleString("en-US")}`
+														: "---"}
+												</strong>
 											</p>
 										</div>
 									</div>
+
+									{/* Context-Only Strip (0% Score Weight) */}
+									<div className="p-4 rounded-2xl bg-slate-50/60 border border-slate-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+										<div className="space-y-0.5">
+											<span className="text-xs font-bold text-slate-700 block">
+												Sentiment &amp; cycle context (0% score weight)
+											</span>
+											<p className="text-xs text-slate-500">
+												Halving Month +{halving.monthsElapsed}: {halving.phase}
+											</p>
+										</div>
+										<div className="flex flex-wrap items-center gap-2 text-xs">
+											<span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200/80 font-bold text-slate-700 tabular-nums">
+												Fear &amp; Greed:{" "}
+												{cryptoFng?.value ? `${cryptoFng.value}/100` : "---"}{" "}
+												{cryptoFng?.value_classification
+													? `(${cryptoFng.value_classification})`
+													: ""}
+											</span>
+										</div>
+									</div>
+
+									<ExternalChecksDisclosure group="crypto" />
 								</div>
 							)}
 
@@ -1132,7 +1372,7 @@ export default function MarketDataHub({
 											</span>
 										</div>
 
-										<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+										<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
 											{commodityAnchors.map((c) => {
 												const changePct = c.quote?.changePct ?? null;
 												const isPositive = changePct != null && changePct >= 0;
@@ -1177,6 +1417,32 @@ export default function MarketDataHub({
 													</div>
 												);
 											})}
+											{/* Copper / Gold Growth-vs-Safety Ratio */}
+											<div className="p-3.5 rounded-2xl bg-slate-50/60 border border-slate-200/70 space-y-1.5">
+												<div className="flex items-center justify-between">
+													<span className="text-xs font-bold text-slate-900">
+														Copper / Gold Ratio
+													</span>
+													<span className="text-xs font-bold text-slate-500">
+														x1000
+													</span>
+												</div>
+												<div className="flex items-baseline justify-between">
+													<span className="text-base sm:text-lg font-bold tabular-nums text-slate-900">
+														{data.markets.quotes.COPPER?.last &&
+														data.markets.quotes.GOLD?.last
+															? (
+																	(data.markets.quotes.COPPER.last /
+																		data.markets.quotes.GOLD.last) *
+																	1000
+																).toFixed(2)
+															: "---"}
+													</span>
+												</div>
+												<p className="text-xs font-semibold text-slate-500">
+													Global industrial risk appetite vs safe haven
+												</p>
+											</div>
 										</div>
 									</div>
 
@@ -1192,6 +1458,8 @@ export default function MarketDataHub({
 										</div>
 										<MacroLens data={data} />
 									</div>
+
+									<ExternalChecksDisclosure group="macro" />
 								</div>
 							)}
 						</motion.div>

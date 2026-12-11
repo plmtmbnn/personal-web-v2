@@ -79,7 +79,9 @@ export interface CryptoFlowsSnapshot extends RetrievedMarketData {
 	totalStablecoinSupplyUsd: number | null;
 	stablecoin30dChangePct: number | null;
 	btcFundingRate8hPct: number | null;
+	btcFundingRate7dAvg8hPct?: number | null;
 	btcOpenInterestUsd: number | null;
+	btcOi14dChangePct?: number | null;
 	updatedAt: number;
 }
 

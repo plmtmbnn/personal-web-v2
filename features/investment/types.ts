@@ -145,6 +145,7 @@ export interface IhsgAlphaCandidate {
 export interface IhsgForeignFlowSnapshot extends RetrievedMarketData {
 	netBuySell1dIdr?: number | null; // e.g. -500_000_000_000 (net sell 500B IDR)
 	netBuySell5dIdr?: number | null;
+	netBuySell10dIdr?: number | null;
 	streakDays?: number | null; // e.g. -3 for 3 consecutive days of net foreign selling
 	asOf?: string;
 	advancers?: number;
@@ -216,6 +217,7 @@ export interface MarketRegimeScore {
 	coverage: number; // 0.0 - 1.0
 	headline: string;
 	diagnosis: string;
+	causalSummary?: string;
 	tone: Tone;
 	factors: RegimeFactor[];
 	contextFlags: string[];
@@ -231,6 +233,7 @@ export interface MarketRegimeScore {
 		trendScore: number;
 		valuationScore: number;
 		valuationAvailable?: boolean;
+		valuationLabel?: string;
 	};
 }
 
@@ -268,6 +271,7 @@ export interface PermissionsMatrixData {
 	altcoins: MarketPermissions;
 	ihsgSectorGates: string[];
 	globalStressActive: boolean;
+	correlationWarning?: string | null;
 	summaryNotes: string[];
 }
 
@@ -284,6 +288,11 @@ export interface CompassOutput {
 	calendarVersion?: string;
 	calendarNote?: string;
 	evaluatedAt?: string;
+	dailyBrief?: {
+		global: string;
+		ihsg: string;
+		crypto: string;
+	};
 	regimes: {
 		global: MarketRegimeScore;
 		ihsg: MarketRegimeScore;

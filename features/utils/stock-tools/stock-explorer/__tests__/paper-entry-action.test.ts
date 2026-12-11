@@ -116,7 +116,7 @@ describe("paper trade persistence", () => {
 			sources: {},
 			markets: { ihsgFlows: { asOf: "2026-11-13" } },
 			engineOutput: {
-				modelVersion: "4.1.0",
+				modelVersion: "5.0.0",
 				regimes: { ihsg: { state: "risk_on", score: 70, headline: "" } },
 				permissions: {
 					ihsg: {
@@ -145,7 +145,7 @@ describe("paper trade persistence", () => {
 		expect(saved.success).toBe(true);
 		expect(saved.data?.decision).toMatchObject({
 			version: 2,
-			modelVersion: "4.1.0",
+			modelVersion: "5.0.0",
 			riskCapitalBase: "allocated_trading_bucket",
 			equityIdr: 10e6,
 			riskCapitalIdr: 1.5e6,

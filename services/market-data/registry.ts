@@ -12,6 +12,10 @@ export const FRED_SERIES = [
 	{ id: "T10Y2Y", maxAgeDays: 7 },
 	{ id: "BAMLH0A0HYM2", maxAgeDays: 7 },
 	{ id: "DFII10", maxAgeDays: 7 },
+	{ id: "WALCL", frequency: "Weekly", maxAgeDays: 14 },
+	{ id: "WTREGEN", frequency: "Weekly", maxAgeDays: 14 },
+	{ id: "RRPONTSYD", maxAgeDays: 7 },
+	{ id: "NFCI", frequency: "Weekly", maxAgeDays: 14 },
 ];
 export const DOMESTIC_SERIES = ["BI_POLICY_RATE", "ID_CPI_YOY"] as const;
 export const RETIRED_SERIES = [
@@ -21,10 +25,16 @@ export const RETIRED_SERIES = [
 ];
 export const HISTORY_SYMBOLS = [
 	"^JKSE",
+	"EIDO",
 	"IDR=X",
+	"DX-Y.NYB",
 	"BTC-USD",
+	"ETH-USD",
 	"BBCA.JK",
-	"ADRO.JK",
+	"BBRI.JK",
+	"BMRI.JK",
+	"BBNI.JK",
+	"PTBA.JK",
 	"ICBP.JK",
 	"ANTM.JK",
 	"TLKM.JK",

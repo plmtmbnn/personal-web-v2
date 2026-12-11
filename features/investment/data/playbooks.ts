@@ -9,7 +9,7 @@ import {
 	DEFAULT_THRESHOLDS,
 	type InvestmentThresholds,
 } from "../config/thresholds";
-import { distancePct, sma } from "../lib/indicators";
+import { distancePct, sma, weeklySma } from "../lib/indicators";
 
 export interface PlaybookKeyLevel {
 	label: string;
@@ -59,7 +59,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 				"IHSG closes below 50-day MA or USD/IDR spikes above 50-day MA on heavy volume.",
 			focusSectors: [
 				"Big 4 Banks (BBCA, BMRI, BBNI, BBRI)",
-				"New Economy & Energy Proxies (BREN, AMMN, ADRO)",
+				"Coal & Energy Leaders (PTBA, AMMN)",
 				"Consumer & Infrastructure Leaders (ICBP, ASII, TLKM)",
 			],
 		},
@@ -84,7 +84,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 			focusSectors: [
 				"Defensive Tier-1 Banks (BBCA, BMRI)",
 				"Consumer Staples (ICBP, MYOR)",
-				"High-Yield Dividend Aristocrats (ADRO, ASII)",
+				"High-Yield Dividend Aristocrats (PTBA, ASII)",
 			],
 		},
 		defensive: {
@@ -116,7 +116,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 		stress: {
 			market: "IHSG",
 			state: "stress",
-			posture: "Severe Market Stress — Maximum Defense",
+			posture: "Severe Market Stress: Maximum Defense",
 			headline:
 				"Systemic sell-off and illiquidity; supports failing across sectors.",
 			dos: [
@@ -139,7 +139,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 		insufficient: {
 			market: "IHSG",
 			state: "insufficient",
-			posture: "Data Telemetry Offline — Caution",
+			posture: "Data Telemetry Offline: Caution",
 			headline:
 				"Data feed coverage below threshold. Maintain baseline discipline.",
 			dos: [
@@ -218,7 +218,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 		stress: {
 			market: "Crypto",
 			state: "stress",
-			posture: "Cascading Liquidations — Maximum Shelter",
+			posture: "Cascading Liquidations: Maximum Shelter",
 			headline:
 				"Massive deleveraging, stablecoin outflows, and macro liquidity drain.",
 			dos: [
@@ -317,13 +317,27 @@ export function buildDynamicPlaybooks(
 	if (usdIdrPrice != null) {
 		ihsgKeyLevels.push({
 			label: "USD/IDR Spot",
-			value: `Rp ${usdIdrPrice.toLocaleString("id-ID")}`,
+			value: `Rp ${Math.round(usdIdrPrice).toLocaleString("id-ID")}`,
 			tone:
 				usdIdrPrice >= thresholds.usdIdr.stressLevel
 					? "negative"
 					: usdIdrPrice >= thresholds.usdIdr.watchLevel
 						? "caution"
 						: "positive",
+		});
+	}
+	const eidoPrice = data.markets.quotes.EIDO?.last ?? null;
+	const eidoMa50 = sma(data.markets.history?.EIDO?.points ?? [], 50);
+	if (eidoPrice != null) {
+		ihsgKeyLevels.push({
+			label: "EIDO (MSCI ID)",
+			value: `$${eidoPrice.toFixed(2)}`,
+			tone:
+				eidoMa50 != null
+					? eidoPrice >= eidoMa50
+						? "positive"
+						: "caution"
+					: "neutral",
 		});
 	}
 
@@ -365,7 +379,7 @@ export function buildDynamicPlaybooks(
 	) {
 		const bellwethers = [
 			{ id: "BBCA.JK", name: "BBCA" },
-			{ id: "ADRO.JK", name: "ADRO" },
+			{ id: "PTBA.JK", name: "PTBA" },
 			{ id: "ICBP.JK", name: "ICBP" },
 			{ id: "ANTM.JK", name: "ANTM" },
 			{ id: "TLKM.JK", name: "TLKM" },
@@ -395,7 +409,7 @@ export function buildDynamicPlaybooks(
 		}
 	}
 
-	const ihsgLiveSummary = `Dual-Axis Stance: Trend Gate is ${ihsgEffectiveState.replace("_", " ").toUpperCase()} (${regimes.ihsg.dualAxis?.trendScore ?? regimes.ihsg.score}/100) | Valuation is ${(regimes.ihsg.dualAxis?.valuationState ?? "neutral").toUpperCase()} (${regimes.ihsg.dualAxis?.valuationScore ?? 50}/100) | DCA Pace: ${permissions.ihsg.dca.label}.`;
+	const ihsgLiveSummary = `Dual-Axis Stance: Trend Gate is ${ihsgEffectiveState.replace("_", " ").toUpperCase()} (${regimes.ihsg.dualAxis?.trendScore ?? regimes.ihsg.score}/100) | Drawdown Zone is ${(regimes.ihsg.dualAxis?.valuationState ?? "neutral").toUpperCase()} (${regimes.ihsg.dualAxis?.valuationScore ?? 50}/100) | DCA Pace: ${permissions.ihsg.dca.label}.`;
 
 	// 2. Crypto Dynamic Playbook
 	const cryptoEffectiveState =
@@ -408,6 +422,7 @@ export function buildDynamicPlaybooks(
 	const btcHistory = data.markets.history?.["BTC-USD"]?.points ?? [];
 	const btcMa50 = sma(btcHistory, 50);
 	const btcMa200 = sma(btcHistory, 200);
+	const btcMa200w = weeklySma(btcHistory, 200);
 	const mvrvInput =
 		data.markets.cryptoOnChain?.mvrvRatio ??
 		data.markets.cryptoOnChain?.mvrvZScore;
@@ -443,6 +458,13 @@ export function buildDynamicPlaybooks(
 			tone: btcPrice != null && btcPrice >= btcMa200 ? "positive" : "negative",
 		});
 	}
+	if (btcMa200w != null) {
+		cryptoKeyLevels.push({
+			label: "BTC 200W MA",
+			value: `$${Math.round(btcMa200w).toLocaleString("en-US")}`,
+			tone: btcPrice != null && btcPrice >= btcMa200w ? "positive" : "caution",
+		});
+	}
 	if (realizedFloor != null) {
 		cryptoKeyLevels.push({
 			label: `BTC MVRV ${thresholds.crypto.mvrv.accumulation.toFixed(1)}x Band`,
@@ -464,16 +486,18 @@ export function buildDynamicPlaybooks(
 	let cryptoTranchePlan = baseCrypto.tranchePlan;
 	if (
 		permissions.crypto.mandate?.dcaPace === "tranche_only" &&
-		(btcMa200 != null || realizedFloor != null)
+		(btcMa200 != null || btcMa200w != null || realizedFloor != null)
 	) {
 		const c1 =
 			btcMa200 != null
 				? `200D MA ($${Math.round(btcMa200).toLocaleString("en-US")})`
 				: "200-day MA";
 		const c2 =
-			realizedFloor != null
-				? `1.0x Realized Floor ($${realizedFloor.toLocaleString("en-US")})`
-				: "independently predetermined support (MVRV band unavailable)";
+			btcMa200w != null
+				? `200W MA ($${Math.round(btcMa200w).toLocaleString("en-US")})`
+				: realizedFloor != null
+					? `1.0x Realized Floor ($${realizedFloor.toLocaleString("en-US")})`
+					: "independently predetermined support (200W MA / MVRV unavailable)";
 		const c3 =
 			btcMa200 != null
 				? `Weekly Reclaim > $${Math.round(btcMa200).toLocaleString("en-US")}`

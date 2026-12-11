@@ -7,7 +7,13 @@ import {
 	redis,
 } from "@/lib/core/redis";
 import { FALLBACK_IDX_STOCKS } from "@/features/utils/stock-tools/stock-explorer/data/fallbackData";
-import type { SwingScanResponse } from "@/features/utils/stock-tools/stock-explorer/utils/idx-research";
+import type {
+	DevelopingCandidate,
+	SwingCompassCondition,
+	SwingReplaySummary,
+	SwingScanResponse,
+} from "@/features/utils/stock-tools/stock-explorer/utils/idx-research";
+import { summarizeOpeningReplay } from "@/features/utils/stock-tools/stock-explorer/utils/swing-replay";
 import { getCachedInvestmentCompass } from "@/features/investment/actions";
 import { getIdxPosture } from "@/features/investment/lib/idx-posture";
 import type { InvestmentCompassData } from "@/features/investment/types";
@@ -18,7 +24,10 @@ import {
 	sessionDate,
 } from "@/services/market-data/provenance";
 import { syncIdxStockSummary } from "@/services/market-data/idx-flows";
-import { readIdxResearch } from "@/services/market-data/idx-research-store";
+import {
+	readIdxOutcomes,
+	readIdxResearch,
+} from "@/services/market-data/idx-research-store";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +40,36 @@ const stockDataQuerySchema = z
 		offset: z.coerce.number().optional().default(0),
 	})
 	.partial();
+
+function buildCompassCondition(
+	posture: NonNullable<ReturnType<typeof getIdxPosture>>,
+	isCurrentSession: boolean,
+): SwingCompassCondition {
+	const stateLabels: Record<string, string> = {
+		risk_on: "Risk-On",
+		selective: "Selective",
+		defensive: "Defensive",
+		stress: "Stress",
+		insufficient: "Insufficient Data",
+	};
+	const label = stateLabels[posture.effectiveState] ?? posture.effectiveState;
+	const swingReason = posture.permissions?.swing?.reason;
+	const prefix = isCurrentSession
+		? `${label} (${posture.score}/100)`
+		: `${label} (${posture.score}/100, latest Compass snapshot)`;
+	const message = posture.isTradingLocked
+		? `${prefix}: ${posture.headline}. ${swingReason ?? "Compass advises pausing new swing entries (0% tactical risk)."}`
+		: `${prefix}: ${posture.headline}. Risk max ${posture.riskPerTradePct}% per setup, ${posture.maxExposurePct}% tactical cap.`;
+	return {
+		state: posture.effectiveState,
+		score: posture.score,
+		headline: posture.headline,
+		riskPerTradePct: posture.riskPerTradePct,
+		maxExposurePct: posture.maxExposurePct,
+		isTradingLocked: posture.isTradingLocked,
+		message,
+	};
+}
 
 async function readSwingScan(): Promise<SwingScanResponse> {
 	const research = await readIdxResearch().catch(() => null);
@@ -46,20 +85,20 @@ async function readSwingScan(): Promise<SwingScanResponse> {
 	}
 
 	const openingSession = nextIdxSession(closeSession);
-	const compass = await redis
-		.get<InvestmentCompassData>(CACHE_KEYS.COMPASS_SNAPSHOT(closeSession))
-		.catch(() => null);
+	const [datedCompass, outcomes] = await Promise.all([
+		redis
+			.get<InvestmentCompassData>(CACHE_KEYS.COMPASS_SNAPSHOT(closeSession))
+			.catch(() => null),
+		typeof readIdxOutcomes === "function"
+			? readIdxOutcomes().catch(() => [])
+			: Promise.resolve([]),
+	]);
+	const compass =
+		datedCompass ?? (await getCachedInvestmentCompass().catch(() => null));
 	const posture = compass ? getIdxPosture(compass) : null;
-	const swing = posture?.permissions?.swing;
 	const scan = research?.swingScan;
 	let reason: string | null = null;
-	if (!swing || sessionDate(posture?.session) !== closeSession) {
-		reason = "Waiting for Compass permission for this IDX session.";
-	} else if (swing.status !== "allowed" && swing.status !== "selective") {
-		reason = swing.reason || "Compass has paused new swing entries.";
-	} else if (posture?.isTradingLocked) {
-		reason = "Compass has paused new swing entries.";
-	} else if (
+	if (
 		!scan ||
 		!Object.values(research?.results ?? {}).some(
 			({ criteria }) => criteria.history === "pass",
@@ -70,11 +109,74 @@ async function readSwingScan(): Promise<SwingScanResponse> {
 		reason =
 			"Waiting for verified turnover or trading status for confirmed breakouts.";
 	}
+	const isCurrentCompass =
+		Boolean(posture) && sessionDate(posture?.session) === closeSession;
+	const compassCondition: SwingCompassCondition = posture
+		? buildCompassCondition(posture, isCurrentCompass)
+		: {
+				state: "pending",
+				score: 0,
+				headline: "Compass sync pending",
+				riskPerTradePct: 0,
+				maxExposurePct: 0,
+				isTradingLocked: true,
+				message:
+					"IHSG regime snapshot for this close is not yet synced. Review Market Compass before sizing new swing entries.",
+			};
+	const developing: DevelopingCandidate[] = reason
+		? []
+		: (scan?.developing ??
+			Object.values(research?.results ?? {})
+				.filter(
+					(item) =>
+						item.state === "developing" &&
+						item.trendLeader &&
+						item.close != null &&
+						item.pivot != null &&
+						item.stop != null &&
+						item.close >= 100 &&
+						((item.pivot - item.close) / item.close) * 100 <= 6,
+				)
+				.map((item) => ({
+					symbol: item.symbol,
+					sector: item.sector,
+					close: item.close!,
+					pivot: item.pivot!,
+					stop: item.stop!,
+					percentile: item.percentile ?? null,
+					volumeDryUp: item.volumeDryUp ?? null,
+					distanceToPivotPct: Number(
+						(((item.pivot! - item.close!) / item.close!) * 100).toFixed(2),
+					),
+					foreignNet5d: item.foreignNet5d ?? null,
+				}))
+				.sort(
+					(a, b) =>
+						(b.percentile ?? 0) - (a.percentile ?? 0) ||
+						(a.volumeDryUp ?? 9) - (b.volumeDryUp ?? 9),
+				)
+				.slice(0, 5));
+	const shortlistReplays = outcomes.flatMap((o) =>
+		o.openingReplay?.shortlist ? [o.openingReplay.shortlist] : [],
+	);
+	const replaySummary: SwingReplaySummary | null = shortlistReplays.length
+		? summarizeOpeningReplay(shortlistReplays)
+		: null;
 	return {
 		closeSession,
 		openingSession,
 		candidates: reason ? [] : (scan?.candidates ?? []),
 		reason,
+		compassCondition,
+		breadth: research?.breadth
+			? {
+					above50: research.breadth.above50,
+					covered50: research.breadth.covered50,
+					total: research.breadth.total,
+				}
+			: null,
+		replaySummary,
+		developing,
 	};
 }
 

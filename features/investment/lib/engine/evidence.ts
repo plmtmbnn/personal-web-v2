@@ -1,36 +1,29 @@
 import type { MarketRegimeScore } from "../../types";
 import type { InvestmentThresholds } from "../../config/thresholds";
 
-export const MODEL_VERSION = "4.1.0";
+export const MODEL_VERSION = "5.0.0";
 
 const expected = {
 	global: [
-		"dxy",
+		"net_liquidity",
 		"hy_spread",
-		"us10y",
-		"fed_funds",
-		"m2_growth",
-		"core_pce_yoy",
-		"us_real_yield",
-		"unrate",
+		"dxy_trend",
+		"real_yield",
 		"vix",
+		"growth_gate",
 	],
 	ihsg: [
-		"ihsg_200ma",
-		"ihsg_50ma",
-		"usdidr_trend",
+		"ihsg_trend",
 		"ihsg_breadth",
-		"bi_rate",
-		"ihsg_drawdown",
 		"ihsg_foreign_flow",
+		"usdidr_trend",
+		"bi_carry",
 		"global_liquidity_carry",
 	],
 	crypto: [
-		"btc_200ma",
-		"btc_50ma",
+		"btc_trend",
 		"stablecoin_supply",
-		"btc_funding",
-		"crypto_fng",
+		"btc_derivatives",
 		"crypto_mvrv",
 		"crypto_macro_carry",
 	],
@@ -48,15 +41,15 @@ export function enforceEvidence(
 	const reasons: string[] = [];
 	const coreMissing =
 		regime.id === "global"
-			? ["dxy", "vix", "hy_spread"].some((key) => missing.has(key))
-			: missing.has(regime.id === "ihsg" ? "ihsg_200ma" : "btc_200ma");
+			? ["dxy_trend", "vix", "hy_spread"].some((key) => missing.has(key))
+			: missing.has(regime.id === "ihsg" ? "ihsg_trend" : "btc_trend");
 	if (coreMissing)
 		reasons.push("Core price, trend, or macro evidence is missing");
 	const insufficient =
 		coreMissing || regime.coverage < thresholds.scoring.minCoveragePartial;
 	const importantMissing =
 		regime.id === "ihsg"
-			? missing.has("bi_rate") || missing.has("ihsg_foreign_flow")
+			? missing.has("bi_carry") || missing.has("ihsg_foreign_flow")
 			: regime.id === "crypto"
 				? missing.has("stablecoin_supply")
 				: false;

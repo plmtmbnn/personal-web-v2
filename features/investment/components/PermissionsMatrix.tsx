@@ -18,6 +18,9 @@ function SectorNotes({ gates }: { gates?: string[] }) {
 		"LIVE ROTATION": "Rotation",
 		"BREADTH GATE": "Market breadth",
 		"COMMODITY HEADWIND": "Commodity pressure",
+		"MACRO HEADWIND": "Macro pressure",
+		DIVERGENCE: "Index divergence",
+		CAUTION: "Caution",
 	};
 	return (
 		<details className="group mt-2 text-xs">
@@ -114,10 +117,11 @@ export default function PermissionsMatrix({
 		<div className="space-y-4">
 			<div>
 				<h2 className="text-xl font-bold tracking-tight text-slate-900">
-					Trading limits
+					03 / Risk budget and trade plans
 				</h2>
 				<p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
-					Allowed actions and exposure limits by market.
+					Allowed actions and exposure caps derived from global and local trend
+					gates.
 				</p>
 			</div>
 
@@ -154,6 +158,21 @@ export default function PermissionsMatrix({
 								</span>
 							</div>
 						</div>
+					</div>
+				</div>
+			)}
+
+			{/* Advisory Correlation Guard (when both IHSG & Crypto are Risk-On) */}
+			{permissions.correlationWarning && (
+				<div className="bg-white border border-amber-200/90 border-l-4 border-l-amber-500 rounded-3xl p-4 sm:p-5 shadow-xs text-slate-900 flex items-start gap-3">
+					<AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+					<div className="min-w-0">
+						<span className="text-xs font-bold text-amber-900 block">
+							Correlation guard
+						</span>
+						<p className="text-xs font-medium text-slate-700 leading-relaxed mt-0.5">
+							{permissions.correlationWarning}
+						</p>
 					</div>
 				</div>
 			)}

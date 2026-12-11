@@ -74,7 +74,7 @@ beforeEach(() => {
 	vi.setSystemTime(new Date(now));
 	vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
 	mocks.get.mockImplementation(async (key: string) =>
-		key === "flows:backup:v4" ? previous : null,
+		key === "flows:backup:v5" ? previous : null,
 	);
 	mocks.cnbc.mockResolvedValue(new Map());
 	mocks.yahoo.mockResolvedValue(null);

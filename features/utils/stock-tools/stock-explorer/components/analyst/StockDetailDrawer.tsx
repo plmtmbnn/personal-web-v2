@@ -11,7 +11,11 @@ import {
 	BarChart3,
 	Compass,
 } from "lucide-react";
-import type { ProcessedStock } from "../../types";
+import type { ProcessedStock, StockTradePlan } from "../../types";
+import type {
+	DevelopingCandidate,
+	SwingCandidate,
+} from "../../utils/idx-research";
 import {
 	fmtLots,
 	fmtIDRNet,
@@ -26,12 +30,14 @@ import { ResearchEvidence } from "./ResearchEvidence";
 interface StockDetailDrawerProps {
 	stock?: ProcessedStock | null;
 	stockSession?: string | null;
+	swingCandidate?: SwingCandidate | DevelopingCandidate | null;
 	onClose?: () => void;
 }
 
 export default function StockDetailDrawer({
 	stock: stockProp,
 	stockSession = null,
+	swingCandidate = null,
 	onClose: onCloseProp,
 }: StockDetailDrawerProps) {
 	const screener = useScreener();
@@ -61,7 +67,47 @@ export default function StockDetailDrawer({
 	if (!stock) return null;
 
 	const limits = getIdxAutoRejectionLimits(stock.Previous);
-	const tradePlan = stock.TradePlan ?? calculateStockTradePlan(stock);
+	const basePlan = stock.TradePlan ?? calculateStockTradePlan(stock);
+	const tradePlan: StockTradePlan = (() => {
+		if (!swingCandidate) return basePlan;
+		const isConfirmed = "entryHigh" in swingCandidate;
+		const entryLow = isConfirmed
+			? swingCandidate.entryLow
+			: swingCandidate.pivot;
+		const entryHigh = isConfirmed
+			? swingCandidate.entryHigh
+			: swingCandidate.pivot;
+		const target1 = isConfirmed
+			? swingCandidate.target
+			: Math.round(
+					swingCandidate.pivot +
+						3 * (swingCandidate.pivot - swingCandidate.stop),
+				);
+		return {
+			...basePlan,
+			entryLow,
+			entryHigh,
+			stopLoss: swingCandidate.stop,
+			stopLossPct: Number(
+				(((swingCandidate.stop - entryHigh) / entryHigh) * 100).toFixed(2),
+			),
+			target1,
+			target1Pct: Number(
+				(((target1 - entryHigh) / entryHigh) * 100).toFixed(2),
+			),
+			target2: target1,
+			target2Pct: Number(
+				(((target1 - entryHigh) / entryHigh) * 100).toFixed(2),
+			),
+			netRiskRewardRatio: isConfirmed
+				? swingCandidate.netRAtCap
+				: basePlan.netRiskRewardRatio,
+			setupBucket: "swing",
+			setupNote: isConfirmed
+				? "IDX Swing Scanner VCP breakout levels"
+				: "IDX Swing Scanner developing pivot setup",
+		};
+	})();
 	const vwapPrice =
 		stock.VWAP ||
 		(stock.Volume > 0 ? Math.round(stock.Value / stock.Volume) : stock.Close);
@@ -120,6 +166,11 @@ export default function StockDetailDrawer({
 								<span className="px-2 py-0.5 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200/80 tabular-nums">
 									Score {stock.CompositeScore}
 								</span>
+								{swingCandidate && (
+									<span className="px-2 py-0.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200/80">
+										Scanner VCP Setup
+									</span>
+								)}
 							</div>
 							<p className="text-sm font-semibold text-slate-700">
 								{stock.StockName}

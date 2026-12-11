@@ -138,7 +138,7 @@ export function applyMarketProvenance(data: InvestmentCompassData) {
 						"Yahoo Finance",
 						series,
 						series?.points.at(-1)?.t,
-						key === "BTC-USD" ? 2 : 5,
+						key === "BTC-USD" || key === "ETH-USD" ? 2 : 5,
 					),
 				];
 			}),
@@ -251,8 +251,14 @@ export function currentMarketInputs(
 						btcFundingRate8hPct: current("okx", "funding")
 							? markets.cryptoFlows.btcFundingRate8hPct
 							: null,
+						btcFundingRate7dAvg8hPct: current("okx", "funding")
+							? markets.cryptoFlows.btcFundingRate7dAvg8hPct
+							: null,
 						btcOpenInterestUsd: current("okx", "funding")
 							? markets.cryptoFlows.btcOpenInterestUsd
+							: null,
+						btcOi14dChangePct: current("okx", "funding")
+							? markets.cryptoFlows.btcOi14dChangePct
 							: null,
 					}
 				: null,

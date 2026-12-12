@@ -1,7 +1,7 @@
 import type { MarketRegimeScore } from "../../types";
 import type { InvestmentThresholds } from "../../config/thresholds";
 
-export const MODEL_VERSION = "5.0.0";
+export const MODEL_VERSION = "5.1.0";
 
 const expected = {
 	global: [
@@ -24,7 +24,6 @@ const expected = {
 		"btc_trend",
 		"stablecoin_supply",
 		"btc_derivatives",
-		"crypto_mvrv",
 		"crypto_macro_carry",
 	],
 };

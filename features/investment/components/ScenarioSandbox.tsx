@@ -146,14 +146,54 @@ export default function ScenarioSandbox({
 			};
 		}
 
+		const liveEido = data.markets.quotes.EIDO?.last ?? null;
+		const eidoFactor =
+			liveEido != null && defaultIhsgPrice > 0 && defaultUsdIdr > 0
+				? (ihsgPrice / defaultIhsgPrice) * (defaultUsdIdr / usdIdr)
+				: 1;
+		const simEido = liveEido != null ? liveEido * eidoFactor : null;
+		if (simEido != null && simulatedHistory.EIDO?.points) {
+			const eidoPoints = [...simulatedHistory.EIDO.points];
+			if (eidoPoints.length > 0) {
+				eidoPoints[eidoPoints.length - 1] = {
+					...eidoPoints[eidoPoints.length - 1],
+					c: simEido,
+				};
+			}
+			simulatedHistory.EIDO = {
+				...simulatedHistory.EIDO,
+				points: eidoPoints,
+			};
+		}
+
+		const liveMvrv = data.markets.cryptoOnChain?.mvrvRatio;
+		const simMvrv =
+			liveMvrv != null && defaultBtcPrice > 0
+				? Number(((liveMvrv * btcPrice) / defaultBtcPrice).toFixed(2))
+				: liveMvrv;
+
 		// Deep clone data structures for simulation
 		const simulatedData: InvestmentCompassData = {
 			...data,
 			markets: {
 				...data.markets,
 				history: simulatedHistory,
+				cryptoOnChain: data.markets.cryptoOnChain
+					? {
+							...data.markets.cryptoOnChain,
+							mvrvRatio: simMvrv,
+						}
+					: data.markets.cryptoOnChain,
 				quotes: {
 					...data.markets.quotes,
+					...(simEido != null && data.markets.quotes.EIDO
+						? {
+								EIDO: {
+									...data.markets.quotes.EIDO,
+									last: simEido,
+								},
+							}
+						: {}),
 					...(data.markets.quotes.DXY
 						? {
 								DXY: {

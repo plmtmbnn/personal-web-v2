@@ -315,15 +315,20 @@ export function buildDynamicPlaybooks(
 		});
 	}
 	if (usdIdrPrice != null) {
+		const idrMa50 = sma(data.markets.history?.["IDR=X"]?.points ?? [], 50);
+		const idrDist50 =
+			idrMa50 != null ? distancePct(usdIdrPrice, idrMa50) : null;
 		ihsgKeyLevels.push({
 			label: "USD/IDR Spot",
 			value: `Rp ${Math.round(usdIdrPrice).toLocaleString("id-ID")}`,
 			tone:
-				usdIdrPrice >= thresholds.usdIdr.stressLevel
-					? "negative"
-					: usdIdrPrice >= thresholds.usdIdr.watchLevel
-						? "caution"
-						: "positive",
+				idrDist50 != null
+					? idrDist50 >= thresholds.usdIdr.ma50StressPct
+						? "negative"
+						: idrDist50 >= thresholds.usdIdr.ma50WatchPct
+							? "caution"
+							: "positive"
+					: "neutral",
 		});
 	}
 	const eidoPrice = data.markets.quotes.EIDO?.last ?? null;

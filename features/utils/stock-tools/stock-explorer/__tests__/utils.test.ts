@@ -8,6 +8,7 @@ import {
 	getIdxPriceTick,
 	roundToIdxTick,
 	getIdxAutoRejectionLimits,
+	parseIdxRemarks,
 	getTurnoverTier,
 } from "../utils";
 
@@ -109,22 +110,52 @@ describe("Stock Explorer Utils", () => {
 		});
 	});
 
+	describe("parseIdxRemarks()", () => {
+		it("ignores margin/short flags in prefix and detects trailing special notations", () => {
+			const healthy = parseIdxRemarks("--MO1SD2F70300A121------------");
+			expect(healthy.isWatchlistFca).toBe(false);
+			expect(healthy.specialNotations).toEqual([]);
+
+			const watchlist = parseIdxRemarks("--MO1SD2F70300A121----------EX");
+			expect(watchlist.isWatchlistFca).toBe(true);
+			expect(watchlist.specialNotations).toEqual(["E", "X"]);
+		});
+	});
+
 	describe("getIdxAutoRejectionLimits()", () => {
-		it("calculates symmetric Auto Rejection for 3 price tiers", () => {
-			// Tier 1: <= 200 (35%)
+		it("calculates BEI asymmetric Auto Rejection (-7% ARB regular, +/-10% FCA, nominal low price)", () => {
+			// Rp 1 - 10 (+/- Rp 1)
+			const ultraLow = getIdxAutoRejectionLimits(8);
+			expect(ultraLow.araPrice).toBe(9);
+			expect(ultraLow.arbPrice).toBe(7);
+
+			// Rp 11 - 14 (+35% ARA / -Rp 1 ARB)
+			const sub15 = getIdxAutoRejectionLimits(12);
+			expect(sub15.araPrice).toBe(16);
+			expect(sub15.arbPrice).toBe(11);
+
+			// Tier 1 regular: 15 - 200 (+35% ARA / -7% ARB)
 			const tier1 = getIdxAutoRejectionLimits(100);
 			expect(tier1.araPrice).toBe(135);
-			expect(tier1.arbPrice).toBe(65);
+			expect(tier1.arbPrice).toBe(93);
 
-			// Tier 2: 201 - 5000 (25%)
+			// Tier 2 regular: 201 - 5000 (+25% ARA / -7% ARB)
 			const tier2 = getIdxAutoRejectionLimits(1000);
 			expect(tier2.araPrice).toBe(1250);
-			expect(tier2.arbPrice).toBe(750);
+			expect(tier2.arbPrice).toBe(930);
 
-			// Tier 3: > 5000 (20%)
+			// Tier 3 regular: > 5000 (+20% ARA / -7% ARB)
 			const tier3 = getIdxAutoRejectionLimits(6000);
 			expect(tier3.araPrice).toBe(7200);
-			expect(tier3.arbPrice).toBe(4800);
+			expect(tier3.arbPrice).toBe(5600);
+
+			// Watchlist FCA (Notasi X): +/-10% symmetric
+			const fca = getIdxAutoRejectionLimits(1000, {
+				remarks: "--MO1SD2F70300A121-----------X",
+			});
+			expect(fca.araPrice).toBe(1100);
+			expect(fca.arbPrice).toBe(900);
+			expect(fca.ruleLabel).toBe("FCA 10%");
 		});
 	});
 

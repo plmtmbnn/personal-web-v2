@@ -1,6 +1,6 @@
-# Investment Compass source reliability, model 5.0.0
+# Investment Compass source reliability, model 5.1.0
 
-Model `5.0.0` standardizes fixed 100-point factor budgets before checking data availability.
+Model `5.1.0` refines `5.0.0` orthogonal 100-point factor budgets before checking data availability.
 Missing factors do not redistribute weight into surviving factors. Carry coverage reflects
 both upstream Global evidence and local observations, and missing core observations restrict permissions.
 
@@ -40,8 +40,8 @@ market at Selective. Existing stricter stress and defensive restrictions apply.
 ## Deployment and verification
 
 No database migration, paid subscription, or new credential is required. Macro
-and crypto-flow caches use `:v5` keys (alongside the 14D BTC open interest ring buffer `compass:crypto:oi:v5`), and the aggregate Next cache uses `investment-compass-data-v5.0`. Historical snapshots are retained; score comparisons require matching
-model versions. Run the external snapshot cron after deployment so Stock Explorer paper gating observes `MODEL_VERSION = "5.0.0"`.
+and crypto-flow caches use `:v5` keys (alongside the 14D BTC open interest ring buffer `compass:crypto:oi:v5`), and the aggregate Next cache uses `investment-compass-data-v5.1`. Historical snapshots are retained; score comparisons require matching
+model versions. Run the external snapshot cron after deployment so Stock Explorer paper gating observes `MODEL_VERSION = "5.1.0"`.
 
 Before production rollout, check BI, BIS, DefiLlama, and the IDX endpoint from
 the hosting region. BI pages are public HTML and their markup can change; the
@@ -62,16 +62,16 @@ entries, missing evidence, partial refreshes, IDX session rollover, coverage
 boundaries, and permission restrictions. Local live adapter checks on
 2026-11-18 confirmed BI policy rate, CPI, and stablecoin observations.
 
-## Decision rules, model 5.0.0
+## Decision rules, model 5.1.0
 
-Model `5.0.0` introduces orthogonal 100-point scoring with continuous `linearRamp` grading and strict separation between executable factors and informational context:
+Model `5.1.0` builds on `5.0.0` orthogonal scoring with these risk and calibration fixes:
 
-1. **Global Liquidity (`global.ts`)**: 6 factors (`net_liquidity` 25 via `WALCL - WTREGEN - RRPONTSYD`, `hy_spread` 20 via `BAMLH0A0HYM2`, `dxy_trend` 20 vs 50D/200D MA + 20D RoC, `real_yield` 15 via `DFII10`, `vix` 10, `growth_gate` 10 via `SAHMREALTIME` + `NFCI`). `T10Y2Y`, `PCEPILFE`, `COPPER/GOLD`, and `USDCNY` remain 0%-weight context.
-2. **IHSG (`ihsg.ts`)**: 6 factors (`ihsg_trend` 25 blending 60% `^JKSE` + 40% `EIDO` with `±1%` hysteresis, `ihsg_breadth` 20 across Big-4 banks + 6 sectors using `PTBA.JK` + `liquidAdvancersPct`, `ihsg_foreign_flow` 20 using 5D/10D net flows, `usdidr_trend` 15 via 50D MA + 20D RoC, `bi_carry` 10 via BI-Fed spread + real BI rate, `global_liquidity_carry` 10). Seasonality contributes 0% weight, and `valuationState` reflects strictly 52-week drawdown bands (`Drawdown zone`).
-3. **Crypto (`crypto.ts`)**: 5 factors (`btc_trend` 30 with `±3%` hysteresis, `stablecoin_supply` 20, `btc_derivatives` 15 using OKX 7D average funding + `oiUsd` + bullish short-squeeze above 200D MA, `crypto_mvrv` 15 aligned to `mvrv.asOf`, `crypto_macro_carry` 20). Stablecoin-adjusted BTC dominance (`<= 63.0%` altcoin ceiling, `59.0%` raw fallback), `ETH/BTC` vs 50D MA, Fear & Greed, and halving cycle clock are 0%-weight context.
-4. **Permissions, volatility, and correlation (`permissions.ts`, `alerts.ts`)**: Downside realized volatility caps (`> 22%` IHSG, `> 50%` BTC), advisory Cross-Market Correlation Guard (`15-20%` combined cap notice when both IHSG and Crypto are `risk_on`), and 2-sigma `returnZScore` shock gating with SPX contagion deduplication.
+1. **Global Liquidity (`global.ts`)**: `growth_gate` takes the minimum of Sahm and NFCI scores so mild unemployment upticks do not mask credit stress; `net_liquidity` scales its window label and threshold dynamically when fewer than 14 observations exist.
+2. **IHSG (`ihsg.ts`)**: Eliminates `BBCA.JK` double-counting across bank and sector baskets, blends verified `readIdxResearch()` full-market IDX breadth when available, includes `bi_carry` in `dualAxis.trendState`, and enforces a `±1%` 200D MA score deadband.
+3. **Crypto (`crypto.ts`)**: Decouples `crypto_mvrv` (`weight: 0`) from the 100-point trend/liquidity composite (`btc_trend` 35, `stablecoin_supply` 25, `btc_derivatives` 20, `crypto_macro_carry` 20) while keeping MVRV active for `dualAxis.valuationState`, `asymmetryZone`, and implied price bands.
+4. **Permissions & Alerts (`permissions.ts`, `alerts.ts`)**: Caps altcoins at `Selective (1.5%)` when `ETH/BTC < 50D MA`, recalibrates `downsideRealizedVol` caps to `16%` (IHSG) and `36%` (BTC), and passes live quote `changePct` into `returnZScore` alerts.
 
-New paper entries and exposure increases require model `5.0.0`, an assessment no
+New paper entries and exposure increases require model `5.1.0`, an assessment no
 older than 24 hours and current matching IDX session evidence. Missing data,
 closed permissions, invalid stops, risk excess and capacity excess cannot be
 overridden. Existing documented paper exceptions remain available for liquidity

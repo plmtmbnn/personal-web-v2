@@ -29,7 +29,7 @@ export function deriveAlerts(
 		data.markets.history?.["^JKSE"]?.points ??
 		data.markets.history?.JKSE?.points ??
 		[];
-	const ihsgZ = returnZScore(ihsgHistory, 20);
+	const ihsgZ = returnZScore(ihsgHistory, 20, ihsgQuote?.changePct);
 	const ihsgTriggered =
 		ihsgQuote?.changePct != null &&
 		ihsgQuote.changePct <= thresholds.ihsg.overnightSelloffPct &&
@@ -47,7 +47,7 @@ export function deriveAlerts(
 	// 2. USD/IDR Surge (2-sigma or hard surge)
 	const usdIdrQuote = data.markets.quotes.USDIDR;
 	const usdIdrHistory = data.markets.history?.["IDR=X"]?.points ?? [];
-	const idrZ = returnZScore(usdIdrHistory, 20);
+	const idrZ = returnZScore(usdIdrHistory, 20, usdIdrQuote?.changePct);
 	const idrTriggered =
 		usdIdrQuote?.changePct != null &&
 		usdIdrQuote.changePct >= thresholds.usdIdr.overnightSurgePct &&
@@ -118,7 +118,7 @@ export function deriveAlerts(
 	// 4. US Dollar Surge (2-sigma or >= +1.0%)
 	const dxyQuote = data.markets.quotes.DXY;
 	const dxyHistory = data.markets.history?.["DX-Y.NYB"]?.points ?? [];
-	const dxyZ = returnZScore(dxyHistory, 20);
+	const dxyZ = returnZScore(dxyHistory, 20, dxyQuote?.changePct);
 	const dxyTriggered =
 		dxyQuote?.changePct != null &&
 		dxyQuote.changePct >= (thresholds.dxy.overnightRallyPct ?? 0.7) &&
@@ -136,7 +136,7 @@ export function deriveAlerts(
 	// 5. Bitcoin Major Overnight Move (2-sigma or >= 7%)
 	const btcQuote = data.markets.quotes.BTC;
 	const btcHistory = data.markets.history?.["BTC-USD"]?.points ?? [];
-	const btcZ = returnZScore(btcHistory, 20);
+	const btcZ = returnZScore(btcHistory, 20, btcQuote?.changePct);
 	const btcTriggered =
 		btcQuote?.changePct != null &&
 		Math.abs(btcQuote.changePct) >= thresholds.crypto.overnightShockPct &&

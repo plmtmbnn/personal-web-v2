@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
 	BookmarkPlus,
@@ -71,6 +71,7 @@ function StockExplorerDashboard() {
 	const [linkedTicker, setLinkedTicker] = useState<string | null>(null);
 	const [pendingPlan, setPendingPlan] = useState<SwingCandidate | null>(null);
 	const [inspectPending, setInspectPending] = useState<string | null>(null);
+	const [lookupActive, setLookupActive] = useState(false);
 	const [lookupNotice, setLookupNotice] = useState<string | null>(null);
 	const openedTicker = useRef<string | null>(null);
 	const { selectedStock } = useScreener();
@@ -79,7 +80,8 @@ function StockExplorerDashboard() {
 		!isScanner ||
 		linkedTicker !== null ||
 		pendingPlan !== null ||
-		inspectPending !== null;
+		inspectPending !== null ||
+		lookupActive;
 
 	useEffect(() => {
 		const ticker = new URLSearchParams(window.location.search)
@@ -150,6 +152,33 @@ function StockExplorerDashboard() {
 		weights,
 		market.tickerHistory10d,
 	);
+	const availableTickers = useMemo(() => {
+		if (processed.length > 0) {
+			return processed.map((s) => ({
+				symbol: s.StockCode,
+				name: s.StockName,
+				close: s.Close,
+				changePct: s.ChangePct,
+			}));
+		}
+		const seen = new Set<string>();
+		const fallback: Array<{
+			symbol: string;
+			name?: string;
+			close?: number;
+			changePct?: number;
+		}> = [];
+		for (const item of [
+			...(scan?.candidates ?? []),
+			...(scan?.developing ?? []),
+		]) {
+			if (!seen.has(item.symbol)) {
+				seen.add(item.symbol);
+				fallback.push({ symbol: item.symbol, close: item.close });
+			}
+		}
+		return fallback;
+	}, [processed, scan]);
 	const currentQuotes = stockEvidence?.status === "current";
 
 	useEffect(() => {
@@ -361,7 +390,9 @@ function StockExplorerDashboard() {
 						(scan ? (
 							<SwingShortlist
 								scan={scan}
+								availableTickers={availableTickers}
 								lookupNotice={lookupNotice}
+								onLookupFocus={() => setLookupActive(true)}
 								onPlanTrade={(candidate) => setPendingPlan(candidate)}
 								onInspectTicker={(symbol) => {
 									setLookupNotice(null);
@@ -397,6 +428,8 @@ function StockExplorerDashboard() {
 
 			<StockDetailDrawer
 				stockSession={stockEvidence?.asOf?.slice(0, 10) ?? null}
+				compassCondition={scan?.compassCondition ?? null}
+				compassBridge={market.compassBridge ?? null}
 				swingCandidate={
 					selectedStock
 						? (scan?.candidates.find(

@@ -357,6 +357,7 @@ export function weeklySma(
 export function returnZScore(
 	points: PricePointLike[],
 	lookback = 20,
+	liveChangePct?: number | null,
 ): number | null {
 	if (!points || points.length < lookback + 2 || lookback < 5) return null;
 	const latest = points[points.length - 1];
@@ -381,7 +382,12 @@ export function returnZScore(
 	const stdDev = Math.sqrt(variance);
 	if (!Number.isFinite(stdDev) || stdDev <= 0) return null;
 
-	const latestReturn = Math.log(latest.c / prev.c);
+	const latestReturn =
+		liveChangePct != null &&
+		Number.isFinite(liveChangePct) &&
+		liveChangePct > -99
+			? Math.log(1 + liveChangePct / 100)
+			: Math.log(latest.c / prev.c);
 	return latestReturn / stdDev;
 }
 

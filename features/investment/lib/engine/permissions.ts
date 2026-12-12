@@ -85,6 +85,7 @@ export function derivePermissions(
 		btcDominance?: number | null;
 		adjustedBtcDominance?: number | null;
 		btcAbove200Ma?: boolean;
+		ethBtcAbove50Ma?: boolean | null;
 		commodityQuotes?: {
 			oilBrentChangePct?: number | null;
 			goldChangePct?: number | null;
@@ -113,11 +114,12 @@ export function derivePermissions(
 	}
 
 	const isIhsgVolExpanded =
-		options?.ihsgRealizedVol != null && options.ihsgRealizedVol > 22;
+		options?.ihsgRealizedVol != null &&
+		options.ihsgRealizedVol > thresholds.ihsg.downsideVolCapPct;
 	if (isIhsgVolExpanded && ihsgEffectiveState === "risk_on") {
 		ihsgEffectiveState = "selective";
 		summaryNotes.push(
-			"IHSG downside realized volatility expanded (> 22%): swing exposure capped.",
+			`IHSG downside realized volatility expanded (> ${thresholds.ihsg.downsideVolCapPct}%): swing exposure capped.`,
 		);
 	}
 
@@ -299,11 +301,12 @@ export function derivePermissions(
 	}
 
 	const isBtcVolExpanded =
-		options?.btcRealizedVol != null && options.btcRealizedVol > 50;
+		options?.btcRealizedVol != null &&
+		options.btcRealizedVol > thresholds.crypto.downsideVolCapPct;
 	if (isBtcVolExpanded && cryptoEffectiveState === "risk_on") {
 		cryptoEffectiveState = "selective";
 		summaryNotes.push(
-			"Bitcoin downside realized volatility elevated (> 50%): swing sizing constrained.",
+			`Bitcoin downside realized volatility elevated (> ${thresholds.crypto.downsideVolCapPct}%): swing sizing constrained.`,
 		);
 	}
 
@@ -460,6 +463,10 @@ export function derivePermissions(
 		globalRegime,
 		isBtcVolExpanded,
 	);
+	const altcoinEligibleState =
+		cryptoEffectiveState === "risk_on" && options?.ethBtcAbove50Ma === false
+			? "selective"
+			: cryptoEffectiveState;
 
 	// 3. Altcoin Gating Protocol
 	// Hard Gate: Altcoins are locked unless BTC is above 200D MA and Dominance is below cap
@@ -521,7 +528,7 @@ export function derivePermissions(
 			riskPerTrade: "0% (Concentrated in BTC)",
 			mandate: getSizingMandate("defensive"),
 		};
-	} else if (cryptoEffectiveState === "risk_on") {
+	} else if (altcoinEligibleState === "risk_on") {
 		// Full Alt-Season expansion conditions met (respecting global downgrade)
 		altcoinPerms = {
 			scalp: {
@@ -556,14 +563,17 @@ export function derivePermissions(
 				dcaPace: "paused",
 			},
 		};
-	} else if (cryptoEffectiveState === "selective") {
-		// BTC range consolidation with low dominance -> tactical major rotation
+	} else if (altcoinEligibleState === "selective") {
+		// BTC range consolidation or ETH/BTC < 50D MA -> tactical major rotation
 		altcoinPerms = {
 			scalp: {
 				status: "selective",
 				label: "Selective (Top 10)",
 				reason:
-					"BTC consolidating with softening dominance. Intraday setups on liquid majors only.",
+					cryptoEffectiveState === "risk_on" &&
+					options?.ethBtcAbove50Ma === false
+						? "ETH/BTC remains below its 50D MA; altcoin expansion capped at 1.5% until breadth confirms."
+						: "BTC consolidating with softening dominance. Intraday setups on liquid majors only.",
 			},
 			swing: {
 				status: "selective",

@@ -8,7 +8,7 @@ import {
 	TrendingUp,
 } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import {
 	Line,
 	LineChart,
@@ -343,15 +343,26 @@ export function SwingShortlistSkeleton() {
 	);
 }
 
+export interface TickerOption {
+	symbol: string;
+	name?: string;
+	close?: number;
+	changePct?: number;
+}
+
 export default function SwingShortlist({
 	scan,
+	availableTickers = [],
 	onPlanTrade,
 	onInspectTicker,
+	onLookupFocus,
 	lookupNotice,
 }: {
 	scan: SwingScanResponse;
+	availableTickers?: TickerOption[];
 	onPlanTrade?: (candidate: SwingCandidate) => void;
 	onInspectTicker?: (symbol: string) => void;
+	onLookupFocus?: () => void;
 	lookupNotice?: string | null;
 }) {
 	const [expanded, setExpanded] = useState<{
@@ -359,6 +370,9 @@ export default function SwingShortlist({
 		layout: "table" | "cards";
 	} | null>(null);
 	const [tickerQuery, setTickerQuery] = useState("");
+	const [dropdownOpen, setDropdownOpen] = useState(false);
+	const [activeIndex, setActiveIndex] = useState(-1);
+	const lookupRef = useRef<HTMLDivElement>(null);
 	const toggle = (symbol: string, layout: "table" | "cards") =>
 		setExpanded((current) =>
 			current?.symbol === symbol && current.layout === layout
@@ -382,10 +396,35 @@ export default function SwingShortlist({
 		scan.breadth && scan.breadth.covered50 > 0
 			? Math.round((scan.breadth.above50 / scan.breadth.covered50) * 100)
 			: null;
+	const suggestions = useMemo(() => {
+		const q = tickerQuery.trim().toUpperCase();
+		if (!q || !availableTickers.length) return [];
+		const prefix: TickerOption[] = [];
+		const partial: TickerOption[] = [];
+		for (const item of availableTickers) {
+			const sym = item.symbol.toUpperCase();
+			const name = (item.name ?? "").toUpperCase();
+			if (sym.startsWith(q)) prefix.push(item);
+			else if (sym.includes(q) || name.includes(q)) partial.push(item);
+		}
+		return [...prefix, ...partial].slice(0, 8);
+	}, [tickerQuery, availableTickers]);
+	const showSuggestions = dropdownOpen && suggestions.length > 0;
+	const selectTicker = (symbol: string) => {
+		setTickerQuery(symbol);
+		setDropdownOpen(false);
+		setActiveIndex(-1);
+		onInspectTicker?.(symbol);
+	};
 	const handleLookup = (event: React.FormEvent) => {
 		event.preventDefault();
+		if (showSuggestions && activeIndex >= 0 && suggestions[activeIndex]) {
+			selectTicker(suggestions[activeIndex].symbol);
+			return;
+		}
 		const cleaned = tickerQuery.trim().toUpperCase();
 		if (!cleaned || !onInspectTicker) return;
+		setDropdownOpen(false);
 		onInspectTicker(cleaned);
 	};
 
@@ -448,19 +487,125 @@ export default function SwingShortlist({
 							onSubmit={handleLookup}
 							className={`${compass ? "mt-3 border-t border-slate-100 pt-3" : ""} flex flex-col gap-2 sm:flex-row sm:items-center`}
 						>
-							<div className="relative flex-1">
+							<div
+								ref={lookupRef}
+								className="relative flex-1"
+								onBlur={(event) => {
+									if (
+										!lookupRef.current?.contains(event.relatedTarget as Node)
+									) {
+										setDropdownOpen(false);
+										setActiveIndex(-1);
+									}
+								}}
+							>
 								<Search
 									aria-hidden="true"
 									className="pointer-events-none absolute top-1/2 left-3.5 z-10 size-4 -translate-y-1/2 text-slate-400"
 								/>
 								<input
 									type="text"
+									role="combobox"
+									aria-autocomplete="list"
+									aria-expanded={showSuggestions}
+									aria-controls="idx-ticker-suggestions"
+									aria-activedescendant={
+										showSuggestions && activeIndex >= 0
+											? `idx-ticker-opt-${suggestions[activeIndex]?.symbol}`
+											: undefined
+									}
+									autoComplete="off"
 									value={tickerQuery}
-									onChange={(event) => setTickerQuery(event.target.value)}
+									onFocus={() => {
+										onLookupFocus?.();
+										setDropdownOpen(true);
+									}}
+									onChange={(event) => {
+										onLookupFocus?.();
+										setTickerQuery(event.target.value);
+										setDropdownOpen(true);
+										setActiveIndex(-1);
+									}}
+									onKeyDown={(event) => {
+										if (event.key === "Escape") {
+											setDropdownOpen(false);
+											setActiveIndex(-1);
+											return;
+										}
+										if (!showSuggestions) return;
+										if (event.key === "ArrowDown") {
+											event.preventDefault();
+											setActiveIndex((prev) =>
+												prev < suggestions.length - 1 ? prev + 1 : 0,
+											);
+										} else if (event.key === "ArrowUp") {
+											event.preventDefault();
+											setActiveIndex((prev) =>
+												prev > 0 ? prev - 1 : suggestions.length - 1,
+											);
+										}
+									}}
 									aria-label="Inspect any IDX ticker"
 									placeholder="Check any IDX ticker VCP evidence (e.g. BBCA, BMRI, PTBA)"
 									className="min-h-11 w-full rounded-xl border border-slate-200 bg-white pr-3 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none"
 								/>
+								{showSuggestions && (
+									<div
+										id="idx-ticker-suggestions"
+										role="listbox"
+										aria-label="IDX ticker suggestions"
+										className="absolute right-0 left-0 z-30 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-lg"
+									>
+										{suggestions.map((item, idx) => (
+											<button
+												key={item.symbol}
+												id={`idx-ticker-opt-${item.symbol}`}
+												type="button"
+												role="option"
+												aria-selected={idx === activeIndex}
+												onMouseDown={(event) => {
+													event.preventDefault();
+													selectTicker(item.symbol);
+												}}
+												className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors ${
+													idx === activeIndex
+														? "bg-slate-100 text-slate-950"
+														: "text-slate-800 hover:bg-slate-50"
+												}`}
+											>
+												<span className="min-w-0">
+													<span className="block font-semibold text-slate-900">
+														{item.symbol}
+													</span>
+													{item.name && (
+														<span className="block truncate text-xs text-slate-500">
+															{item.name}
+														</span>
+													)}
+												</span>
+												{item.close != null && (
+													<span className="shrink-0 text-right font-mono text-xs tabular-nums">
+														<span className="block font-semibold text-slate-900">
+															{rupiah(item.close)}
+														</span>
+														{item.changePct != null && (
+															<span
+																className={
+																	item.changePct >= 0
+																		? "text-emerald-700"
+																		: "text-rose-700"
+																}
+															>
+																{item.changePct > 0 ? "+" : ""}
+																{item.changePct.toFixed(2)}%
+															</span>
+														)}
+													</span>
+												)}
+											</button>
+										))}
+									</div>
+								)}
 							</div>
 							<button
 								type="submit"

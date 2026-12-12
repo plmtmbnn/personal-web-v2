@@ -32,6 +32,7 @@ export interface InvestmentThresholds {
 		overnightSelloffPct: number;
 		foreignFlow5dBullIdr: number;
 		foreignFlow5dBearIdr: number;
+		downsideVolCapPct: number;
 	};
 	usdIdr: {
 		stressLevel: number;
@@ -51,6 +52,7 @@ export interface InvestmentThresholds {
 		stablecoinContractionPct: number;
 		altcoinBtcDominanceMax: number;
 		altcoinAdjustedBtcDominanceMax: number;
+		downsideVolCapPct: number;
 		mvrv: {
 			accumulation: number;
 			fairValueMax: number;
@@ -132,6 +134,7 @@ export const DEFAULT_THRESHOLDS: InvestmentThresholds = {
 		overnightSelloffPct: -1.5,
 		foreignFlow5dBullIdr: 2.5e12,
 		foreignFlow5dBearIdr: -2.5e12,
+		downsideVolCapPct: 16.0,
 	},
 	usdIdr: {
 		stressLevel: 16400,
@@ -149,6 +152,7 @@ export const DEFAULT_THRESHOLDS: InvestmentThresholds = {
 		stablecoinContractionPct: -1.5,
 		altcoinBtcDominanceMax: 59.0,
 		altcoinAdjustedBtcDominanceMax: 63.0,
+		downsideVolCapPct: 36.0,
 		mvrv: {
 			accumulation: 1.0,
 			fairValueMax: 2.4,

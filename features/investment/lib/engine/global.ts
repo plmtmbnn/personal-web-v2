@@ -67,35 +67,38 @@ export function scoreGlobalLiquidity(
 	const factors: RegimeFactor[] = [];
 	const contextFlags: string[] = [];
 
-	// 1. US Net Liquidity 13-Week Change (WALCL - TGA - RRP) - Weight 25
+	// 1. US Net Liquidity Change (WALCL - TGA - RRP) - Weight 25
 	const netLiqSeries = buildNetLiquiditySeries(data);
-	const netLiqDelta =
+	const windowWeeks =
 		netLiqSeries.length >= 14
-			? seriesDelta(netLiqSeries, 13)
+			? 13
 			: netLiqSeries.length >= 4
-				? seriesDelta(netLiqSeries, netLiqSeries.length - 1)
-				: null;
+				? netLiqSeries.length - 1
+				: 0;
+	const netLiqDelta =
+		windowWeeks > 0 ? seriesDelta(netLiqSeries, windowWeeks) : null;
 
 	if (netLiqDelta) {
+		const thresholdPct = Math.max(1.0, (3.0 * windowWeeks) / 13);
 		const score = Math.round(
-			linearRamp(netLiqDelta.pctChange, -3.0, 15, 3.0, 85),
+			linearRamp(netLiqDelta.pctChange, -thresholdPct, 15, thresholdPct, 85),
 		);
 		const dir: "bullish" | "bearish" | "neutral" =
 			score >= 60 ? "bullish" : score <= 40 ? "bearish" : "neutral";
 		const netTrillions = netLiqDelta.latest / 1_000_000;
 		factors.push({
 			key: "net_liquidity",
-			label: "US Net Liquidity (13W)",
+			label: `US Net Liquidity (${windowWeeks}W)`,
 			valueStr: `$${netTrillions.toFixed(2)}T (${netLiqDelta.pctChange >= 0 ? "+" : ""}${netLiqDelta.pctChange.toFixed(1)}%)`,
 			score,
 			weight: 25,
 			direction: dir,
 			note:
 				dir === "bullish"
-					? `Net Fed liquidity expanded ${netLiqDelta.pctChange >= 0 ? "+" : ""}${netLiqDelta.pctChange.toFixed(1)}% over 13 weeks, adding dollar reserves to risk markets.`
+					? `Net Fed liquidity expanded ${netLiqDelta.pctChange >= 0 ? "+" : ""}${netLiqDelta.pctChange.toFixed(1)}% over ${windowWeeks} weeks, adding dollar reserves to risk markets.`
 					: dir === "bearish"
-						? `Net Fed liquidity drained ${netLiqDelta.pctChange.toFixed(1)}% via QT, TGA rebuild, or RRP absorption.`
-						: `Net Fed liquidity is range-bound (${netLiqDelta.pctChange >= 0 ? "+" : ""}${netLiqDelta.pctChange.toFixed(1)}% over 13 weeks).`,
+						? `Net Fed liquidity drained ${netLiqDelta.pctChange.toFixed(1)}% over ${windowWeeks} weeks via QT, TGA rebuild, or RRP absorption.`
+						: `Net Fed liquidity is range-bound (${netLiqDelta.pctChange >= 0 ? "+" : ""}${netLiqDelta.pctChange.toFixed(1)}% over ${windowWeeks} weeks).`,
 			asOf: netLiqDelta.date,
 		});
 	}
@@ -263,20 +266,19 @@ export function scoreGlobalLiquidity(
 	const nfciDelta4w = seriesDelta(nfciSeries, 4);
 
 	if (sahm?.value != null || nfciLatest != null) {
-		let score = 60;
-		let labelValue = "";
-		let note = "";
-
+		let sahmScore: number | null = null;
 		if (sahm?.triggered) {
-			score = 10;
-			labelValue = `Sahm +${sahm.value?.toFixed(2)}%`;
-			note = `Sahm Rule triggered (+${sahm.value?.toFixed(2)}pp vs 12M low): active US recession signal.`;
+			sahmScore = 10;
 			contextFlags.push("Sahm Rule Triggered (Recession Risk)");
-		} else if (sahm?.value != null && sahm.value >= 0.3) {
-			score = 35;
-			labelValue = `Sahm +${sahm.value.toFixed(2)}%`;
-			note = `Labor market softening (+${sahm.value.toFixed(2)}pp on Sahm gauge) approaching recession threshold.`;
-		} else if (nfciLatest != null) {
+		} else if (sahm?.value != null) {
+			sahmScore =
+				sahm.value >= 0.3
+					? 35
+					: Math.round(linearRamp(sahm.value, 0.0, 75, 0.3, 45));
+		}
+
+		let nfciScore: number | null = null;
+		if (nfciLatest != null) {
 			const baseNfci = linearRamp(nfciLatest.value, -0.5, 85, 0.5, 20);
 			const dirAdj =
 				nfciDelta4w && nfciDelta4w.delta <= -0.05
@@ -284,18 +286,31 @@ export function scoreGlobalLiquidity(
 					: nfciDelta4w && nfciDelta4w.delta >= 0.08
 						? -10
 						: 0;
-			score = Math.round(Math.min(90, Math.max(15, baseNfci + dirAdj)));
-			labelValue = `NFCI ${nfciLatest.value.toFixed(2)}`;
-			note =
-				nfciLatest.value <= 0
-					? `Looser financial conditions (NFCI ${nfciLatest.value.toFixed(2)}) with stable employment.`
-					: `Tightening financial conditions (NFCI ${nfciLatest.value.toFixed(2)}) weigh on credit growth.`;
-		} else {
-			score = 70;
-			labelValue = `Sahm +${sahm?.value?.toFixed(2) ?? "0.00"}%`;
-			note =
-				"Employment remains resilient below the 0.50pp Sahm recession trigger.";
+			nfciScore = Math.round(Math.min(90, Math.max(15, baseNfci + dirAdj)));
 		}
+
+		const score =
+			sahmScore != null && nfciScore != null
+				? Math.min(sahmScore, nfciScore)
+				: (nfciScore ?? sahmScore ?? 60);
+
+		const labelValue =
+			sahm?.triggered ||
+			(sahmScore != null && (nfciScore == null || sahmScore < nfciScore))
+				? `Sahm +${sahm?.value?.toFixed(2) ?? "0.00"}%`
+				: nfciLatest != null
+					? `NFCI ${nfciLatest.value.toFixed(2)}`
+					: `Sahm +${sahm?.value?.toFixed(2) ?? "0.00"}%`;
+
+		const note = sahm?.triggered
+			? `Sahm Rule triggered (+${sahm.value?.toFixed(2)}pp vs 12M low): active US recession signal.`
+			: nfciLatest != null && (sahmScore == null || nfciScore! <= sahmScore)
+				? nfciLatest.value <= 0
+					? `Looser financial conditions (NFCI ${nfciLatest.value.toFixed(2)}) with stable employment.`
+					: `Tightening financial conditions (NFCI ${nfciLatest.value.toFixed(2)}) weigh on credit growth.`
+				: sahm?.value != null && sahm.value >= 0.3
+					? `Labor market softening (+${sahm.value.toFixed(2)}pp on Sahm gauge) approaching recession threshold.`
+					: "Employment remains resilient below the 0.50pp Sahm recession trigger.";
 
 		const dir: "bullish" | "bearish" | "neutral" =
 			score >= 60 ? "bullish" : score <= 40 ? "bearish" : "neutral";

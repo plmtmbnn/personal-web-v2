@@ -142,5 +142,12 @@ describe("Investment Indicators", () => {
 		const d = seriesDelta(series, 2);
 		expect(d?.delta).toBe(5);
 		expect(d?.pctChange).toBe(5);
+
+		const calmPts = Array.from({ length: 24 }, (_, i) => ({
+			c: 100 + (i % 2 === 0 ? 0.5 : -0.5),
+		}));
+		const zLive = returnZScore(calmPts, 20, -2.5);
+		expect(zLive).not.toBeNull();
+		expect(zLive!).toBeLessThan(-2.0);
 	});
 });

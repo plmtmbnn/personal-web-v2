@@ -27,6 +27,7 @@ import { fetchFredSeries } from "@/services/market-data/fred";
 import { getOrFetchHistory } from "@/services/market-data/history";
 import { fetchStablecoinSupply30d } from "@/services/market-data/defillama";
 import { fetchOkxCryptoMetrics } from "@/services/market-data/okx";
+import { readIdxResearch } from "@/services/market-data/idx-research-store";
 import { computeCompass } from "./lib/engine";
 import type {
 	MarketQuote,
@@ -779,6 +780,7 @@ export async function getInvestmentCompass(
 		cryptoFlowsResult,
 		cryptoOnChainResult,
 		ihsgFlowsResult,
+		idxResearchResult,
 	] = await Promise.allSettled([
 		getCryptoFearAndGreedData(),
 		getMarketQuotes(forceRefresh, fetchFailures),
@@ -788,6 +790,9 @@ export async function getInvestmentCompass(
 		getCryptoFlowsData(forceRefresh, fetchFailures),
 		getCryptoOnChainData(forceRefresh),
 		getIhsgFlowsData(forceRefresh && !idxAlreadySynced),
+		typeof readIdxResearch === "function"
+			? readIdxResearch().catch(() => null)
+			: Promise.resolve(null),
 	]);
 
 	const crypto =
@@ -820,6 +825,8 @@ export async function getInvestmentCompass(
 		ihsgFlowsResult.status === "fulfilled"
 			? ihsgFlowsResult.value
 			: { data: null, sourceOk: false };
+	const idxResearch =
+		idxResearchResult.status === "fulfilled" ? idxResearchResult.value : null;
 
 	const vixQuote = quotesData.quotes.VIX ?? null;
 
@@ -838,6 +845,26 @@ export async function getInvestmentCompass(
 			cryptoFlows: flowsData.data,
 			cryptoOnChain: onChainData.data,
 			ihsgFlows: ihsgFlowData.data,
+			idxResearchBreadth: idxResearch?.breadth
+				? {
+						above50: idxResearch.breadth.above50,
+						covered50: idxResearch.breadth.covered50,
+						total: idxResearch.breadth.total,
+						session: idxResearch.session,
+					}
+				: null,
+			idxSwingPicks:
+				idxResearch?.swingScan?.candidates.map((c) => ({
+					symbol: c.symbol,
+					sector: c.sector,
+					close: c.close,
+					entryLow: c.entryLow,
+					entryHigh: c.entryHigh,
+					stop: c.stop,
+					target: c.target,
+					netRAtCap: c.netRAtCap,
+					qualityScore: c.qualityScore,
+				})) ?? null,
 		},
 		sources: {
 			vix: {
@@ -925,6 +952,11 @@ export async function getInvestmentCompass(
 				asOf: previous.fetchedAt,
 				regime: priorRegime,
 				score: previous.engineOutput.regimes.ihsg.score,
+				scores: {
+					global: previous.engineOutput.regimes.global.score,
+					ihsg: previous.engineOutput.regimes.ihsg.score,
+					crypto: previous.engineOutput.regimes.crypto.score,
+				},
 			};
 		}
 	} catch (error) {
@@ -936,6 +968,6 @@ export async function getInvestmentCompass(
 
 export const getCachedInvestmentCompass = unstable_cache(
 	async () => getInvestmentCompass(false),
-	["investment-compass-data-v5.0"],
+	["investment-compass-data-v5.1"],
 	{ revalidate: 60, tags: ["compass-data"] },
 );

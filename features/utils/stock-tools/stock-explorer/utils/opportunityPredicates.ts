@@ -389,8 +389,15 @@ export function calculateStockTradePlan(stock: ProcessedStock): StockTradePlan {
 		(stock.Volume > 0 ? stock.Value / stock.Volume : close) ||
 		close;
 
-	const entryLow = roundToIdxTick(Math.min(close, vwapRaw), "down");
-	const entryHigh = roundToIdxTick(Math.max(close, vwapRaw), "up");
+	const sessionLow = stock.Low && stock.Low > 0 ? stock.Low : close;
+	// Never chase up into broken VWAP supply on red sessions; cap wide breakout pullbacks at 3%.
+	const isBelowVwap = close < vwapRaw;
+	const entryLow = isBelowVwap
+		? roundToIdxTick(Math.max(sessionLow, close - tick), "down")
+		: roundToIdxTick(Math.max(vwapRaw, close * 0.97), "down");
+	const entryHigh = isBelowVwap
+		? roundToIdxTick(close, "down")
+		: roundToIdxTick(close, "up");
 
 	const opp = stock.Opportunity;
 	const isScalp =
@@ -402,8 +409,7 @@ export function calculateStockTradePlan(stock: ProcessedStock): StockTradePlan {
 			? "scalp"
 			: "swing";
 
-	// Determine structural stop-loss anchored to session Low / 10D Low, clamped to sensible risk band
-	const sessionLow = stock.Low && stock.Low > 0 ? stock.Low : close;
+	// Determine structural stop-loss anchored to session Low, clamped to sensible risk band
 	const structuralFloor = Math.max(1, sessionLow - tick);
 	const minStopDistPct = isScalp ? 0.018 : 0.025; // 1.8% min for scalp, 2.5% for swing/core
 	const maxStopDistPct = isScalp ? 0.035 : 0.055; // 3.5% max for scalp, 5.5% for swing/core
@@ -415,35 +421,42 @@ export function calculateStockTradePlan(stock: ProcessedStock): StockTradePlan {
 		Math.min(Math.max(structuralFloor, minStopPrice), maxStopPrice),
 		"down",
 	);
-	if (stopLoss >= close) {
-		stopLoss = Math.max(1, close - tick);
+	if (stopLoss >= entryLow) {
+		stopLoss = Math.max(1, roundToIdxTick(entryLow - tick, "down"));
 	}
 
-	const riskPerShare = Math.max(tick, close - stopLoss);
+	const riskPerShare = Math.max(tick, entryHigh - stopLoss);
 	const rMult1 = isScalp ? 1.8 : 2.0;
 	const rMult2 = isScalp ? 2.5 : 3.0;
 
-	let target1 = roundToIdxTick(close + riskPerShare * rMult1, "up");
-	let target2 = roundToIdxTick(close + riskPerShare * rMult2, "up");
+	let target1 = roundToIdxTick(entryHigh + riskPerShare * rMult1, "up");
+	let target2 = roundToIdxTick(entryHigh + riskPerShare * rMult2, "up");
 
 	if (isScalp && stock.ARALimitPrice && stock.ARALimitPrice > close) {
 		target1 = Math.min(target1, stock.ARALimitPrice);
 		target2 = Math.min(target2, stock.ARALimitPrice);
 	}
 
-	if (target1 <= close) target1 = roundToIdxTick(close + tick * 2, "up");
+	if (target1 <= entryHigh)
+		target1 = roundToIdxTick(entryHigh + tick * 2, "up");
 	if (!isScalp && target2 <= target1)
 		target2 = roundToIdxTick(target1 + tick * 2, "up");
 
 	const stopLossPct =
-		close > 0 ? Number((((stopLoss - close) / close) * 100).toFixed(2)) : 0;
+		entryHigh > 0
+			? Number((((stopLoss - entryHigh) / entryHigh) * 100).toFixed(2))
+			: 0;
 	const target1Pct =
-		close > 0 ? Number((((target1 - close) / close) * 100).toFixed(2)) : 0;
+		entryHigh > 0
+			? Number((((target1 - entryHigh) / entryHigh) * 100).toFixed(2))
+			: 0;
 	const target2Pct =
-		close > 0 ? Number((((target2 - close) / close) * 100).toFixed(2)) : 0;
+		entryHigh > 0
+			? Number((((target2 - entryHigh) / entryHigh) * 100).toFixed(2))
+			: 0;
 	const riskRewardRatio =
 		riskPerShare > 0
-			? Number(((target1 - close) / riskPerShare).toFixed(2))
+			? Number(((target1 - entryHigh) / riskPerShare).toFixed(2))
 			: 2.0;
 
 	let setupNote =
@@ -465,6 +478,26 @@ export function calculateStockTradePlan(stock: ProcessedStock): StockTradePlan {
 			"High-velocity tactical setup; enforce strict hard stop and lock partial gains at Target 1.";
 	}
 
+	let isTradableSetup = true;
+	let avoidReason: string | undefined;
+	if (stock.RemarksInfo?.isWatchlistFca) {
+		isTradableSetup = false;
+		avoidReason =
+			"Watchlist Board (Notasi X, Full Call Auction) is excluded from standard swing execution.";
+	} else if (stock.ARARisk === "ARA") {
+		isTradableSetup = false;
+		avoidReason =
+			"Locked at ARA ceiling with zero offer liquidity. Do not chase.";
+	} else if (stock.ARARisk === "ARB") {
+		isTradableSetup = false;
+		avoidReason =
+			"Locked at ARB floor with zero bid liquidity. Wait for absorption.";
+	} else if (opp === "Weak Trend") {
+		isTradableSetup = false;
+		avoidReason =
+			"Downtrend session with weak composite score. Avoid catching falling supply.";
+	}
+
 	const net =
 		stock.Close > 0 ? netTradeRisk(entryHigh, stopLoss, target1) : null;
 	return {
@@ -481,5 +514,7 @@ export function calculateStockTradePlan(stock: ProcessedStock): StockTradePlan {
 		netLossPerShare: net?.loss ?? null,
 		setupBucket,
 		setupNote,
+		isTradableSetup,
+		avoidReason,
 	};
 }

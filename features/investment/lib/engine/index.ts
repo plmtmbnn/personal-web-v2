@@ -59,8 +59,32 @@ export function computeCompass(
 	const btcVol = downsideRealizedVol(btcHistory, 30, 365);
 	const btcPrice = data.markets.quotes.BTC?.last ?? null;
 	const btcMa200 = sma(btcHistory, 200);
-	const btcAbove200 =
-		btcPrice != null && btcMa200 != null ? btcPrice >= btcMa200 : false;
+	const btcTrendFactor = cryptoRegime.factors.find(
+		(factor) => factor.key === "btc_trend",
+	);
+	const btcAbove200 = btcTrendFactor
+		? btcTrendFactor.direction !== "bearish"
+		: btcPrice != null && btcMa200 != null
+			? btcPrice >= btcMa200
+			: false;
+	const ethHistory = data.markets.history?.["ETH-USD"]?.points ?? [];
+	let ethBtcAbove50Ma: boolean | null = null;
+	if (ethHistory.length >= 50 && btcHistory.length >= 50) {
+		const btcByDay = new Map(
+			btcHistory.map((p) => [Math.floor((p.t ?? 0) / 86400), p.c]),
+		);
+		const ethBtcSeries = ethHistory
+			.map((p) => {
+				const btcC = btcByDay.get(Math.floor((p.t ?? 0) / 86400));
+				return btcC && btcC > 0 ? { c: p.c / btcC, t: p.t } : null;
+			})
+			.filter(Boolean) as Array<{ c: number; t?: number }>;
+		const ethBtcMa50 = sma(ethBtcSeries, 50);
+		const latestRatio = ethBtcSeries[ethBtcSeries.length - 1]?.c ?? null;
+		if (latestRatio != null && ethBtcMa50 != null) {
+			ethBtcAbove50Ma = latestRatio >= ethBtcMa50;
+		}
+	}
 	const btcDominance = data.markets.cryptoGlobal?.btcDominance ?? null;
 	const totalMcap = data.markets.cryptoGlobal?.totalMarketCapUsd ?? null;
 	const stableSupply =
@@ -85,6 +109,7 @@ export function computeCompass(
 			btcDominance,
 			adjustedBtcDominance,
 			btcAbove200Ma: btcAbove200,
+			ethBtcAbove50Ma,
 			commodityQuotes: {
 				oilBrentChangePct: data.markets.quotes.OIL_BRENT?.changePct ?? null,
 				goldChangePct: data.markets.quotes.GOLD?.changePct ?? null,

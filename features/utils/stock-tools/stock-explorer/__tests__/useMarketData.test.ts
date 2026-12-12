@@ -160,11 +160,75 @@ describe("useMarketData Hook", () => {
 		const asmi = result.current.processed[0];
 
 		expect(asmi.ARALimitPrice).toBe(44);
-		expect(asmi.ARBLimitPrice).toBe(22);
+		expect(asmi.ARBLimitPrice).toBe(31);
 		expect(asmi.ARARisk).toBe("ARA");
 		expect(asmi.BidOfferPressure).toBe(100); // 100% Bids, 0% Offers
 		expect(asmi.Sector).toBe("Banking");
 		expect(asmi.TradePlan).toBeDefined();
+	});
+
+	it("detects -7% regular ARB lock, two-sided ForeignGrossSharePct, FreeFloatPct, and AvgTicketRatio10D", () => {
+		const rawStocks: IDXStock[] = [
+			{
+				No: 1,
+				IDStockSummary: 10,
+				Date: "2026-10-16",
+				StockCode: "DUMP",
+				StockName: "Dump Coal Tbk",
+				Remarks: "--MO1SD2F70300A121------------",
+				Previous: 1000,
+				OpenPrice: 990,
+				FirstTrade: 990,
+				High: 995,
+				Low: 930,
+				Close: 930,
+				Change: -70,
+				Volume: 10_000_000,
+				Value: 9_400_000_000,
+				Frequency: 2000,
+				IndexIndividual: 100,
+				Offer: 930,
+				OfferVolume: 50000,
+				Bid: 0,
+				BidVolume: 0,
+				ListedShares: 1_000_000_000,
+				TradebleShares: 120_000_000,
+				WeightForIndex: 1,
+				ForeignBuy: 2_000_000,
+				ForeignSell: 2_000_000,
+				DelistingDate: "",
+				NonRegularVolume: 0,
+				NonRegularValue: 0,
+				NonRegularFrequency: 0,
+				persen: null,
+				percentage: null,
+			},
+		];
+
+		const ringBuffer = {
+			"2026-10-15": {
+				DUMP: {
+					c: 1000,
+					h: 1010,
+					l: 990,
+					v: 5_000_000,
+					val: 5_000_000_000,
+					f: 2500, // baseline ticket = 2M/tx vs today 4.7M/tx
+					fn: 0,
+				},
+			},
+		};
+
+		const { result } = renderHook(() =>
+			useMarketData(rawStocks, mockWeights, ringBuffer),
+		);
+		const stock = result.current.processed[0];
+
+		expect(stock.ARBLimitPrice).toBe(930);
+		expect(stock.ARARisk).toBe("ARB");
+		expect(stock.ForeignGrossSharePct).toBe(20);
+		expect(stock.FreeFloatPct).toBe(12);
+		expect(stock.AvgTicketRatio10D).toBe(2.35);
 	});
 
 	it("enriches stocks with 10-day ring buffer RVOL, ForeignStreakDays, High10D, Low10D, and Return5D", () => {

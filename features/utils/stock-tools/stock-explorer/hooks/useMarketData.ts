@@ -9,7 +9,11 @@ import type {
 	TickerHistorySession,
 } from "../types";
 import { getIdxSector } from "../data/mockData";
-import { getTurnoverTier, getIdxAutoRejectionLimits } from "../utils";
+import {
+	getTurnoverTier,
+	getIdxAutoRejectionLimits,
+	parseIdxRemarks,
+} from "../utils";
 import {
 	resolvePrimaryOpportunity,
 	calculateStockTradePlan,
@@ -172,6 +176,25 @@ export function processIdxMarketData(
 			stock.Value > 0
 				? Number(((ForeignNet / stock.Value) * 100).toFixed(1))
 				: 0;
+		const ForeignGrossSharePct =
+			stock.Volume > 0
+				? Math.min(
+						100,
+						Number(
+							(((buyVol + sellVol) / (2 * stock.Volume)) * 100).toFixed(1),
+						),
+					)
+				: 0;
+		const FreeFloatPct =
+			stock.ListedShares > 0 && stock.TradebleShares > 0
+				? Math.min(
+						100,
+						Number(
+							((stock.TradebleShares / stock.ListedShares) * 100).toFixed(1),
+						),
+					)
+				: null;
+		const RemarksInfo = parseIdxRemarks(stock.Remarks);
 
 		const totalOrderVol = (stock.BidVolume || 0) + (stock.OfferVolume || 0);
 		const BidOfferPressure =
@@ -181,6 +204,13 @@ export function processIdxMarketData(
 
 		const AvgValuePerTx =
 			stock.Frequency > 0 ? Math.round(stock.Value / stock.Frequency) : 0;
+		const priorValSum = priorSessions.reduce((sum, s) => sum + s.val, 0);
+		const priorFreqSum = priorSessions.reduce((sum, s) => sum + s.f, 0);
+		const priorAvgTicket = priorFreqSum > 0 ? priorValSum / priorFreqSum : 0;
+		const AvgTicketRatio10D =
+			priorAvgTicket > 0 && AvgValuePerTx > 0
+				? Number((AvgValuePerTx / priorAvgTicket).toFixed(2))
+				: 1.0;
 
 		const totalRegNego = (stock.Value || 0) + (stock.NonRegularValue || 0);
 		const NegoRatio =
@@ -230,17 +260,23 @@ export function processIdxMarketData(
 
 		// 4. Order Book, Whale Ticket Size & Frequency
 		const freqScore = Math.min(((stock.Frequency || 0) / 8_000) * 45, 45);
-		const whaleScore = Math.min((AvgValuePerTx / 35_000_000) * 30, 30);
+		const whaleScore =
+			priorFreqSum > 0
+				? Math.min((AvgTicketRatio10D / 2.0) * 30, 30)
+				: Math.min((AvgValuePerTx / 35_000_000) * 30, 30);
 		const bookScore = (BidOfferPressure / 100) * 25;
 		const liqScore = Math.min(
 			Math.max(freqScore + whaleScore + bookScore, 0),
 			100,
 		);
 
-		// 5. Volatility & Structural Quality
-		let volaScore =
-			100 - (Math.abs(stock.High - stock.Low) / (stock.Previous || 1)) * 400;
-		if (stock.Close >= vwap && CloseRangePosition >= 65) {
+		// 5. Volatility & Structural Quality (avoid punishing constructive ignition bars)
+		const intradaySpreadRatio =
+			Math.abs(stock.High - stock.Low) / (stock.Previous || 1);
+		let volaScore = 100 - intradaySpreadRatio * 400;
+		if (stock.Close >= vwap && CloseRangePosition >= 70 && ChangePct >= 2) {
+			volaScore = Math.max(volaScore + 15, 75);
+		} else if (stock.Close >= vwap && CloseRangePosition >= 65) {
 			volaScore += 12;
 		}
 		volaScore = Math.min(Math.max(volaScore, 0), 100);
@@ -254,7 +290,9 @@ export function processIdxMarketData(
 				100,
 		);
 
-		const { araPrice, arbPrice } = getIdxAutoRejectionLimits(stock.Previous);
+		const { araPrice, arbPrice } = getIdxAutoRejectionLimits(stock.Previous, {
+			remarks: stock.Remarks,
+		});
 
 		let ARARisk: AutoRejectionStatus = "Normal";
 		if (stock.Previous > 0) {
@@ -288,7 +326,7 @@ export function processIdxMarketData(
 					ARARisk = "ARB";
 				} else if (
 					arbPrice > 0 &&
-					(stock.Low <= arbPrice || stock.Close <= arbPrice * 1.02)
+					(stock.Low <= arbPrice || stock.Close <= arbPrice * 1.015)
 				) {
 					ARARisk = "Near ARB";
 				}
@@ -317,6 +355,10 @@ export function processIdxMarketData(
 			CloseToVwapPct,
 			CloseRangePosition,
 			ForeignParticipationPct,
+			ForeignGrossSharePct,
+			FreeFloatPct,
+			AvgTicketRatio10D,
+			RemarksInfo,
 			ForeignStreakDays,
 			ForeignNet5D,
 			RVOL,

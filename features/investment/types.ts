@@ -179,11 +179,37 @@ export interface InvestmentCompassData {
 		cryptoFlows?: CryptoFlowsSnapshot | null;
 		ihsgFlows?: IhsgForeignFlowSnapshot | null;
 		cryptoOnChain?: CryptoOnChainSnapshot | null;
+		idxResearchBreadth?: {
+			above50: number;
+			covered50: number;
+			total: number;
+			session: string;
+		} | null;
+		idxSwingPicks?: Array<{
+			symbol: string;
+			sector?: string;
+			close: number;
+			entryLow: number;
+			entryHigh: number;
+			stop: number;
+			target: number;
+			netRAtCap: number;
+			qualityScore?: number;
+		}> | null;
 	};
 	sources: Record<string, SourceStatus>;
 	fetchedAt: string;
 	snapshotId?: string;
-	previousSnapshot?: { asOf: string; regime: RegimeState; score: number };
+	previousSnapshot?: {
+		asOf: string;
+		regime: RegimeState;
+		score: number;
+		scores?: {
+			global: number;
+			ihsg: number;
+			crypto: number;
+		};
+	};
 	engineOutput?: CompassOutput;
 }
 

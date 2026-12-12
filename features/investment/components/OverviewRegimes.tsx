@@ -24,6 +24,7 @@ export default function OverviewRegimes({
 	ihsgRegime,
 	cryptoRegime,
 	ihsgPosture,
+	permissions,
 	previous,
 	linkedSnapshot,
 	section = "all",
@@ -32,6 +33,10 @@ export default function OverviewRegimes({
 	ihsgRegime: MarketRegimeScore;
 	cryptoRegime: MarketRegimeScore;
 	ihsgPosture?: CompassBridgeSummary | null;
+	permissions?: {
+		ihsg?: { mandate?: { state?: string } };
+		crypto?: { mandate?: { state?: string } };
+	} | null;
 	previous?: InvestmentCompassData["previousSnapshot"];
 	linkedSnapshot?: string | null;
 	section?: "all" | "global" | "markets";
@@ -65,7 +70,17 @@ export default function OverviewRegimes({
 		Icon: LucideIcon,
 		accentBorder: string,
 	) => {
-		const scoreChange = previous ? regime.score - previous.score : 0;
+		const effectiveState =
+			permissions?.[regime.id as "ihsg" | "crypto"]?.mandate?.state ??
+			(regime.id === "ihsg" ? ihsgPosture?.effectiveState : undefined) ??
+			regime.state;
+		const priorScore = previous?.scores?.[regime.id];
+		const scoreChange =
+			priorScore != null
+				? regime.score - priorScore
+				: regime.id === "ihsg" && previous
+					? regime.score - previous.score
+					: null;
 		return (
 			<div
 				key={regime.id}
@@ -89,9 +104,9 @@ export default function OverviewRegimes({
 						</div>
 
 						<span
-							className={`px-2.5 py-1 rounded-lg text-xs font-bold border shrink-0 ${getStateBadge(regime.state)}`}
+							className={`px-2.5 py-1 rounded-lg text-xs font-bold border shrink-0 ${getStateBadge(effectiveState)}`}
 						>
-							{regime.state.replace("_", " ")}
+							{effectiveState.replace("_", " ")}
 						</span>
 					</div>
 
@@ -101,11 +116,21 @@ export default function OverviewRegimes({
 							<span className="font-bold text-slate-600 text-xs">
 								Regime score
 							</span>
-							<div className="flex items-baseline gap-1">
+							<div className="flex items-baseline gap-1.5">
 								<span className="text-2xl sm:text-3xl font-bold tabular-nums text-slate-900">
 									{regime.score}
 								</span>
 								<span className="text-xs font-bold text-slate-500">/ 100</span>
+								{scoreChange != null && scoreChange !== 0 && (
+									<span
+										className={`text-xs font-bold tabular-nums ${
+											scoreChange > 0 ? "text-emerald-700" : "text-rose-700"
+										}`}
+									>
+										({scoreChange > 0 ? "+" : ""}
+										{scoreChange} 1D)
+									</span>
+								)}
 							</div>
 						</div>
 						<div className="h-2.5 w-full bg-slate-200/70 rounded-full overflow-hidden">
@@ -215,7 +240,7 @@ export default function OverviewRegimes({
 										IDX session {ihsgPosture.session}
 									</p>
 								)}
-								{previous && (
+								{previous && scoreChange != null && (
 									<p>
 										Previous snapshot {previous.asOf.slice(0, 10)}:{" "}
 										{previous.regime.replace("_", " ")}, {previous.score}/100.{" "}
@@ -407,6 +432,19 @@ export default function OverviewRegimes({
 					<div className="flex items-baseline gap-1 text-xs font-bold text-slate-800 px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-lg tabular-nums">
 						<span>{globalRegime.score}</span>
 						<span className="text-xs text-slate-500 font-bold">/100</span>
+						{previous?.scores?.global != null &&
+							globalRegime.score - previous.scores.global !== 0 && (
+								<span
+									className={
+										globalRegime.score - previous.scores.global > 0
+											? "text-emerald-700"
+											: "text-rose-700"
+									}
+								>
+									({globalRegime.score - previous.scores.global > 0 ? "+" : ""}
+									{globalRegime.score - previous.scores.global} 1D)
+								</span>
+							)}
 					</div>
 				</div>
 			</div>

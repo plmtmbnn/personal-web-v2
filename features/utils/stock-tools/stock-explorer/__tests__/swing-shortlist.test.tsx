@@ -74,13 +74,27 @@ describe("Opening shortlist", () => {
 		);
 	});
 
-	it("shows Compass IHSG condition banner, developing watchlist, quick lookup, and plan trigger", () => {
+	it("shows Compass IHSG condition banner, developing watchlist, quick lookup autocomplete, and plan trigger", () => {
 		const onPlanTrade = vi.fn();
 		const onInspectTicker = vi.fn();
 		render(
 			<SwingShortlist
 				onPlanTrade={onPlanTrade}
 				onInspectTicker={onInspectTicker}
+				availableTickers={[
+					{
+						symbol: "BBCA",
+						name: "Bank Central Asia",
+						close: 9900,
+						changePct: 1.5,
+					},
+					{
+						symbol: "BMRI",
+						name: "Bank Mandiri",
+						close: 6400,
+						changePct: -0.5,
+					},
+				]}
 				scan={{
 					...scan,
 					compassCondition: {
@@ -114,9 +128,15 @@ describe("Opening shortlist", () => {
 		expect(screen.getByText("Developing watchlist (near pivot)")).toBeTruthy();
 		expect(screen.getByText("BBCA")).toBeTruthy();
 		const input = screen.getByLabelText("Inspect any IDX ticker");
-		fireEvent.change(input, { target: { value: "bmri" } });
-		fireEvent.submit(input.closest("form")!);
+		fireEvent.focus(input);
+		fireEvent.change(input, { target: { value: "mandiri" } });
+		const listbox = screen.getByRole("listbox", {
+			name: "IDX ticker suggestions",
+		});
+		expect(within(listbox).getByText("Bank Mandiri")).toBeTruthy();
+		fireEvent.mouseDown(within(listbox).getByRole("option", { name: /BMRI/ }));
 		expect(onInspectTicker).toHaveBeenCalledWith("BMRI");
+		expect(screen.queryByRole("listbox")).toBeNull();
 		const table = within(screen.getByRole("table"));
 		fireEvent.click(table.getByRole("button", { name: /TEST/ }));
 		fireEvent.click(table.getByRole("button", { name: /Plan in simulator/ }));

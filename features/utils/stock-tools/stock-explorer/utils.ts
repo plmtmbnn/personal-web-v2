@@ -1,5 +1,7 @@
+import type { IdxRemarksInfo, TurnoverTier } from "./types";
+
 /**
- * Formats a number into a compact string (e.g., 1000 → "1K", 1000000 → "1M").
+ * Formats a number into a compact string (e.g., 1000 -> "1K", 1000000 -> "1M").
  * @param n - The number to format.
  * @returns The formatted string.
  */
@@ -88,35 +90,131 @@ export function roundToIdxTick(
 	return Math.ceil(price / tick) * tick;
 }
 
+export const IDX_AUTO_REJECTION_RULES = {
+	effectiveDate: "2026-10-20",
+	decree: "SK Direksi BEI Kep-00158/BEI/10-2026",
+	regularArbPct: 0.07,
+	fcaLimitPct: 0.1,
+} as const;
+
+const IDX_SPECIAL_NOTATION_CODES = new Set([
+	"B",
+	"S",
+	"E",
+	"A",
+	"D",
+	"L",
+	"M",
+	"N",
+	"G",
+	"V",
+	"T",
+	"I",
+	"C",
+	"Q",
+	"Y",
+	"K",
+	"X",
+]);
+
 /**
- * Calculates symmetric Auto Rejection (ARA & ARB) price limits for IDX regular & special boards.
- * - Price <= 200: 35%
- * - Price 201 - 5,000: 25%
- * - Price > 5,000: 20%
- * Minimum price on BEI (Akselerasi/FCA) is Rp 1.
+ * Parses BEI 30-character Remarks string for board type and trailing special notations.
  */
-export function getIdxAutoRejectionLimits(previousPrice: number): {
+export function parseIdxRemarks(remarks?: string | null): IdxRemarksInfo {
+	const clean = remarks?.trim().toUpperCase() ?? "";
+	if (!/^[A-Z0-9-]{30}$/.test(clean)) {
+		return {
+			boardCode: null,
+			isWatchlistFca: false,
+			isAccelerationBoard: false,
+			specialNotations: [],
+		};
+	}
+
+	const boardCode = clean[4] === "-" ? null : clean[4];
+	const tail = clean.slice(18);
+	const specialNotations: string[] = [];
+	for (const ch of tail) {
+		if (
+			ch !== "-" &&
+			IDX_SPECIAL_NOTATION_CODES.has(ch) &&
+			!specialNotations.includes(ch)
+		) {
+			specialNotations.push(ch);
+		}
+	}
+
+	const isWatchlistFca =
+		clean.endsWith("X") || boardCode === "4" || specialNotations.includes("X");
+	const isAccelerationBoard = boardCode === "3";
+
+	return {
+		boardCode,
+		isWatchlistFca,
+		isAccelerationBoard,
+		specialNotations,
+	};
+}
+
+/**
+ * Calculates Auto Rejection (ARA & ARB) price limits for IDX regular, watchlist FCA, and acceleration boards.
+ * - Regular/Dev/New Economy (Kep-00158/BEI/10-2026):
+ *   - Rp 1 - 10: +/- Rp 1 nominal
+ *   - Rp 11 - 14: +35% ARA / -Rp 1 ARB
+ *   - Rp 15 - 200: +35% ARA / -7% ARB
+ *   - Rp 201 - 5,000: +25% ARA / -7% ARB
+ *   - > Rp 5,000: +20% ARA / -7% ARB
+ * - Watchlist FCA (Notasi X / Board 4) & Acceleration (Board 3): +/- 10% symmetric
+ */
+export function getIdxAutoRejectionLimits(
+	previousPrice: number,
+	options?: { remarks?: string | null },
+): {
 	araPrice: number;
 	arbPrice: number;
 	araPct: number;
 	arbPct: number;
+	ruleLabel: string;
 } {
 	if (!previousPrice || previousPrice <= 0) {
-		return { araPrice: 0, arbPrice: 0, araPct: 0, arbPct: 0 };
+		return {
+			araPrice: 0,
+			arbPrice: 0,
+			araPct: 0,
+			arbPct: 0,
+			ruleLabel: "Unavailable",
+		};
 	}
 
-	let limitPct = 0.25;
-	if (previousPrice <= 200) {
-		limitPct = 0.35;
-	} else if (previousPrice > 5000) {
-		limitPct = 0.2;
+	const remarksInfo = parseIdxRemarks(options?.remarks);
+	let araPrice = previousPrice;
+	let arbPrice = previousPrice;
+	let ruleLabel = "Regular -7% ARB";
+
+	if (remarksInfo.isWatchlistFca || remarksInfo.isAccelerationBoard) {
+		const pct = IDX_AUTO_REJECTION_RULES.fcaLimitPct;
+		araPrice = roundToIdxTick(previousPrice * (1 + pct), "down");
+		arbPrice = Math.max(1, roundToIdxTick(previousPrice * (1 - pct), "up"));
+		ruleLabel = remarksInfo.isWatchlistFca ? "FCA 10%" : "Acceleration 10%";
+	} else if (previousPrice <= 10) {
+		araPrice = previousPrice + 1;
+		arbPrice = Math.max(1, previousPrice - 1);
+		ruleLabel = "Regular +/-Rp 1";
+	} else if (previousPrice <= 14) {
+		araPrice = roundToIdxTick(previousPrice * 1.35, "down");
+		arbPrice = Math.max(1, previousPrice - 1);
+		ruleLabel = "Regular -Rp 1 ARB";
+	} else {
+		const araLimitPct =
+			previousPrice <= 200 ? 0.35 : previousPrice <= 5000 ? 0.25 : 0.2;
+		araPrice = roundToIdxTick(previousPrice * (1 + araLimitPct), "down");
+		const tick = getIdxPriceTick(previousPrice);
+		const rawArb = previousPrice * (1 - IDX_AUTO_REJECTION_RULES.regularArbPct);
+		arbPrice = Math.max(
+			1,
+			Math.min(previousPrice - tick, roundToIdxTick(rawArb, "up")),
+		);
 	}
-
-	const rawAra = previousPrice * (1 + limitPct);
-	const rawArb = previousPrice * (1 - limitPct);
-
-	const araPrice = roundToIdxTick(rawAra, "down");
-	const arbPrice = Math.max(1, roundToIdxTick(rawArb, "up"));
 
 	const araPct =
 		previousPrice > 0 ? ((araPrice - previousPrice) / previousPrice) * 100 : 0;
@@ -128,10 +226,11 @@ export function getIdxAutoRejectionLimits(previousPrice: number): {
 		arbPrice,
 		araPct,
 		arbPct,
+		ruleLabel,
 	};
 }
 
-export type TurnoverTier = "Illiquid" | "Low" | "Mid" | "High" | "Mega";
+export type { TurnoverTier } from "./types";
 
 /**
  * Categorizes stock liquidity by daily turnover (Value in IDR).

@@ -620,6 +620,7 @@ export default function InvestmentCompassView({
 							ihsgRegime={engineOutput.regimes.ihsg}
 							cryptoRegime={engineOutput.regimes.crypto}
 							ihsgPosture={posture}
+							permissions={engineOutput.permissions}
 							previous={data?.previousSnapshot}
 							linkedSnapshot={linkedSnapshot}
 						/>
@@ -641,6 +642,7 @@ export default function InvestmentCompassView({
 							ihsgRegime={engineOutput.regimes.ihsg}
 							cryptoRegime={engineOutput.regimes.crypto}
 							ihsgPosture={posture}
+							permissions={engineOutput.permissions}
 							previous={data?.previousSnapshot}
 							linkedSnapshot={linkedSnapshot}
 						/>

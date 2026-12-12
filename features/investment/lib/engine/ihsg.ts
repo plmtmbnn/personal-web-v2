@@ -25,7 +25,10 @@ function scoreIndexTrend(
 
 	const dist200 = distancePct(price, ma200) ?? 0;
 	const dist50 = ma50 != null ? (distancePct(price, ma50) ?? 0) : dist200;
-	const s200 = linearRamp(dist200, -5.0, 15, 5.0, 85);
+	const s200 =
+		Math.abs(dist200) < hysteresisPct
+			? 50
+			: linearRamp(dist200, -5.0, 15, 5.0, 85);
 	const s50 = linearRamp(dist50, -3.0, 15, 3.0, 85);
 	const slopeAdj =
 		slope50 != null ? (slope50 > 0 ? 5 : slope50 < 0 ? -5 : 0) : 0;
@@ -134,7 +137,6 @@ export function scoreIhsg(
 		{ id: "BBNI.JK", label: "BBNI" },
 	];
 	const sectorBasket = [
-		{ id: "BBCA.JK", label: "Financials (BBCA)" },
 		{ id: "PTBA.JK", label: "Energy (PTBA)" },
 		{ id: "ICBP.JK", label: "Consumer (ICBP)" },
 		{ id: "ANTM.JK", label: "Basic Materials (ANTM)" },
@@ -176,16 +178,22 @@ export function scoreIhsg(
 	const banksAbove = bankPerf.filter((b) => b.dist >= 0).length;
 	const sectorsAbove = sectorPerf.filter((s) => s.dist >= 0).length;
 
+	const idxBreadth = data.markets.idxResearchBreadth;
+	const idxBreadthPct =
+		idxBreadth && idxBreadth.covered50 > 0
+			? Math.round((idxBreadth.above50 / idxBreadth.covered50) * 100)
+			: null;
+
 	if (bankPerf.length >= 2) {
 		breadthParts.push({
 			score: (banksAbove / bankPerf.length) * 90 + 5,
-			weight: 0.5,
+			weight: 0.45,
 		});
 	}
 	if (sectorPerf.length >= 3) {
 		breadthParts.push({
 			score: (sectorsAbove / sectorPerf.length) * 90 + 5,
-			weight: 0.3,
+			weight: 0.25,
 		});
 		if (sectorsAbove >= sectorPerf.length - 1) {
 			contextFlags.push(
@@ -197,8 +205,17 @@ export function scoreIhsg(
 			);
 		}
 	}
+	if (idxBreadthPct != null) {
+		breadthParts.push({
+			score: Math.round(linearRamp(idxBreadthPct, 20, 15, 70, 85)),
+			weight: 0.2,
+		});
+	}
 	if (liqBreadth != null) {
-		breadthParts.push({ score: liqBreadth, weight: 0.2 });
+		breadthParts.push({
+			score: liqBreadth,
+			weight: idxBreadthPct != null ? 0.1 : 0.3,
+		});
 	}
 
 	if (breadthParts.length > 0) {
@@ -219,6 +236,7 @@ export function scoreIhsg(
 			sectorPerf.length >= 3
 				? `Sectors ${sectorsAbove}/${sectorPerf.length}`
 				: null,
+			idxBreadthPct != null ? `IDX ${idxBreadthPct}% > 50D` : null,
 			liqBreadth != null ? `${liqBreadth}% Adv` : null,
 		].filter(Boolean);
 
@@ -426,7 +444,7 @@ export function scoreIhsg(
 		factors.push({
 			key: "bi_carry",
 			label: "BI Policy Rate & Carry Spread",
-			valueStr: `${rate.toFixed(2)}%${policySpread != null ? ` (+${Math.round(policySpread * 100)} bps vs Fed)` : ""}`,
+			valueStr: `${rate.toFixed(2)}%${policySpread != null ? ` (${policySpread >= 0 ? "+" : ""}${Math.round(policySpread * 100)} bps vs Fed)` : ""}`,
 			score,
 			weight: wBi,
 			direction: dir,
@@ -520,6 +538,7 @@ export function scoreIhsg(
 		"ihsg_breadth",
 		"ihsg_foreign_flow",
 		"usdidr_trend",
+		"bi_carry",
 		"global_liquidity_carry",
 	];
 	const trendFactors = factors.filter((f) => trendFactorKeys.includes(f.key));

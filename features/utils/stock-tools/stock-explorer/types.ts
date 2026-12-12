@@ -104,6 +104,15 @@ export interface StockTradePlan {
 	netLossPerShare?: number | null;
 	setupBucket: "core" | "swing" | "scalp";
 	setupNote: string;
+	isTradableSetup?: boolean;
+	avoidReason?: string;
+}
+
+export interface IdxRemarksInfo {
+	boardCode: string | null;
+	isWatchlistFca: boolean;
+	isAccelerationBoard: boolean;
+	specialNotations: string[];
 }
 
 export interface CompassBridgeSummary {
@@ -186,6 +195,10 @@ export interface ProcessedStock extends IDXStock {
 	CloseToVwapPct?: number;
 	CloseRangePosition?: number; // 0-100%
 	ForeignParticipationPct?: number; // Net Foreign / Value (%)
+	ForeignGrossSharePct?: number; // Two-sided (ForeignBuy + ForeignSell) / (2 * Volume) (%)
+	FreeFloatPct?: number | null; // TradebleShares / ListedShares (%)
+	AvgTicketRatio10D?: number; // Session AvgValuePerTx vs prior 9D baseline
+	RemarksInfo?: IdxRemarksInfo;
 	ForeignStreakDays?: number; // Consecutive net inflow/outflow sessions
 	ForeignNet5D?: number; // 5D cumulative net foreign flow in IDR
 	RVOL?: number; // Relative turnover velocity vs 10D average (e.g. 2.1x)

@@ -216,4 +216,29 @@ describe("OverviewRegimes Component", () => {
 			"Tight global liquidity caps IHSG.",
 		);
 	});
+
+	it("syncs card badge to effective permission state and renders 1D score deltas", () => {
+		const { container } = render(
+			<OverviewRegimes
+				section="markets"
+				globalRegime={mockGlobalRegime}
+				ihsgRegime={mockIhsgRegime}
+				cryptoRegime={mockCryptoRegime}
+				permissions={{
+					ihsg: { mandate: { state: "selective" } },
+					crypto: { mandate: { state: "defensive" } },
+				}}
+				previous={{
+					asOf: "2026-12-11T00:00:00Z",
+					regime: "selective",
+					score: 65,
+					scores: { global: 40, ihsg: 65, crypto: 58 },
+				}}
+			/>,
+		);
+		expect(container.textContent).toContain("-27 1D");
+		expect(container.textContent).toContain("+14 1D");
+		expect(container.textContent).toContain("defensive");
+		expect(container.textContent).not.toContain("risk on");
+	});
 });

@@ -24,11 +24,11 @@ export function scoreCrypto(
 	const asOf = new Date(data.fetchedAt);
 	const halving = getHalvingCyclePhase(asOf);
 
-	// Fixed orthogonal 100-point budget (halving, F&G, and seasonality are 0%-weight context)
-	const wBtcTrend = 30;
-	const wStablecoins = 20;
-	const wDerivatives = 15;
-	const wMvrv = 15;
+	// Fixed orthogonal 100-point trend/liquidity budget (MVRV, halving, F&G, seasonality are 0%-weight context)
+	const wBtcTrend = 35;
+	const wStablecoins = 25;
+	const wDerivatives = 20;
+	const wMvrv = 0;
 	const wMacro = 20;
 
 	const btcQuote = data.markets.quotes.BTC;
@@ -46,7 +46,10 @@ export function scoreCrypto(
 	if (btcPrice != null && ma200 != null && dist200 != null) {
 		const dist50 =
 			ma50 != null ? (distancePct(btcPrice, ma50) ?? dist200) : dist200;
-		const s200 = linearRamp(dist200, -8.0, 15, 10.0, 85);
+		const s200 =
+			Math.abs(dist200) < hysteresis
+				? 50
+				: linearRamp(dist200, -8.0, 15, 10.0, 85);
 		const s50 = linearRamp(dist50, -5.0, 15, 6.0, 85);
 		const slopeAdj =
 			slope50 != null ? (slope50 > 0 ? 5 : slope50 < 0 ? -5 : 0) : 0;
@@ -411,14 +414,7 @@ export function scoreCrypto(
 				)
 			: compositeScore;
 
-	const valWeight = valuationFactors.reduce((sum, f) => sum + f.weight, 0);
-	const valuationScore =
-		valWeight > 0
-			? Math.round(
-					valuationFactors.reduce((sum, f) => sum + f.score * f.weight, 0) /
-						valWeight,
-				)
-			: 50;
+	const valuationScore = valuationFactors[0]?.score ?? 50;
 
 	const { state: trendState } = determineState(
 		trendScore,

@@ -561,7 +561,7 @@ describe("Engine v2 computeCompass", () => {
 		expect(partial.regimes.ihsg.coverage).toBeCloseTo(
 			full.regimes.ihsg.coverage - (carry.weight * 0.25) / 100,
 		);
-		expect(partial.modelVersion).toBe("5.0.0");
+		expect(partial.modelVersion).toBe("5.1.0");
 		expect(partial.evaluatedAt).toBe(data.fetchedAt);
 		expect(partial.dailyBrief?.global).toBeDefined();
 	});
@@ -1319,7 +1319,7 @@ it("exposes the final mandate and model through the IDX bridge", () => {
 	const data = createMockData();
 	data.engineOutput = computeCompass(data);
 	const bridge = getIdxPosture(data)!;
-	expect(bridge.modelVersion).toBe("5.0.0");
+	expect(bridge.modelVersion).toBe("5.1.0");
 	expect(bridge.riskCapitalBase).toBe("allocated_trading_bucket");
 	expect(bridge.tradingAllocationPct).toBe(15);
 	expect(bridge.coreRiskPerTradePct).toBe(
@@ -1344,4 +1344,66 @@ it("identifies unavailable historical calendar revisions and unknown future sche
 	expect(() =>
 		computeCompass(createMockData({ fetchedAt: "invalid" })),
 	).toThrow("Compass assessment time is invalid");
+});
+
+it("applies v5.1.0 fixes: worst-of growth gate, bi_carry in trendState, decoupled MVRV, ETH/BTC altcoin cap, and live shock Z-score", () => {
+	const data = createMockData();
+	// 1. Mild Sahm (0.32) must NOT mask acute NFCI (+0.75) in growth_gate
+	data.markets.macro.UNRATE.data = [
+		...Array.from({ length: 14 }, (_, i) => ({
+			date: `2025-${String((i % 12) + 1).padStart(2, "0")}-01`,
+			value: 4.0,
+		})),
+		{ date: "2026-08-01", value: 4.2 },
+		{ date: "2026-09-01", value: 4.4 },
+		{ date: "2026-10-01", value: 4.4 },
+	];
+	data.markets.macro.NFCI.data = [
+		{ date: "2026-09-01", value: 0.6 },
+		{ date: "2026-10-01", value: 0.75 },
+	];
+	data.markets.cryptoOnChain = {
+		mvrvRatio: 1.8,
+		asOf: data.fetchedAt.slice(0, 10),
+		origin: "live",
+	};
+	const out1 = computeCompass(data, DEFAULT_THRESHOLDS);
+	const growth = out1.regimes.global.factors.find(
+		(f) => f.key === "growth_gate",
+	);
+	expect(growth?.score).toBeLessThanOrEqual(20);
+
+	// 2. Decoupled MVRV has 0% weight in Crypto composite score
+	const mvrvFactor = out1.regimes.crypto.factors.find(
+		(f) => f.key === "crypto_mvrv",
+	);
+	expect(mvrvFactor?.weight).toBe(0);
+
+	// 3. ETH/BTC < 50D MA caps altcoins at Selective (1.5% cap) even when Adj BTC.D <= 63%
+	const altData = createMockData();
+	altData.markets.history!["ETH-USD"] = {
+		symbol: "ETH-USD",
+		interval: "1d",
+		points: Array.from({ length: 60 }, (_, i) => ({
+			t: 1700000000 + i * 86400,
+			c: 3200 - i * 18,
+		})),
+	};
+	const altOut = computeCompass(altData, DEFAULT_THRESHOLDS);
+	expect(altOut.permissions.crypto.mandate?.state).toBe("risk_on");
+	expect(altOut.permissions.altcoins.mandate?.maxPortfolioExposurePct).toBe(
+		1.5,
+	);
+
+	// 4. bi_carry included in ihsg.dualAxis.trendState
+	const biData = createMockData();
+	biData.markets.macro.BI_POLICY_RATE.data = [
+		{ date: "2026-08-01", value: 4.25 },
+		{ date: "2026-09-01", value: 4.5 },
+	];
+	const biOut = computeCompass(biData, DEFAULT_THRESHOLDS);
+	const baseOut = computeCompass(createMockData(), DEFAULT_THRESHOLDS);
+	expect(biOut.regimes.ihsg.dualAxis?.trendScore).toBeLessThan(
+		baseOut.regimes.ihsg.dualAxis!.trendScore,
+	);
 });

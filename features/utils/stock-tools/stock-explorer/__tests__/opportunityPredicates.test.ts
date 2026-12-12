@@ -364,9 +364,37 @@ describe("Opportunity Predicates Engine", () => {
 			expect(plan.stopLoss % 10).toBe(0);
 			expect(plan.target1 % 10).toBe(0);
 			expect(plan.target2 % 10).toBe(0);
-			expect(plan.stopLoss).toBeLessThan(plan.entryHigh);
+			expect(plan.stopLoss).toBeLessThan(plan.entryLow);
 			expect(plan.target1).toBeGreaterThan(plan.entryHigh);
 			expect(plan.riskRewardRatio).toBeGreaterThanOrEqual(1.5);
+			expect(plan.isTradableSetup).toBe(true);
+		});
+
+		it("never chases broken VWAP supply on red sessions and flags Watchlist X / Weak Trend as untradable", () => {
+			const redDump = createMockStock({
+				Close: 1000,
+				Low: 1000,
+				High: 1090,
+				VWAP: 1060,
+				ChangePct: -4.5,
+				CompositeScore: 30,
+				Opportunity: "Weak Trend",
+			});
+			const redPlan = calculateStockTradePlan(redDump);
+			expect(redPlan.entryHigh).toBeLessThanOrEqual(1000);
+			expect(redPlan.stopLoss).toBeLessThan(redPlan.entryLow);
+			expect(redPlan.isTradableSetup).toBe(false);
+
+			const fcaStock = createMockStock({
+				Close: 1000,
+				RemarksInfo: {
+					boardCode: "4",
+					isWatchlistFca: true,
+					isAccelerationBoard: false,
+					specialNotations: ["X"],
+				},
+			});
+			expect(calculateStockTradePlan(fcaStock).isTradableSetup).toBe(false);
 		});
 	});
 });

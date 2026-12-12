@@ -500,9 +500,13 @@ export default function MarketDataHub({
 											ihsgPrice >= ihsgMa200 &&
 											expandingSectorsCount >= 3
 												? "Suggestion: Constructive domestic participation favors liquid Tier-1 banks and foreign inflow leaders above 50D MA."
-												: (data.markets.quotes.USDIDR?.last ?? 0) >=
-														DEFAULT_THRESHOLDS.usdIdr.stressLevel
-													? "Suggestion: Elevated USD/IDR currency pressure warrants avoiding heavy importers and preserving SBN/cash buffers."
+												: idrMa50 != null &&
+														data.markets.quotes.USDIDR?.last != null &&
+														(distancePct(
+															data.markets.quotes.USDIDR.last,
+															idrMa50,
+														) ?? 0) >= DEFAULT_THRESHOLDS.usdIdr.ma50StressPct
+													? "Suggestion: USD/IDR trading well above its 50D MA warrants avoiding heavy importers and preserving SBN/cash buffers."
 													: "Suggestion: Selective environment; focus on dividend blue-chips near 200D MA support and wait for foreign inflow confirmation."}
 										</p>
 									</div>
@@ -897,8 +901,71 @@ export default function MarketDataHub({
 										</div>
 									</div>
 
-									{/* Live IDX setups to review */}
-									{ihsgFlows?.topAlphaPicks &&
+									{/* Verified VCP Scanner Setups or Live IDX Setups */}
+									{data.markets.idxSwingPicks &&
+									data.markets.idxSwingPicks.length > 0 ? (
+										<div className="space-y-3 pt-4 border-t border-slate-100">
+											<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+												<div>
+													<span className="text-xs font-bold text-slate-900 tracking-tight block">
+														IDX Swing Scanner VCP setups
+													</span>
+													<span className="text-xs text-slate-500 font-medium">
+														Confirmed Stage-2 breakouts synced from Stock
+														Explorer
+													</span>
+												</div>
+												<Link
+													href="/utils/stock-explorer"
+													className="text-xs font-bold text-indigo-700 hover:underline !no-underline"
+												>
+													Open Swing Scanner
+												</Link>
+											</div>
+											<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+												{data.markets.idxSwingPicks.slice(0, 4).map((pick) => (
+													<Link
+														key={pick.symbol}
+														href={`/utils/stock-explorer?q=${pick.symbol}`}
+														className="p-4 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/80 hover:border-indigo-200 hover:shadow-xs transition-colors flex flex-col justify-between gap-2.5 !no-underline group"
+													>
+														<div>
+															<div className="flex items-center justify-between gap-2">
+																<span className="text-sm font-bold text-slate-900 group-hover:text-indigo-600 transition-colors tabular-nums">
+																	{pick.symbol}
+																</span>
+																{pick.qualityScore != null && (
+																	<span className="text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/80 tabular-nums">
+																		Score {pick.qualityScore}
+																	</span>
+																)}
+															</div>
+															{pick.sector && (
+																<span className="text-xs text-slate-500 block mt-0.5 truncate">
+																	{pick.sector}
+																</span>
+															)}
+														</div>
+														<div className="space-y-1 text-xs tabular-nums text-slate-600">
+															<div className="flex justify-between">
+																<span>Buy cap</span>
+																<strong className="text-slate-900">
+																	Rp {pick.entryHigh.toLocaleString("id-ID")}
+																</strong>
+															</div>
+															<div className="flex justify-between">
+																<span>Net R</span>
+																<strong className="text-emerald-700">
+																	{pick.netRAtCap.toFixed(2)}R
+																</strong>
+															</div>
+														</div>
+													</Link>
+												))}
+											</div>
+										</div>
+									) : (
+										ihsgFlows?.topAlphaPicks &&
 										ihsgFlows.topAlphaPicks.length > 0 && (
 											<div className="space-y-3 pt-4 border-t border-slate-100">
 												<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -980,7 +1047,8 @@ export default function MarketDataHub({
 													))}
 												</div>
 											</div>
-										)}
+										)
+									)}
 
 									<ExternalChecksDisclosure group="indonesia" />
 								</div>

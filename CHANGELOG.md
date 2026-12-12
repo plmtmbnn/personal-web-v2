@@ -1,3 +1,10 @@
+# [0.137.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.136.0...v0.137.0) (2026-12-12)
+
+
+### Features
+
+* **investment,stock-explorer:** upgrade compass v5.1, ticker autocomplete, and analyst drawer ([0cec5c0](https://github.com/plmtmbnn/personal-web-v2/commit/0cec5c0bee3caa29bd4234dc15b3f10f7a000d19))
+
 # [0.136.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.135.2...v0.136.0) (2026-12-11)
 
 

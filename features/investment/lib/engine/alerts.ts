@@ -1,4 +1,8 @@
-import type { InvestmentCompassData, CompassAlert } from "../../types";
+import type {
+	InvestmentCompassData,
+	CompassAlert,
+	MarketRegimeScore,
+} from "../../types";
 import type { InvestmentThresholds } from "../../config/thresholds";
 import { returnZScore } from "../indicators";
 
@@ -20,6 +24,11 @@ function isFreshQuote(
 export function deriveAlerts(
 	data: InvestmentCompassData,
 	thresholds: InvestmentThresholds,
+	regimes?: {
+		global: MarketRegimeScore;
+		ihsg: MarketRegimeScore;
+		crypto: MarketRegimeScore;
+	},
 ): CompassAlert[] {
 	const alerts: CompassAlert[] = [];
 
@@ -232,7 +241,31 @@ export function deriveAlerts(
 		});
 	}
 
-	// 9. Data Telemetry Stale / Offline Check
+	// 9. Early Regime Inflection Alerts (Advisory Only)
+	if (regimes) {
+		for (const [regime, label] of [
+			[regimes.ihsg, "IHSG"],
+			[regimes.crypto, "Crypto"],
+		] as const) {
+			if (regime.leading?.bias === "early_recovery") {
+				alerts.push({
+					id: `${regime.id}-leading-inflection`,
+					title: `${label} Early Recovery Watch`,
+					message: regime.leading.summary,
+					type: "positive",
+				});
+			} else if (regime.leading?.bias === "early_warning") {
+				alerts.push({
+					id: `${regime.id}-leading-inflection`,
+					title: `${label} Early Inflection Warning`,
+					message: regime.leading.summary,
+					type: "warning",
+				});
+			}
+		}
+	}
+
+	// 10. Data Telemetry Stale / Offline Check
 	if (data.sources) {
 		const degraded = Object.entries(data.sources)
 			.filter(([_, s]) => s.stale || !s.ok)

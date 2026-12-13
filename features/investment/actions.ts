@@ -851,6 +851,14 @@ export async function getInvestmentCompass(
 						covered50: idxResearch.breadth.covered50,
 						total: idxResearch.breadth.total,
 						session: idxResearch.session,
+						above200: idxResearch.breadth.above200,
+						covered200: idxResearch.breadth.covered200,
+						developingCount: Object.values(idxResearch.results ?? {}).filter(
+							(r) => r.state === "developing",
+						).length,
+						confirmedCount: Object.values(idxResearch.results ?? {}).filter(
+							(r) => r.state === "confirmed",
+						).length,
 					}
 				: null,
 			idxSwingPicks:
@@ -968,6 +976,6 @@ export async function getInvestmentCompass(
 
 export const getCachedInvestmentCompass = unstable_cache(
 	async () => getInvestmentCompass(false),
-	["investment-compass-data-v5.1"],
+	["investment-compass-data-v5.2"],
 	{ revalidate: 60, tags: ["compass-data"] },
 );

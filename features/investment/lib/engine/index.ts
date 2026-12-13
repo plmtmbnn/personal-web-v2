@@ -19,6 +19,11 @@ import {
 import { downsideRealizedVol, getHalvingCyclePhase, sma } from "../indicators";
 import { enforceEvidence, MODEL_VERSION } from "./evidence";
 import { getStateLabel } from "./states";
+import {
+	computeGlobalLeading,
+	computeIhsgLeading,
+	computeCryptoLeading,
+} from "./leading";
 
 export function computeCompass(
 	input: InvestmentCompassData,
@@ -47,6 +52,11 @@ export function computeCompass(
 		thresholds,
 		globalRegime,
 	);
+
+	// 3b. Orthogonal Leading & Inflection Pulse (strictly advisory)
+	globalRegime.leading = computeGlobalLeading(data, globalRegime.state);
+	ihsgRegime.leading = computeIhsgLeading(data, ihsgRegime.state);
+	cryptoRegime.leading = computeCryptoLeading(data, cryptoRegime.state);
 
 	// 4. Calculate Realized Volatilities & Indicators for Gating
 	const ihsgHistory =
@@ -146,7 +156,11 @@ export function computeCompass(
 	);
 
 	// 7. Delta and Volatility Alerts
-	const alerts = deriveAlerts(data, thresholds);
+	const alerts = deriveAlerts(data, thresholds, {
+		global: globalRegime,
+		ihsg: ihsgRegime,
+		crypto: cryptoRegime,
+	});
 
 	// 8. Static & Cycle Context
 	const activeSeasonality = getActiveSeasonality(asOf);
@@ -195,3 +209,4 @@ export * from "./crypto";
 export * from "./permissions";
 export * from "./alerts";
 export * from "./states";
+export * from "./leading";

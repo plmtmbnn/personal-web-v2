@@ -184,6 +184,10 @@ export interface InvestmentCompassData {
 			covered50: number;
 			total: number;
 			session: string;
+			above200?: number;
+			covered200?: number;
+			developingCount?: number;
+			confirmedCount?: number;
 		} | null;
 		idxSwingPicks?: Array<{
 			symbol: string;
@@ -222,6 +226,30 @@ export type RegimeState =
 	| "stress"
 	| "insufficient";
 
+export type LeadingBias =
+	| "early_recovery"
+	| "tailwind"
+	| "early_warning"
+	| "headwind"
+	| "mixed";
+
+export interface LeadingSignalItem {
+	key: string;
+	label: string;
+	valueStr: string;
+	direction: "bullish" | "bearish" | "neutral";
+	note: string;
+	asOf?: string;
+}
+
+export interface LeadingPulse {
+	bias: LeadingBias;
+	score: number;
+	label: string;
+	summary: string;
+	signals: LeadingSignalItem[];
+}
+
 export interface RegimeFactor {
 	key: string;
 	label: string;
@@ -247,6 +275,7 @@ export interface MarketRegimeScore {
 	tone: Tone;
 	factors: RegimeFactor[];
 	contextFlags: string[];
+	leading?: LeadingPulse | null;
 	asymmetryZone?: {
 		type: "accumulation" | "distribution";
 		title: string;

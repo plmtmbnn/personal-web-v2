@@ -9,6 +9,7 @@ export const FRED_SERIES = [
 	{ id: "M2SL", frequency: "Monthly", units: "pc1", maxAgeDays: 75 },
 	{ id: "UNRATE", frequency: "Monthly", maxAgeDays: 75 },
 	{ id: "DGS10", maxAgeDays: 7 },
+	{ id: "DGS2", maxAgeDays: 7 },
 	{ id: "T10Y2Y", maxAgeDays: 7 },
 	{ id: "BAMLH0A0HYM2", maxAgeDays: 7 },
 	{ id: "DFII10", maxAgeDays: 7 },
@@ -16,6 +17,7 @@ export const FRED_SERIES = [
 	{ id: "WTREGEN", frequency: "Weekly", maxAgeDays: 14 },
 	{ id: "RRPONTSYD", maxAgeDays: 7 },
 	{ id: "NFCI", frequency: "Weekly", maxAgeDays: 14 },
+	{ id: "ICSA", frequency: "Weekly", maxAgeDays: 14 },
 ];
 export const DOMESTIC_SERIES = ["BI_POLICY_RATE", "ID_CPI_YOY"] as const;
 export const RETIRED_SERIES = [

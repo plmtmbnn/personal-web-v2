@@ -561,7 +561,7 @@ describe("Engine v2 computeCompass", () => {
 		expect(partial.regimes.ihsg.coverage).toBeCloseTo(
 			full.regimes.ihsg.coverage - (carry.weight * 0.25) / 100,
 		);
-		expect(partial.modelVersion).toBe("5.1.0");
+		expect(partial.modelVersion).toBe("5.2.0");
 		expect(partial.evaluatedAt).toBe(data.fetchedAt);
 		expect(partial.dailyBrief?.global).toBeDefined();
 	});
@@ -1319,7 +1319,7 @@ it("exposes the final mandate and model through the IDX bridge", () => {
 	const data = createMockData();
 	data.engineOutput = computeCompass(data);
 	const bridge = getIdxPosture(data)!;
-	expect(bridge.modelVersion).toBe("5.1.0");
+	expect(bridge.modelVersion).toBe("5.2.0");
 	expect(bridge.riskCapitalBase).toBe("allocated_trading_bucket");
 	expect(bridge.tradingAllocationPct).toBe(15);
 	expect(bridge.coreRiskPerTradePct).toBe(
@@ -1406,4 +1406,241 @@ it("applies v5.1.0 fixes: worst-of growth gate, bi_carry in trendState, decouple
 	expect(biOut.regimes.ihsg.dualAxis?.trendScore).toBeLessThan(
 		baseOut.regimes.ihsg.dualAxis!.trendScore,
 	);
+});
+
+it("detects advisory-only early_recovery and early_warning inflections without overriding permissions (v5.2.0)", () => {
+	// 1. Global early_recovery: Core Defensive/Stress while DGS2, ICSA, NetLiq 4W & HY 20D turn bullish
+	const globalRecData = createMockData();
+	globalRecData.markets.quotes.VIX.last = 29;
+	globalRecData.markets.quotes.DXY.last = 107;
+	globalRecData.markets.history!["DX-Y.NYB"] = {
+		symbol: "DX-Y.NYB",
+		interval: "1d",
+		points: Array.from({ length: 210 }, (_, i) => ({
+			t: 1700000000 + i * 86400,
+			c: i < 180 ? 101 : 107,
+		})),
+	};
+	globalRecData.markets.macro.BAMLH0A0HYM2 = {
+		id: "BAMLH0A0HYM2",
+		name: "HY",
+		frequency: "Daily",
+		units: "Percent",
+		data: [
+			...Array.from({ length: 21 }, (_, i) => ({
+				date: `2026-09-${String(i + 1).padStart(2, "0")}`,
+				value: 5.8 - i * 0.04,
+			})),
+		],
+	};
+	globalRecData.markets.macro.DFII10 = {
+		id: "DFII10",
+		name: "Real Yield",
+		frequency: "Daily",
+		units: "Percent",
+		data: [
+			...Array.from({ length: 21 }, (_, i) => ({
+				date: `2026-09-${String(i + 1).padStart(2, "0")}`,
+				value: 2.6,
+			})),
+		],
+	};
+	globalRecData.markets.macro.DGS2 = {
+		id: "DGS2",
+		name: "2Y Yield",
+		frequency: "Daily",
+		units: "Percent",
+		data: Array.from({ length: 25 }, (_, i) => ({
+			date: `2026-09-${String(i + 1).padStart(2, "0")}`,
+			value: 4.5 - i * 0.03,
+		})),
+	};
+	globalRecData.markets.macro.FEDFUNDS = {
+		id: "FEDFUNDS",
+		name: "Fed Funds",
+		frequency: "Monthly",
+		units: "Percent",
+		data: [{ date: "2026-10-01", value: 4.75 }],
+	};
+	globalRecData.markets.macro.ICSA = {
+		id: "ICSA",
+		name: "Claims",
+		frequency: "Weekly",
+		units: "Number",
+		data: Array.from({ length: 20 }, (_, i) => ({
+			date: `2026-05-${String((i % 28) + 1).padStart(2, "0")}`,
+			value: i < 15 ? 260_000 : 210_000,
+		})),
+	};
+	// WALCL 13W contracting overall while rebounding in last 4W
+	globalRecData.markets.macro.WALCL.data = Array.from(
+		{ length: 16 },
+		(_, i) => ({
+			date: `2026-07-${String((i % 28) + 1).padStart(2, "0")}`,
+			value: i < 11 ? 7_800_000 - i * 60_000 : 7_140_000 + (i - 10) * 55_000,
+		}),
+	);
+	globalRecData.markets.macro.WTREGEN.data = Array.from(
+		{ length: 16 },
+		(_, i) => ({
+			date: `2026-07-${String((i % 28) + 1).padStart(2, "0")}`,
+			value: 750_000,
+		}),
+	);
+	globalRecData.markets.macro.RRPONTSYD.data = Array.from(
+		{ length: 16 },
+		(_, i) => ({
+			date: `2026-07-${String((i % 28) + 1).padStart(2, "0")}`,
+			value: 150,
+		}),
+	);
+	globalRecData.markets.macro.NFCI = {
+		id: "NFCI",
+		name: "NFCI",
+		frequency: "Weekly",
+		units: "Index",
+		data: [
+			{ date: "2026-09-01", value: 0.65 },
+			{ date: "2026-09-08", value: 0.6 },
+			{ date: "2026-09-15", value: 0.52 },
+			{ date: "2026-09-22", value: 0.45 },
+			{ date: "2026-09-29", value: 0.38 },
+		],
+	};
+
+	const globalRecOut = computeCompass(globalRecData, DEFAULT_THRESHOLDS);
+	expect(["defensive", "stress"]).toContain(globalRecOut.regimes.global.state);
+	expect(globalRecOut.regimes.global.leading?.bias).toBe("early_recovery");
+
+	// 2. IHSG early_recovery: Core Defensive while banks reclaim 20D, USD/IDR cools < 20D, foreign 5D flips positive, breadth thrusts
+	const ihsgRecData = createMockData();
+	ihsgRecData.markets.quotes.JKSE.last = 6700;
+	ihsgRecData.markets.history!["^JKSE"] = {
+		symbol: "^JKSE",
+		interval: "1d",
+		points: Array.from({ length: 210 }, (_, i) => ({
+			t: 1700000000 + i * 86400,
+			c: i < 160 ? 7400 : 6700,
+		})),
+	};
+	for (const bank of ["BBCA.JK", "BBRI.JK", "BMRI.JK", "BBNI.JK"]) {
+		ihsgRecData.markets.history![bank] = {
+			symbol: bank,
+			interval: "1d",
+			points: Array.from({ length: 60 }, (_, i) => ({
+				t: 1700000000 + i * 86400,
+				c: i < 42 ? 9500 - i * 35 : 7950 + (i - 42) * 18,
+			})),
+		};
+	}
+	ihsgRecData.markets.quotes.USDIDR.last = 16080;
+	ihsgRecData.markets.history!["IDR=X"] = {
+		symbol: "IDR=X",
+		interval: "1d",
+		points: Array.from({ length: 60 }, (_, i) => ({
+			t: 1700000000 + i * 86400,
+			c: i < 45 ? 15600 + i * 18 : 16410 - (i - 45) * 24,
+		})),
+	};
+	ihsgRecData.markets.ihsgFlows = {
+		netBuySell5dIdr: 1.6e12,
+		netBuySell10dIdr: -4.0e12,
+		streakDays: 3,
+		liquidAdvancersPct: 30,
+		asOf: ihsgRecData.fetchedAt.slice(0, 10),
+	};
+	ihsgRecData.markets.idxResearchBreadth = {
+		above50: 45,
+		covered50: 100,
+		above200: 25,
+		covered200: 100,
+		total: 100,
+		developingCount: 7,
+		confirmedCount: 1,
+		session: ihsgRecData.fetchedAt.slice(0, 10),
+	};
+	// Keep lagging core averages (< 200D EIDO, < 50D banks & sectors, hawkish BI hike) in defensive territory
+	ihsgRecData.markets.quotes.EIDO.last = 18.5;
+	ihsgRecData.markets.history!.EIDO = {
+		symbol: "EIDO",
+		interval: "1d",
+		points: Array.from({ length: 210 }, (_, i) => ({
+			t: 1700000000 + i * 86400,
+			c: i < 160 ? 22 : 18.5,
+		})),
+	};
+	for (const sec of ["PTBA.JK", "ICBP.JK", "ANTM.JK", "TLKM.JK", "ASII.JK"]) {
+		ihsgRecData.markets.history![sec] = {
+			symbol: sec,
+			interval: "1d",
+			points: Array.from({ length: 60 }, (_, i) => ({
+				t: 1700000000 + i * 86400,
+				c: 5000 - i * 15,
+			})),
+		};
+	}
+	ihsgRecData.markets.macro.BI_POLICY_RATE.data = [
+		{ date: "2026-08-01", value: 5.75 },
+		{ date: "2026-09-01", value: 6.25 },
+	];
+	ihsgRecData.markets.macro.ID_CPI_YOY = {
+		id: "ID_CPI_YOY",
+		name: "ID CPI YoY",
+		frequency: "Monthly",
+		units: "Percent",
+		data: [{ date: "2026-09-01", value: 4.1 }],
+	};
+
+	const ihsgRecOut = computeCompass(ihsgRecData, DEFAULT_THRESHOLDS);
+	expect(ihsgRecOut.regimes.ihsg.state).toBe("defensive");
+	expect(ihsgRecOut.regimes.ihsg.leading?.bias).toBe("early_recovery");
+	expect(ihsgRecOut.permissions.ihsg.swing.status).toBe("not_allowed");
+	expect(
+		ihsgRecOut.alerts.some(
+			(a) => a.id === "ihsg-leading-inflection" && a.type === "positive",
+		),
+	).toBe(true);
+
+	// 3. Crypto early_warning: Core Risk-On while stablecoins contract, funding overheats + rising OI, and BTC loses 20D MA
+	const cryptoWarnData = createMockData();
+	cryptoWarnData.markets.cryptoFlows = {
+		totalStablecoinSupplyUsd: 180e9,
+		stablecoin30dChangePct: -2.2,
+		btcFundingRate8hPct: 0.045,
+		btcFundingRate7dAvg8hPct: 0.042,
+		btcOpenInterestUsd: 24e9,
+		btcOi14dChangePct: 22.0,
+		updatedAt: Date.parse(cryptoWarnData.fetchedAt),
+	};
+	cryptoWarnData.markets.quotes.BTC.last = 96000;
+	cryptoWarnData.markets.history!["BTC-USD"] = {
+		symbol: "BTC-USD",
+		interval: "1d",
+		points: Array.from({ length: 210 }, (_, i) => ({
+			t: 1700000000 + i * 86400,
+			c: i < 185 ? 65000 + i * 200 : 103000 - (i - 185) * 300,
+		})),
+	};
+	cryptoWarnData.markets.history!["ETH-USD"] = {
+		symbol: "ETH-USD",
+		interval: "1d",
+		points: Array.from({ length: 60 }, (_, i) => ({
+			t: 1700000000 + i * 86400,
+			c: 3600 - i * 20,
+		})),
+	};
+
+	const cryptoWarnOut = computeCompass(cryptoWarnData, DEFAULT_THRESHOLDS);
+	expect(["risk_on", "selective"]).toContain(
+		cryptoWarnOut.regimes.crypto.state,
+	);
+	expect(cryptoWarnOut.regimes.crypto.leading?.bias).toBe("early_warning");
+	expect(cryptoWarnOut.permissions.crypto.swing.status).toBe(
+		cryptoWarnOut.regimes.crypto.state === "risk_on" ? "allowed" : "selective",
+	);
+	expect(
+		cryptoWarnOut.alerts.some(
+			(a) => a.id === "crypto-leading-inflection" && a.type === "warning",
+		),
+	).toBe(true);
 });

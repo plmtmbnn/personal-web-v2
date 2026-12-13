@@ -266,6 +266,12 @@ export function currentMarketInputs(
 				? markets.cryptoOnChain
 				: null,
 			ihsgFlows: current("idxFlows", "session") ? markets.ihsgFlows : null,
+			idxResearchBreadth:
+				markets.idxResearchBreadth &&
+				(current("idxFlows", "session") || !data.sources.idxFlows?.evidence)
+					? markets.idxResearchBreadth
+					: null,
+			idxSwingPicks: markets.idxSwingPicks ?? null,
 		},
 	};
 }

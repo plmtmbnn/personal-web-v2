@@ -15,6 +15,7 @@ import {
 import type { CompassBridgeSummary } from "@/features/utils/stock-tools/stock-explorer/types";
 import type {
 	InvestmentCompassData,
+	LeadingPulse,
 	MarketRegimeScore,
 	RegimeFactor,
 } from "../types";
@@ -63,6 +64,85 @@ export default function OverviewRegimes({
 		if (score >= 45) return "bg-amber-500";
 		if (score >= 30) return "bg-rose-500";
 		return "bg-rose-600";
+	};
+
+	const renderLeadingPulse = (leading?: LeadingPulse | null) => {
+		if (!leading || leading.signals.length === 0) return null;
+		const isRecovery = leading.bias === "early_recovery";
+		const isWarning = leading.bias === "early_warning";
+
+		return (
+			<div className="mb-3 space-y-2">
+				{(isRecovery || isWarning) && (
+					<div
+						className={`rounded-2xl bg-white border p-3.5 text-slate-900 ${
+							isRecovery
+								? "border-emerald-200/90 border-l-4 border-l-emerald-600"
+								: "border-amber-200/90 border-l-4 border-l-amber-600"
+						}`}
+					>
+						<div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+							<span
+								className={`text-xs font-bold ${
+									isRecovery ? "text-emerald-800" : "text-amber-900"
+								}`}
+							>
+								{leading.label}
+							</span>
+							<span className="text-xs font-mono font-bold text-slate-700 tabular-nums">
+								{leading.score}/100
+							</span>
+						</div>
+						<p className="text-xs text-slate-600 leading-relaxed">
+							{leading.summary}
+						</p>
+					</div>
+				)}
+
+				<details className="group border-t border-slate-100 pt-1">
+					<summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-xs sm:text-sm font-semibold text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900">
+						<span>
+							Leading pulse: {leading.label} ({leading.score}/100)
+						</span>
+						<ChevronDown
+							aria-hidden="true"
+							className="w-4 h-4 text-slate-500 shrink-0 transition-transform group-open:rotate-180"
+						/>
+					</summary>
+					<div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pb-2">
+						{leading.signals.map((sig) => (
+							<div
+								key={sig.key}
+								className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 space-y-1"
+							>
+								<div className="flex items-start justify-between gap-2">
+									<span className="text-xs font-bold text-slate-800">
+										{sig.label}
+									</span>
+									<span
+										className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold capitalize ${
+											sig.direction === "bullish"
+												? "bg-emerald-50 text-emerald-800"
+												: sig.direction === "bearish"
+													? "bg-rose-50 text-rose-800"
+													: "bg-slate-200/70 text-slate-700"
+										}`}
+									>
+										{sig.direction}
+									</span>
+								</div>
+								<p className="text-xs font-mono font-bold text-slate-900 tabular-nums">
+									{sig.valueStr}
+								</p>
+								<p className="text-xs text-slate-600 leading-relaxed">
+									{sig.note}
+								</p>
+							</div>
+						))}
+					</div>
+				</details>
+			</div>
+		);
 	};
 
 	const renderRegimeCard = (
@@ -295,6 +375,8 @@ export default function OverviewRegimes({
 						</div>
 					)}
 
+					{renderLeadingPulse(regime.leading)}
+
 					{/* Contributing Factors Pills */}
 					<details className="group space-y-3 pt-1 border-t border-slate-100">
 						<summary className="flex min-h-11 cursor-pointer items-center justify-between text-sm font-semibold text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900">
@@ -467,6 +549,8 @@ export default function OverviewRegimes({
 					</ul>
 				</details>
 			)}
+
+			{renderLeadingPulse(globalRegime.leading)}
 
 			<div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-slate-100 text-xs font-semibold text-slate-500">
 				{globalRegime.factors.map((f) => {

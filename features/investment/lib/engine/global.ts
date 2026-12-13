@@ -23,7 +23,7 @@ function getFredLatest(
 	return { value: item.value, date: item.date };
 }
 
-function buildNetLiquiditySeries(
+export function buildNetLiquiditySeries(
 	data: InvestmentCompassData,
 ): Array<{ date: string; value: number }> {
 	const walcl = data.markets.macro?.WALCL?.data;

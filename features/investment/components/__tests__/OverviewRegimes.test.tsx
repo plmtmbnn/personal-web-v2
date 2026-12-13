@@ -241,4 +241,38 @@ describe("OverviewRegimes Component", () => {
 		expect(container.textContent).toContain("defensive");
 		expect(container.textContent).not.toContain("risk on");
 	});
+
+	it("renders Early recovery watch callout and collapsible Leading pulse disclosure", () => {
+		const { container } = render(
+			<OverviewRegimes
+				section="markets"
+				globalRegime={mockGlobalRegime}
+				ihsgRegime={{
+					...mockIhsgRegime,
+					leading: {
+						bias: "early_recovery",
+						score: 74,
+						label: "Early recovery watch",
+						summary:
+							"3 leading signals turned constructive while IHSG remains defensive.",
+						signals: [
+							{
+								key: "big4_banks_20d",
+								label: "Big-4 Banks (> 20D MA)",
+								valueStr: "4/4 banks > 20D",
+								direction: "bullish",
+								note: "Banking leaders reclaiming 20D pivot.",
+							},
+						],
+					},
+				}}
+				cryptoRegime={mockCryptoRegime}
+			/>,
+		);
+		expect(container.textContent).toContain("Early recovery watch");
+		expect(container.textContent).toContain(
+			"Leading pulse: Early recovery watch (74/100)",
+		);
+		expect(container.textContent).toContain("4/4 banks > 20D");
+	});
 });

@@ -133,4 +133,35 @@ describe("Expected market evidence", () => {
 		expect(data.sources.fred.evidence?.DGS10.reason).toBe("FRED HTTP 429");
 		expect(data.sources.fred.ok).toBe(false);
 	});
+	it("preserves idxResearchBreadth when idxFlows is current and clears it when stale", () => {
+		const breadth = {
+			above50: 42,
+			covered50: 100,
+			above200: 30,
+			covered200: 100,
+			developingCount: 4,
+			confirmedCount: 2,
+			total: 100,
+			session: "2026-11-18",
+		};
+		const currentData = fixture();
+		currentData.markets.ihsgFlows = {
+			asOf: "2026-11-18",
+			origin: "live",
+			retrievedAt: now,
+		};
+		currentData.markets.idxResearchBreadth = breadth;
+		applyMarketProvenance(currentData);
+		expect(currentMarketInputs(currentData).markets.idxResearchBreadth).toEqual(
+			breadth,
+		);
+
+		const staleData = fixture();
+		staleData.markets.ihsgFlows = { asOf: "2026-11-17", origin: "cache" };
+		staleData.markets.idxResearchBreadth = breadth;
+		applyMarketProvenance(staleData);
+		expect(
+			currentMarketInputs(staleData).markets.idxResearchBreadth,
+		).toBeNull();
+	});
 });

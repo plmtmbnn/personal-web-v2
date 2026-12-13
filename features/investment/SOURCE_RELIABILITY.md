@@ -1,6 +1,9 @@
-# Investment Compass source reliability, model 5.1.0
+# Investment Compass source reliability, model 5.2.0
 
-Model `5.1.0` refines `5.0.0` orthogonal 100-point factor budgets before checking data availability.
+Model `5.2.0` retains `5.1.0` orthogonal 100-point factor budgets before checking data availability
+and adds an advisory `LeadingPulse` inflection layer (`leading.ts`) across Global, IHSG, and Crypto.
+`LeadingPulse` is strictly advisory (surfaces `Early recovery watch` and `Early inflection warning`
+callouts and alerts) and never overrides Decision Engine trading permissions or risk sizing limits.
 Missing factors do not redistribute weight into surviving factors. Carry coverage reflects
 both upstream Global evidence and local observations, and missing core observations restrict permissions.
 
@@ -14,7 +17,8 @@ market at Selective. Existing stricter stress and defensive restrictions apply.
 - Quote health uses the current instrument registry. Retired backup entries are
   removed on the next quote cache write. CNBC observations with invalid or stale
   dates trigger Yahoo fallback. Yahoo retains full quote timestamps.
-- FRED retains its nine US series. Empty observations are failed reads. The five
+- FRED retains its US series (`DGS2` daily 7-day freshness, `ICSA` weekly 14-day freshness,
+  plus the existing macro/liquidity series). Empty observations are failed reads. The five
   monthly series use calendar period end for their 75-day freshness window while
   retaining FRED's original period-start labels. Daily series retain seven-day
   freshness windows. Cached frequency labels do not override the source registry.
@@ -40,8 +44,8 @@ market at Selective. Existing stricter stress and defensive restrictions apply.
 ## Deployment and verification
 
 No database migration, paid subscription, or new credential is required. Macro
-and crypto-flow caches use `:v5` keys (alongside the 14D BTC open interest ring buffer `compass:crypto:oi:v5`), and the aggregate Next cache uses `investment-compass-data-v5.1`. Historical snapshots are retained; score comparisons require matching
-model versions. Run the external snapshot cron after deployment so Stock Explorer paper gating observes `MODEL_VERSION = "5.1.0"`.
+and crypto-flow caches use `:v5` keys (alongside the 14D BTC open interest ring buffer `compass:crypto:oi:v5`), and the aggregate Next cache uses `investment-compass-data-v5.2`. Historical snapshots are retained; score comparisons require matching
+model versions. Run the external snapshot cron after deployment so Stock Explorer paper gating observes `MODEL_VERSION = "5.2.0"`.
 
 Before production rollout, check BI, BIS, DefiLlama, and the IDX endpoint from
 the hosting region. BI pages are public HTML and their markup can change; the
@@ -62,16 +66,15 @@ entries, missing evidence, partial refreshes, IDX session rollover, coverage
 boundaries, and permission restrictions. Local live adapter checks on
 2026-11-18 confirmed BI policy rate, CPI, and stablecoin observations.
 
-## Decision rules, model 5.1.0
+## Decision rules, model 5.2.0
 
-Model `5.1.0` builds on `5.0.0` orthogonal scoring with these risk and calibration fixes:
+Model `5.2.0` adds an orthogonal `LeadingPulse` layer (`leading.ts`) feeding off `DGS2 - FEDFUNDS`,
+`ICSA` 4W claims, `Net Liquidity` 4W velocity, `HY OAS` 20D velocity, `NFCI` 4W delta, IDX breadth thrust
+(`above50% - above200%` + VCP base count), Big-4 banks 20D, `USD/IDR` 20D, Foreign 5D flow, `EIDO` 20D,
+stablecoin issuance, perpetual funding/OI crowding, `BTC` 20D reclaim, and `ETH/BTC` 20D rotation.
+Missing optional leading feeds never reduce core coverage or trigger false `insufficient` locks.
 
-1. **Global Liquidity (`global.ts`)**: `growth_gate` takes the minimum of Sahm and NFCI scores so mild unemployment upticks do not mask credit stress; `net_liquidity` scales its window label and threshold dynamically when fewer than 14 observations exist.
-2. **IHSG (`ihsg.ts`)**: Eliminates `BBCA.JK` double-counting across bank and sector baskets, blends verified `readIdxResearch()` full-market IDX breadth when available, includes `bi_carry` in `dualAxis.trendState`, and enforces a `±1%` 200D MA score deadband.
-3. **Crypto (`crypto.ts`)**: Decouples `crypto_mvrv` (`weight: 0`) from the 100-point trend/liquidity composite (`btc_trend` 35, `stablecoin_supply` 25, `btc_derivatives` 20, `crypto_macro_carry` 20) while keeping MVRV active for `dualAxis.valuationState`, `asymmetryZone`, and implied price bands.
-4. **Permissions & Alerts (`permissions.ts`, `alerts.ts`)**: Caps altcoins at `Selective (1.5%)` when `ETH/BTC < 50D MA`, recalibrates `downsideRealizedVol` caps to `16%` (IHSG) and `36%` (BTC), and passes live quote `changePct` into `returnZScore` alerts.
-
-New paper entries and exposure increases require model `5.1.0`, an assessment no
+New paper entries and exposure increases require model `5.2.0`, an assessment no
 older than 24 hours and current matching IDX session evidence. Missing data,
 closed permissions, invalid stops, risk excess and capacity excess cannot be
 overridden. Existing documented paper exceptions remain available for liquidity

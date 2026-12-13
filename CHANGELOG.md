@@ -1,3 +1,10 @@
+# [0.138.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.137.0...v0.138.0) (2026-12-13)
+
+
+### Features
+
+* **investment:** add v5.2.0 advisory leading indicator pulse ([330d186](https://github.com/plmtmbnn/personal-web-v2/commit/330d186998c9015a6e049a33fb47ef4fa7aa7098))
+
 # [0.137.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.136.0...v0.137.0) (2026-12-12)
 
 

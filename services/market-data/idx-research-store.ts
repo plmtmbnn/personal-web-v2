@@ -8,6 +8,7 @@ import {
 	IDX_RESEARCH_VERSION,
 	researchOutcome,
 	researchSnapshotSchema,
+	seriesThrough,
 	type DailyBar,
 	type ResearchSnapshot,
 } from "@/features/utils/stock-tools/stock-explorer/utils/idx-research";
@@ -70,6 +71,52 @@ export async function readIdxOutcomes() {
 	);
 }
 
+export async function readIdxOutcomeSummary(): Promise<{
+	sampleSize: number;
+	winRatePct: number;
+	avgWinR: number;
+	avgLossR: number;
+	expectancyR: number;
+	asOfSession: string;
+} | null> {
+	const outcomes = await readIdxOutcomes();
+	const rValues = outcomes
+		.map((item) => ({
+			r: item.replayNetR,
+			session: item.session,
+		}))
+		.filter(
+			(item): item is { r: number; session: string } =>
+				typeof item.r === "number" && Number.isFinite(item.r),
+		);
+	if (rValues.length === 0) return null;
+
+	const wins = rValues.filter((item) => item.r > 0);
+	const losses = rValues.filter((item) => item.r <= 0);
+	const winRate = wins.length / rValues.length;
+	const avgWinR =
+		wins.length > 0 ? wins.reduce((s, x) => s + x.r, 0) / wins.length : 0;
+	const avgLossR =
+		losses.length > 0
+			? Math.abs(losses.reduce((s, x) => s + x.r, 0) / losses.length)
+			: 0;
+	const expectancyR = winRate * avgWinR - (1 - winRate) * avgLossR;
+	const asOfSession =
+		rValues
+			.map((x) => x.session)
+			.sort()
+			.at(-1) ?? "";
+
+	return {
+		sampleSize: rValues.length,
+		winRatePct: Number((winRate * 100).toFixed(1)),
+		avgWinR: Number(avgWinR.toFixed(2)),
+		avgLossR: Number(avgLossR.toFixed(2)),
+		expectancyR: Number(expectancyR.toFixed(2)),
+		asOfSession,
+	};
+}
+
 async function yahooBars(
 	symbol: string,
 	retrievedAt: string,
@@ -87,32 +134,58 @@ async function yahooBars(
 	const quote = result?.indicators?.quote?.[0];
 	if (!Array.isArray(result?.timestamp) || !quote)
 		throw new Error("Yahoo OHLCV is unavailable");
-	const splits = new Set(
-		Object.values(result.events?.splits ?? {}).flatMap((value) => {
-			const date = (value as { date?: number } | null)?.date;
-			return typeof date === "number" && Number.isFinite(date)
-				? [jakartaDate(date * 1000)]
-				: [];
-		}),
-	);
 	const bars = new Map<string, DailyBar>();
 	for (const [index, time] of result.timestamp.entries()) {
 		if (typeof time !== "number" || !Number.isFinite(time)) continue;
 		const session = completedIdxSession(jakartaDate(time * 1000), retrievedAt);
 		if (!session) continue;
+		const rawOpen = quote.open?.[index];
+		const rawHigh = quote.high?.[index];
+		const rawLow = quote.low?.[index];
+		const rawClose = quote.close?.[index];
+		if (
+			typeof rawClose !== "number" ||
+			!Number.isFinite(rawClose) ||
+			rawClose <= 0
+		)
+			continue;
+		const open =
+			typeof rawOpen === "number" && Number.isFinite(rawOpen) && rawOpen > 0
+				? rawOpen
+				: rawClose;
+		const high = Math.max(
+			typeof rawHigh === "number" && Number.isFinite(rawHigh) && rawHigh > 0
+				? rawHigh
+				: rawClose,
+			open,
+			rawClose,
+		);
+		const low = Math.min(
+			typeof rawLow === "number" && Number.isFinite(rawLow) && rawLow > 0
+				? rawLow
+				: rawClose,
+			open,
+			rawClose,
+		);
 		const parsed = dailyBarSchema.safeParse({
 			symbol,
 			session,
 			provider: "yahoo",
 			adjustment: "split_adjusted",
-			open: quote.open?.[index],
-			high: quote.high?.[index],
-			low: quote.low?.[index],
-			close: quote.close?.[index],
-			volume: quote.volume?.[index],
+			open,
+			high,
+			low,
+			close: rawClose,
+			volume:
+				typeof quote.volume?.[index] === "number" &&
+				Number.isFinite(quote.volume[index]) &&
+				quote.volume[index] >= 0
+					? quote.volume[index]
+					: 0,
 			turnover: null,
 			foreign_net: null,
-			discontinuity: splits.has(session),
+			// Yahoo chart prices are already split-adjusted; do not break 260-session continuity on split dates
+			discontinuity: false,
 			retrieved_at: retrievedAt,
 		});
 		if (parsed.success) bars.set(session, parsed.data);
@@ -446,16 +519,20 @@ export async function runIdxResearch() {
 			.sort(
 				(a, b) => b.priority - a.priority || a.symbol.localeCompare(b.symbol),
 			);
+		const benchmarkSessions = Object.keys(benchmark).sort();
 		const attempts =
 			(await redis.get<Record<string, string>>(progressKey)) ?? {};
 		const retryCutoff = new Date(Date.parse(now) - 86_400_000).toISOString();
 		const batch = ordered
-			.filter(
-				({ symbol }) =>
-					(history[symbol] ?? []).filter((bar) => bar.provider === "yahoo")
-						.length < 520 &&
-					(!attempts[symbol] || attempts[symbol] < retryCutoff),
-			)
+			.filter(({ symbol }) => {
+				const rows = history[symbol] ?? [];
+				const needsHistory =
+					rows.filter((bar) => bar.provider === "yahoo").length < 520 ||
+					seriesThrough(rows, benchmarkSessions, 260, session).length < 260;
+				return (
+					needsHistory && (!attempts[symbol] || attempts[symbol] < retryCutoff)
+				);
+			})
 			.sort((a, b) =>
 				(attempts[a.symbol] ?? "").localeCompare(attempts[b.symbol] ?? ""),
 			)
@@ -515,7 +592,30 @@ export async function runIdxResearch() {
 				.eq("version", IDX_RESEARCH_VERSION)
 				.single();
 			if (existing.error) throw existing.error;
-			original = existing.data;
+			const parsedExisting = researchSnapshotSchema.safeParse(
+				existing.data?.evidence,
+			);
+			const existingCovered = parsedExisting.success
+				? Object.values(parsedExisting.data.results).filter(
+						(item) => item.criteria.history === "pass",
+					).length
+				: 0;
+			const newCovered = Object.values(check.results).filter(
+				(item) => item.criteria.history === "pass",
+			).length;
+			if (newCovered > existingCovered) {
+				const upgraded = await db
+					.from("market_research_snapshots")
+					.update({ evidence: check })
+					.eq("session", session)
+					.eq("version", IDX_RESEARCH_VERSION)
+					.select("evidence")
+					.single();
+				if (upgraded.error) throw upgraded.error;
+				original = upgraded.data;
+			} else {
+				original = existing.data;
+			}
 		}
 		const sessions = Object.keys(benchmark).sort();
 		const published = researchSnapshotSchema.parse(original?.evidence);

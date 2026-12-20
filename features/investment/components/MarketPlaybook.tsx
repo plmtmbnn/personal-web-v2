@@ -94,6 +94,14 @@ export default function MarketPlaybook({
 						</div>
 					)}
 
+					{script.volatilityNotice && (
+						<div className="px-3.5 py-2.5 rounded-xl bg-white border border-amber-200/90 border-l-4 border-l-amber-500">
+							<p className="text-xs font-semibold text-amber-900 leading-relaxed">
+								{script.volatilityNotice}
+							</p>
+						</div>
+					)}
+
 					{script.keyLevels && script.keyLevels.length > 0 && (
 						<div className="grid grid-cols-2 @[32rem]:grid-cols-4 gap-2">
 							{script.keyLevels.map((lvl) => {
@@ -196,8 +204,12 @@ export default function MarketPlaybook({
 									</span>
 									{sizingMandate && (
 										<span className="px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200/80 text-xs font-bold text-indigo-900 tabular-nums">
-											Risk {sizingMandate.maxRiskPerTradePct}% of trading bucket
-											| Cap {sizingMandate.maxPortfolioExposurePct}%
+											Risk{" "}
+											{sizingMandate.effectiveRiskPerTradePct ??
+												sizingMandate.maxRiskPerTradePct}
+											% of trading bucket | Cap{" "}
+											{sizingMandate.maxPortfolioExposurePct}%
+											{sizingMandate.eventRiskHaircut ? " (event cap)" : ""}
 										</span>
 									)}
 								</div>
@@ -213,6 +225,11 @@ export default function MarketPlaybook({
 							<p className="text-xs font-medium text-slate-700 leading-relaxed">
 								{script.sizing}
 							</p>
+							{script.safeCarryNote && (
+								<p className="text-xs font-semibold text-emerald-800 leading-relaxed pt-1 border-t border-slate-200/70">
+									{script.safeCarryNote}
+								</p>
+							)}
 						</div>
 
 						<div className="flex items-start gap-2.5 bg-white p-3.5 rounded-2xl border border-amber-200/80 border-l-4 border-l-amber-500">

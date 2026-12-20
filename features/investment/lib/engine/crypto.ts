@@ -17,6 +17,7 @@ export function scoreCrypto(
 	data: InvestmentCompassData,
 	thresholds: InvestmentThresholds,
 	globalRegime: MarketRegimeScore,
+	priorState?: MarketRegimeScore["state"],
 ): MarketRegimeScore {
 	const factors: RegimeFactor[] = [];
 	const contextFlags: string[] = [];
@@ -348,7 +349,12 @@ export function scoreCrypto(
 				)
 			: 50;
 
-	const { state, tone } = determineState(compositeScore, coverage, thresholds);
+	const { state, tone } = determineState(
+		compositeScore,
+		coverage,
+		thresholds,
+		priorState,
+	);
 
 	let headline = "Crypto markets consolidating";
 	let diagnosis =
@@ -420,6 +426,7 @@ export function scoreCrypto(
 		trendScore,
 		coverage,
 		thresholds,
+		priorState,
 	);
 	const valuationState: "accumulation" | "fair" | "distribution" | "neutral" =
 		mvrvVal != null && mvrvVal <= thresholds.crypto.mvrv.accumulation

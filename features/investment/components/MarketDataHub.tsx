@@ -163,7 +163,13 @@ export default function MarketDataHub({
 		{ symbol: "BBNI.JK", ticker: "BBNI" },
 	].map((bank) => {
 		const pts = data.markets.history?.[bank.symbol]?.points ?? [];
-		const price = pts.length > 0 ? pts[pts.length - 1].c : null;
+		const liveQuote = data.markets.quotes[bank.symbol]?.last;
+		const price =
+			liveQuote != null && Number.isFinite(liveQuote) && liveQuote > 0
+				? liveQuote
+				: pts.length > 0
+					? pts[pts.length - 1].c
+					: null;
 		const ma50 = sma(pts, 50);
 		const dist50 =
 			price != null && ma50 != null ? distancePct(price, ma50) : null;
@@ -212,7 +218,8 @@ export default function MarketDataHub({
 		},
 	].map((item) => {
 		const points = data.markets.history?.[item.symbol]?.points ?? [];
-		if (points.length === 0)
+		const liveQuote = data.markets.quotes[item.symbol];
+		if (points.length === 0 && liveQuote?.last == null)
 			return {
 				...item,
 				price: null,
@@ -220,9 +227,19 @@ export default function MarketDataHub({
 				dist50: null,
 				changePct: null,
 			};
-		const price = points[points.length - 1].c;
+		const price =
+			liveQuote?.last != null &&
+			Number.isFinite(liveQuote.last) &&
+			liveQuote.last > 0
+				? liveQuote.last
+				: points[points.length - 1].c;
 		const prev = points.length > 1 ? points[points.length - 2].c : price;
-		const changePct = prev > 0 ? ((price - prev) / prev) * 100 : 0;
+		const changePct =
+			liveQuote?.changePct != null && Number.isFinite(liveQuote.changePct)
+				? liveQuote.changePct
+				: prev > 0
+					? ((price - prev) / prev) * 100
+					: 0;
 		const ma50 = sma(points, 50);
 		const dist50 = ma50 ? distancePct(price, ma50) : null;
 		return { ...item, price, ma50, dist50, changePct };
@@ -281,7 +298,7 @@ export default function MarketDataHub({
 			? (rawBtcDom * totalMcap) / (totalMcap - stableSupply)
 			: null;
 	const cryptoFng = data.sentiment.crypto?.data?.[0] ?? null;
-	const halving = getHalvingCyclePhase();
+	const halving = getHalvingCyclePhase(new Date(data.fetchedAt));
 
 	const dfii10Val =
 		data.markets.macro?.DFII10?.data?.slice(-1)[0]?.value ?? null;
@@ -941,9 +958,18 @@ export default function MarketDataHub({
 																)}
 															</div>
 															{pick.sector && (
-																<span className="text-xs text-slate-500 block mt-0.5 truncate">
-																	{pick.sector}
-																</span>
+																<div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+																	<span className="text-xs text-slate-500 truncate">
+																		{pick.sector}
+																	</span>
+																	<span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+																		{/bank|financial|consumer|staple|telco/i.test(
+																			pick.sector,
+																		)
+																			? "Core moat"
+																			: "Tactical cyclical"}
+																	</span>
+																</div>
 															)}
 														</div>
 														<div className="space-y-1 text-xs tabular-nums text-slate-600">
@@ -1048,6 +1074,38 @@ export default function MarketDataHub({
 												</div>
 											</div>
 										)
+									)}
+
+									{data.markets.idxReplayStats && (
+										<div className="p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+											<span className="font-bold text-slate-800">
+												20-session replay stats (
+												{data.markets.idxReplayStats.sampleSize} signals)
+											</span>
+											<div className="flex flex-wrap items-center gap-3 tabular-nums text-slate-700">
+												<span>
+													Win rate:{" "}
+													<strong>
+														{data.markets.idxReplayStats.winRatePct}%
+													</strong>
+												</span>
+												<span>
+													Expectancy:{" "}
+													<strong
+														className={
+															data.markets.idxReplayStats.expectancyR >= 0
+																? "text-emerald-700"
+																: "text-rose-700"
+														}
+													>
+														{data.markets.idxReplayStats.expectancyR >= 0
+															? "+"
+															: ""}
+														{data.markets.idxReplayStats.expectancyR}R
+													</strong>
+												</span>
+											</div>
+										</div>
 									)}
 
 									<ExternalChecksDisclosure group="indonesia" />

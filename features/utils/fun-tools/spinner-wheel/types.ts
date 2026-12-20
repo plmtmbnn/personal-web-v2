@@ -12,12 +12,7 @@ export interface WheelPreset {
 }
 
 export type ColorTheme =
-	| "rainbow"
-	| "cyber"
-	| "sunset"
-	| "emerald"
-	| "ocean"
-	| "monochrome";
+	"rainbow" | "cyber" | "sunset" | "emerald" | "ocean" | "monochrome";
 
 export interface SpinResult {
 	id: string;

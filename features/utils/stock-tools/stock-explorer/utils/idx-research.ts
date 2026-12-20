@@ -234,21 +234,24 @@ export function seriesThrough(
 	const idx = byProvider("idx");
 	const yahoo = byProvider("yahoo");
 	const series = [walk(idx), walk(yahoo)];
-	const mostRecentYahoo = [...yahoo.values()].sort((a, b) =>
-		b.session.localeCompare(a.session),
-	)[0];
-	const anchor = mostRecentYahoo && idx.get(mostRecentYahoo.session);
-	if (
-		anchor &&
-		!anchor.discontinuity &&
-		!mostRecentYahoo.discontinuity &&
-		anchor.close === mostRecentYahoo.close &&
-		anchor.volume > 0
-	) {
+	const overlapDates = [...yahoo.keys()]
+		.filter((date) => idx.has(date))
+		.sort((a, b) => b.localeCompare(a));
+	const anchorDate = overlapDates.find((date) => {
+		const yBar = yahoo.get(date)!;
+		const iBar = idx.get(date)!;
+		return (
+			!yBar.discontinuity &&
+			!iBar.discontinuity &&
+			iBar.volume > 0 &&
+			Math.abs(iBar.close - yBar.close) < 0.01
+		);
+	});
+	if (anchorDate) {
 		// shortcut: verify the seam against IDX close and exclude action-sized gaps until a corporate-action feed is available.
 		const joined = new Map([
 			...yahoo,
-			...[...idx].filter(([date]) => date >= anchor.session),
+			...[...idx].filter(([date]) => date >= anchorDate),
 		]);
 		series.push(walk(joined, true));
 	}
@@ -295,7 +298,8 @@ function contractionEvidence(bars: DailyBar[], atr14: number | null = null) {
 	const valid =
 		!!last &&
 		!!prior &&
-		prior.depth >= 0.1 &&
+		prior.depth >=
+			(today.turnover != null && today.turnover >= 20e9 ? 0.07 : 0.1) &&
 		last.depth > 0 &&
 		last.depth <= Math.min(prior.depth * 0.7, 0.15) &&
 		last.high <= prior.high * 1.015 &&

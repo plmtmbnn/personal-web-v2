@@ -25,11 +25,7 @@ export interface JWTPayload {
 }
 
 export type TokenStatus =
-	| "active"
-	| "expiring_soon"
-	| "expired"
-	| "not_yet_valid"
-	| "no_exp";
+	"active" | "expiring_soon" | "expired" | "not_yet_valid" | "no_exp";
 
 export interface TimeTelemetry {
 	status: TokenStatus;
@@ -72,13 +68,7 @@ export interface DecodedJWT {
 }
 
 export type SignatureAlgorithm =
-	| "HS256"
-	| "HS384"
-	| "HS512"
-	| "RS256"
-	| "ES256"
-	| "none"
-	| "other";
+	"HS256" | "HS384" | "HS512" | "RS256" | "ES256" | "none" | "other";
 
 export interface SignatureVerificationResult {
 	status: "idle" | "verifying" | "valid" | "invalid" | "unsupported";

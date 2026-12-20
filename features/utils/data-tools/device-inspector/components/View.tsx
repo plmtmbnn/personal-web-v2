@@ -48,11 +48,7 @@ import PeripheralsStudio from "./PeripheralsStudio";
 import CompatibilityMatrixStudio from "./CompatibilityMatrixStudio";
 
 type InspectorTab =
-	| "all"
-	| "speed"
-	| "hardware"
-	| "peripherals"
-	| "compatibility";
+	"all" | "speed" | "hardware" | "peripherals" | "compatibility";
 
 export default function DeviceInspectorView() {
 	const reduceMotion = useReducedMotion();

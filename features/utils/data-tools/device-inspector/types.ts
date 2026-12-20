@@ -1,10 +1,5 @@
 export type SpeedTestPhase =
-	| "idle"
-	| "ping"
-	| "download"
-	| "upload"
-	| "completed"
-	| "error";
+	"idle" | "ping" | "download" | "upload" | "completed" | "error";
 
 export interface SpeedTestMetrics {
 	phase: SpeedTestPhase;

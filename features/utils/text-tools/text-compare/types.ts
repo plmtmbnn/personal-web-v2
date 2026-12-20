@@ -1,8 +1,5 @@
 export type TextComparisonMode =
-	| "side-by-side"
-	| "inline"
-	| "differences-only"
-	| "vocabulary";
+	"side-by-side" | "inline" | "differences-only" | "vocabulary";
 
 export type Granularity = "words" | "chars" | "lines" | "sentences";
 

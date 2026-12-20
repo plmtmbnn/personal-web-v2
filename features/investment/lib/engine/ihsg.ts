@@ -11,6 +11,7 @@ import {
 	linearRamp,
 	maSlopePct,
 	sma,
+	trailingHigh,
 } from "../indicators";
 
 function scoreIndexTrend(
@@ -49,6 +50,7 @@ export function scoreIhsg(
 	data: InvestmentCompassData,
 	thresholds: InvestmentThresholds,
 	globalRegime: MarketRegimeScore,
+	priorState?: MarketRegimeScore["state"],
 ): MarketRegimeScore {
 	const factors: RegimeFactor[] = [];
 	const contextFlags: string[] = [];
@@ -148,8 +150,14 @@ export function scoreIhsg(
 		items
 			.map((item) => {
 				const pts = data.markets.history?.[item.id]?.points ?? [];
-				if (pts.length === 0) return null;
-				const price = pts[pts.length - 1].c;
+				const liveQuote = data.markets.quotes[item.id]?.last;
+				const price =
+					liveQuote != null && Number.isFinite(liveQuote) && liveQuote > 0
+						? liveQuote
+						: pts.length > 0
+							? pts[pts.length - 1].c
+							: null;
+				if (price == null) return null;
 				const ma50 = sma(pts, 50);
 				if (ma50 == null) return null;
 				const dist = distancePct(price, ma50);
@@ -488,7 +496,12 @@ export function scoreIhsg(
 				)
 			: 50;
 
-	const { state, tone } = determineState(compositeScore, coverage, thresholds);
+	const { state, tone } = determineState(
+		compositeScore,
+		coverage,
+		thresholds,
+		priorState,
+	);
 
 	let headline = "IHSG consolidating in mixed regime";
 	let diagnosis =
@@ -555,9 +568,14 @@ export function scoreIhsg(
 		trendScore,
 		coverage,
 		thresholds,
+		priorState,
 	);
 
-	const dd = drawdownFromHigh(ihsgPrice, ihsgQuote?.high52w ?? null);
+	const historyHigh52w = trailingHigh(ihsgHistory, 252);
+	const effectiveHigh52w =
+		Math.max(ihsgQuote?.high52w ?? 0, historyHigh52w ?? 0, ihsgPrice ?? 0) ||
+		null;
+	const dd = drawdownFromHigh(ihsgPrice, effectiveHigh52w);
 	let valuationState: "accumulation" | "fair" | "distribution" | "neutral" =
 		"neutral";
 	let valuationScore = 50;

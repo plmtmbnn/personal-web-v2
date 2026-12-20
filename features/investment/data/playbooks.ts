@@ -9,7 +9,13 @@ import {
 	DEFAULT_THRESHOLDS,
 	type InvestmentThresholds,
 } from "../config/thresholds";
-import { distancePct, sma, weeklySma } from "../lib/indicators";
+import {
+	checkVolatilityExpansion,
+	distancePct,
+	sma,
+	trailingHigh,
+	weeklySma,
+} from "../lib/indicators";
 
 export interface PlaybookKeyLevel {
 	label: string;
@@ -31,6 +37,8 @@ export interface MarketPlaybookScript {
 	invalidation: string;
 	focusSectors: string[];
 	liveSummary?: string;
+	volatilityNotice?: string;
+	safeCarryNote?: string;
 	keyLevels?: PlaybookKeyLevel[];
 }
 
@@ -277,11 +285,26 @@ export function buildDynamicPlaybooks(
 
 	const ihsgQuote = data.markets.quotes.JKSE ?? data.markets.quotes.IHSG;
 	const ihsgPrice = ihsgQuote?.last ?? null;
-	const ihsgHigh52 = ihsgQuote?.high52w ?? null;
 	const ihsgHistory =
 		data.markets.history?.["^JKSE"]?.points ??
 		data.markets.history?.JKSE?.points ??
 		[];
+	const ihsgHigh52 =
+		Math.max(
+			ihsgQuote?.high52w ?? 0,
+			trailingHigh(ihsgHistory, 252) ?? 0,
+			ihsgPrice ?? 0,
+		) || null;
+	const ihsgVolExpansion = checkVolatilityExpansion(ihsgHistory);
+	const biRateSeries = data.markets.macro?.BI_POLICY_RATE?.data;
+	const latestBiRate =
+		biRateSeries && biRateSeries.length > 0
+			? biRateSeries[biRateSeries.length - 1].value
+			: null;
+	const ihsgSafeCarryNote =
+		(permissions.ihsg.mandate?.cashTargetPct ?? 0) >= 45 && latestBiRate != null
+			? `Safe bucket benchmark: BI policy rate ${latestBiRate.toFixed(2)}% (~${(latestBiRate * 0.9).toFixed(2)}% net after 10% SBN tax). Cash earns carry while waiting for high-conviction setups.`
+			: undefined;
 	const ihsgMa50 = sma(ihsgHistory, 50);
 	const ihsgMa200 = sma(ihsgHistory, 200);
 	const usdIdrPrice = data.markets.quotes.USDIDR?.last ?? null;
@@ -425,6 +448,10 @@ export function buildDynamicPlaybooks(
 
 	const btcPrice = data.markets.quotes.BTC?.last ?? null;
 	const btcHistory = data.markets.history?.["BTC-USD"]?.points ?? [];
+	const btcVolExpansion = checkVolatilityExpansion(btcHistory);
+	const ethPrice = data.markets.quotes.ETH?.last ?? null;
+	const ethHistory = data.markets.history?.["ETH-USD"]?.points ?? [];
+	const ethMa200 = sma(ethHistory, 200);
 	const btcMa50 = sma(btcHistory, 50);
 	const btcMa200 = sma(btcHistory, 200);
 	const btcMa200w = weeklySma(btcHistory, 200);
@@ -468,6 +495,13 @@ export function buildDynamicPlaybooks(
 			label: "BTC 200W MA",
 			value: `$${Math.round(btcMa200w).toLocaleString("en-US")}`,
 			tone: btcPrice != null && btcPrice >= btcMa200w ? "positive" : "caution",
+		});
+	}
+	if (ethMa200 != null) {
+		cryptoKeyLevels.push({
+			label: "ETH 200D MA",
+			value: `$${Math.round(ethMa200).toLocaleString("en-US")}`,
+			tone: ethPrice != null && ethPrice >= ethMa200 ? "positive" : "negative",
 		});
 	}
 	if (realizedFloor != null) {
@@ -540,6 +574,10 @@ export function buildDynamicPlaybooks(
 			invalidation: ihsgInvalidation,
 			focusSectors: ihsgFocusSectors,
 			liveSummary: ihsgLiveSummary,
+			volatilityNotice: ihsgVolExpansion.isExpanded
+				? "Expanded volatility detected (14D vol > 1.5x 90D baseline). Reduce position size; do not widen stop-losses."
+				: undefined,
+			safeCarryNote: ihsgSafeCarryNote,
 			keyLevels: ihsgKeyLevels.length > 0 ? ihsgKeyLevels : undefined,
 		},
 		crypto: {
@@ -553,6 +591,9 @@ export function buildDynamicPlaybooks(
 					: undefined,
 			invalidation: cryptoInvalidation,
 			liveSummary: cryptoLiveSummary,
+			volatilityNotice: btcVolExpansion.isExpanded
+				? "Expanded volatility detected (14D vol > 1.5x 90D baseline). Reduce position size; do not widen stop-losses."
+				: undefined,
 			keyLevels: cryptoKeyLevels.length > 0 ? cryptoKeyLevels : undefined,
 		},
 	};

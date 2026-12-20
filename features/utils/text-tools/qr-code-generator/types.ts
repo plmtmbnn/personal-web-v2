@@ -1,11 +1,5 @@
 export type PayloadType =
-	| "url"
-	| "text"
-	| "wifi"
-	| "vcard"
-	| "email"
-	| "sms"
-	| "crypto";
+	"url" | "text" | "wifi" | "vcard" | "email" | "sms" | "crypto";
 
 export interface WiFiPayload {
 	ssid: string;

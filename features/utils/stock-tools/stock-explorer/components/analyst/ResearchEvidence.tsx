@@ -65,6 +65,38 @@ export function ResearchEvidence({
 	const failedOrUnavailable = criteriaEntries.filter(
 		([, state]) => state !== "pass",
 	);
+	const isPartialHistory = item?.criteria.history === "unavailable";
+	const metricRows: Array<[string, string]> = item
+		? [
+				[
+					"SMA 50 / 150 / 200",
+					[item.sma50, item.sma150, item.sma200]
+						.map((x) =>
+							x == null ? "Unavailable" : Math.round(x).toLocaleString("id-ID"),
+						)
+						.join(" / "),
+				],
+				["SMA200 slope", fmtMetric(item.slope200Pct, "%")],
+				["52-week range position", fmtMetric(item.rangePositionPct, "%")],
+				["Multi-horizon RS vs IHSG", fmtMetric(item.relativeStrength, " pp")],
+				["Eligible-universe percentile", fmtMetric(item.percentile)],
+				["ATR(14)", fmtIdr(item.atr14)],
+				["Candle close range", fmtMetric(item.closeRangePct, "%")],
+				["Pivot / base stop", `${fmtIdr(item.pivot)} / ${fmtIdr(item.stop)}`],
+				[
+					"Contraction depths",
+					item.contractions.map((x) => fmtMetric(x, "%")).join(", ") ||
+						"Unavailable",
+				],
+				[
+					"Dry-up / breakout volume",
+					`${fmtMetric(item.volumeDryUp, "x")} / ${fmtMetric(item.breakoutVolume, "x")}`,
+				],
+			]
+		: [];
+	const visibleMetricRows = isPartialHistory
+		? metricRows.filter(([, value]) => !value.includes("Unavailable"))
+		: metricRows;
 
 	return (
 		<section
@@ -149,71 +181,53 @@ export function ResearchEvidence({
 						.
 					</p>
 
-					{failedOrUnavailable.length > 0 && (
-						<div className="space-y-1.5">
-							<p className="text-xs font-semibold text-slate-700">
-								Blocking or missing gates
+					{isPartialHistory ? (
+						<div className="rounded-xl border border-amber-200/90 border-l-4 border-l-amber-500 bg-white p-3.5 text-xs text-slate-700 space-y-1">
+							<p className="font-semibold text-amber-900">
+								Partial history ({item.sessions} / 260 usable sessions)
 							</p>
-							<div className="flex flex-wrap gap-1.5">
-								{failedOrUnavailable.map(([key, state]) => (
-									<span
-										key={key}
-										className={`rounded-md border px-2 py-1 text-xs font-medium ${
-											state === "fail"
-												? "border-rose-200 bg-rose-50 text-rose-800"
-												: "border-amber-200 bg-amber-50 text-amber-900"
-										}`}
-									>
-										{gateLabels[key] ?? key}: {state}
-									</span>
-								))}
-							</div>
+							<p className="leading-relaxed">
+								{item.reason} Trend template gates (SMA 150/200, 52-week range,
+								and relative strength rank) unlock automatically after the next
+								Yahoo Finance backfill sync.
+							</p>
 						</div>
+					) : (
+						failedOrUnavailable.length > 0 && (
+							<div className="space-y-1.5">
+								<p className="text-xs font-semibold text-slate-700">
+									Blocking or missing gates
+								</p>
+								<div className="flex flex-wrap gap-1.5">
+									{failedOrUnavailable.map(([key, state]) => (
+										<span
+											key={key}
+											className={`rounded-md border px-2 py-1 text-xs font-medium ${
+												state === "fail"
+													? "border-rose-200 bg-rose-50 text-rose-800"
+													: "border-amber-200 bg-amber-50 text-amber-900"
+											}`}
+										>
+											{gateLabels[key] ?? key}: {state}
+										</span>
+									))}
+								</div>
+							</div>
+						)
 					)}
 
-					<dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 text-xs tabular-nums sm:grid-cols-2">
-						{[
-							[
-								"SMA 50 / 150 / 200",
-								[item.sma50, item.sma150, item.sma200]
-									.map((x) =>
-										x == null
-											? "Unavailable"
-											: Math.round(x).toLocaleString("id-ID"),
-									)
-									.join(" / "),
-							],
-							["SMA200 slope", fmtMetric(item.slope200Pct, "%")],
-							["52-week range position", fmtMetric(item.rangePositionPct, "%")],
-							[
-								"Multi-horizon RS vs IHSG",
-								fmtMetric(item.relativeStrength, " pp"),
-							],
-							["Eligible-universe percentile", fmtMetric(item.percentile)],
-							["ATR(14)", fmtIdr(item.atr14)],
-							["Candle close range", fmtMetric(item.closeRangePct, "%")],
-							[
-								"Pivot / base stop",
-								`${fmtIdr(item.pivot)} / ${fmtIdr(item.stop)}`,
-							],
-							[
-								"Contraction depths",
-								item.contractions.map((x) => fmtMetric(x, "%")).join(", ") ||
-									"Unavailable",
-							],
-							[
-								"Dry-up / breakout volume",
-								`${fmtMetric(item.volumeDryUp, "x")} / ${fmtMetric(item.breakoutVolume, "x")}`,
-							],
-						].map(([key, value]) => (
-							<div key={key} className="border-b border-slate-100 pb-2">
-								<dt className="text-slate-600">{key}</dt>
-								<dd className="font-mono font-semibold text-slate-900 mt-0.5">
-									{value}
-								</dd>
-							</div>
-						))}
-					</dl>
+					{visibleMetricRows.length > 0 && (
+						<dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 text-xs tabular-nums sm:grid-cols-2">
+							{visibleMetricRows.map(([key, value]) => (
+								<div key={key} className="border-b border-slate-100 pb-2">
+									<dt className="text-slate-600">{key}</dt>
+									<dd className="font-mono font-semibold text-slate-900 mt-0.5">
+										{value}
+									</dd>
+								</div>
+							))}
+						</dl>
+					)}
 
 					<details className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 text-xs text-slate-700">
 						<summary className="flex min-h-11 cursor-pointer items-center font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-700">

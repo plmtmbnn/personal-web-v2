@@ -27,7 +27,10 @@ import { fetchFredSeries } from "@/services/market-data/fred";
 import { getOrFetchHistory } from "@/services/market-data/history";
 import { fetchStablecoinSupply30d } from "@/services/market-data/defillama";
 import { fetchOkxCryptoMetrics } from "@/services/market-data/okx";
-import { readIdxResearch } from "@/services/market-data/idx-research-store";
+import {
+	readIdxOutcomeSummary,
+	readIdxResearch,
+} from "@/services/market-data/idx-research-store";
 import { computeCompass } from "./lib/engine";
 import type {
 	MarketQuote,
@@ -448,7 +451,7 @@ async function getHistoryData(forceRefresh: boolean): Promise<{
 		{ symbol: "IDR=X", range: "2y", interval: "1d" },
 		{ symbol: "DX-Y.NYB", range: "1y", interval: "1d" },
 		{ symbol: "BTC-USD", range: "5y", interval: "1d" },
-		{ symbol: "ETH-USD", range: "6mo", interval: "1d" },
+		{ symbol: "ETH-USD", range: "1y", interval: "1d" },
 	];
 	const sectorSymbols = [
 		{ symbol: "BBCA.JK", range: "6mo", interval: "1d" }, // Financials bellwether
@@ -482,12 +485,6 @@ async function getHistoryData(forceRefresh: boolean): Promise<{
 	for (const r of results) {
 		if (r.status === "fulfilled") {
 			history[r.value.symbol] = r.value.series;
-			if (r.value.symbol === "^JKSE") {
-				history.JKSE = r.value.series;
-			}
-			if (r.value.symbol === "IDR=X") {
-				history.USDIDR = r.value.series;
-			}
 		}
 	}
 	return { history, sourceOk: coreOk && Object.keys(history).length > 0 };
@@ -781,6 +778,7 @@ export async function getInvestmentCompass(
 		cryptoOnChainResult,
 		ihsgFlowsResult,
 		idxResearchResult,
+		idxReplayResult,
 	] = await Promise.allSettled([
 		getCryptoFearAndGreedData(),
 		getMarketQuotes(forceRefresh, fetchFailures),
@@ -792,6 +790,9 @@ export async function getInvestmentCompass(
 		getIhsgFlowsData(forceRefresh && !idxAlreadySynced),
 		typeof readIdxResearch === "function"
 			? readIdxResearch().catch(() => null)
+			: Promise.resolve(null),
+		typeof readIdxOutcomeSummary === "function"
+			? readIdxOutcomeSummary().catch(() => null)
 			: Promise.resolve(null),
 	]);
 
@@ -827,6 +828,8 @@ export async function getInvestmentCompass(
 			: { data: null, sourceOk: false };
 	const idxResearch =
 		idxResearchResult.status === "fulfilled" ? idxResearchResult.value : null;
+	const idxReplayStats =
+		idxReplayResult.status === "fulfilled" ? idxReplayResult.value : null;
 
 	const vixQuote = quotesData.quotes.VIX ?? null;
 
@@ -873,6 +876,7 @@ export async function getInvestmentCompass(
 					netRAtCap: c.netRAtCap,
 					qualityScore: c.qualityScore,
 				})) ?? null,
+			idxReplayStats,
 		},
 		sources: {
 			vix: {
@@ -956,6 +960,33 @@ export async function getInvestmentCompass(
 		);
 		const priorRegime = previous?.engineOutput?.permissions.ihsg.mandate?.state;
 		if (previous && priorRegime && previous.engineOutput) {
+			let scores5dAgo:
+				| { global: number; ihsg: number; crypto: number }
+				| undefined;
+			try {
+				const rawRing = await redis.get<
+					| Record<string, { global: number; ihsg: number; crypto: number }>
+					| string
+				>("compass:regime:history:90d");
+				const ring =
+					typeof rawRing === "string"
+						? JSON.parse(rawRing)
+						: rawRing && typeof rawRing === "object"
+							? rawRing
+							: {};
+				const target5d = jakartaDate(
+					Date.parse(compassData.fetchedAt) - 5 * 86_400_000,
+				);
+				const priorKey = Object.keys(ring)
+					.sort()
+					.reverse()
+					.find((d) => d <= target5d && d < today);
+				if (priorKey && ring[priorKey]) {
+					scores5dAgo = ring[priorKey];
+				}
+			} catch {
+				// 5D ring lookup is opportunistic
+			}
 			compassData.previousSnapshot = {
 				asOf: previous.fetchedAt,
 				regime: priorRegime,
@@ -965,6 +996,7 @@ export async function getInvestmentCompass(
 					ihsg: previous.engineOutput.regimes.ihsg.score,
 					crypto: previous.engineOutput.regimes.crypto.score,
 				},
+				scores5dAgo,
 			};
 		}
 	} catch (error) {

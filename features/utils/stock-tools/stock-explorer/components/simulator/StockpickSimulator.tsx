@@ -28,11 +28,7 @@ interface StockpickSimulatorProps {
 }
 
 type SortOption =
-	| "pl-desc"
-	| "pl-asc"
-	| "peak-desc"
-	| "drawdown-asc"
-	| "recent";
+	"pl-desc" | "pl-asc" | "peak-desc" | "drawdown-asc" | "recent";
 
 export default function StockpickSimulator({
 	stocks,

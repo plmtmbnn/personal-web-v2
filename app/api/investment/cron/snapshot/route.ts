@@ -58,25 +58,58 @@ export async function GET(request: Request) {
 	try {
 		// 2. Refresh IDX stock summary & 10-day ring buffer from peoel-screener-py
 		const stockSync = await syncIdxStockSummary(true);
+		const research = stockSync.success
+			? await syncIdxResearch()
+			: { state: "waiting", reason: "IDX summary sync failed." };
 
-		// 3. Fetch fresh compass data
+		// 3. Fetch fresh compass data after research sync so snapshot includes today's breadth & VCP picks
 		const data = await getInvestmentCompass(true, true);
 
-		// 4. Generate today's date key (e.g. '2023-10-25')
+		// 4. Generate today's date key (e.g. '2026-12-20')
 		const today = jakartaDate(data.fetchedAt ?? Date.now());
 		const cacheKey = CACHE_KEYS.COMPASS_SNAPSHOT(today);
 
 		// 5. Save to Redis (7 day TTL, rolling window for weekly deltas)
 		const sevenDaysInSeconds = 7 * 24 * 60 * 60;
 		await redis.set(cacheKey, JSON.stringify(data), { ex: sevenDaysInSeconds });
-		const research = stockSync.success
-			? await syncIdxResearch()
-			: { state: "waiting", reason: "IDX summary sync failed." };
+
+		// Maintain compact 90-day regime score ring for 5D/20D trajectory deltas
+		if (data.engineOutput?.regimes) {
+			const ringKey = "compass:regime:history:90d";
+			try {
+				const rawRing = await redis.get<
+					| Record<string, { global: number; ihsg: number; crypto: number }>
+					| string
+				>(ringKey);
+				const ring =
+					typeof rawRing === "string"
+						? JSON.parse(rawRing)
+						: rawRing && typeof rawRing === "object"
+							? { ...rawRing }
+							: {};
+				ring[today] = {
+					global: data.engineOutput.regimes.global.score,
+					ihsg: data.engineOutput.regimes.ihsg.score,
+					crypto: data.engineOutput.regimes.crypto.score,
+				};
+				const keep = Object.keys(ring).sort().slice(-90);
+				const pruned: Record<
+					string,
+					{ global: number; ihsg: number; crypto: number }
+				> = {};
+				for (const d of keep) pruned[d] = ring[d];
+				await redis.set(ringKey, JSON.stringify(pruned));
+			} catch {
+				// Ring buffer update is best-effort
+			}
+		}
 
 		return NextResponse.json({
 			success: true,
 			message: `Snapshot recorded for ${today}`,
-			regime: data.sentiment.traditional?.fear_and_greed?.rating,
+			regime:
+				data.sentiment.traditional?.fear_and_greed?.rating ??
+				data.engineOutput?.regimes.ihsg.state,
 			stockSync,
 			research,
 			macroSync: await macroSync,

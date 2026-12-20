@@ -90,7 +90,7 @@ describe("GET /api/investment/cron/snapshot", () => {
 
 		expect(syncIdxStockSummary).toHaveBeenCalledWith(true);
 		expect(getInvestmentCompass).toHaveBeenCalledWith(true, true);
-		expect(redis.set).toHaveBeenCalledTimes(1);
+		expect(redis.set).toHaveBeenCalled();
 
 		expect(body.success).toBe(true);
 		expect(body.regime).toBe("greed");

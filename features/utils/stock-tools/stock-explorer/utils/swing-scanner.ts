@@ -18,7 +18,7 @@ const RESISTANCE_SESSIONS = 252;
 
 export function swingTradability(row: IDXStock | undefined) {
 	const remarks = row?.Remarks?.trim();
-	if (!row || !remarks || !/^[A-Z0-9-]{30}$/.test(remarks)) return "unknown";
+	if (!row || !remarks || !/^[A-Z0-9-]{20,40}$/.test(remarks)) return "unknown";
 	// The IDX summary ends its special-notation flags with X for the Watchlist Board.
 	if (remarks.endsWith("X")) return "blocked";
 	const quantities = [
@@ -311,6 +311,7 @@ export function buildSwingScan(
 			.sort(
 				(a, b) =>
 					(b.percentile ?? 0) - (a.percentile ?? 0) ||
+					(b.foreignNet5d ?? 0) - (a.foreignNet5d ?? 0) ||
 					a.distanceToPivotPct - b.distanceToPivotPct ||
 					(a.volumeDryUp ?? 9) - (b.volumeDryUp ?? 9) ||
 					a.symbol.localeCompare(b.symbol),

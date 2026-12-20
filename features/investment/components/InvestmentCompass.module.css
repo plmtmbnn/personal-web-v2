@@ -1,5 +1,5 @@
-/* Hallmark: shape: app screen; genre: modern-minimal; theme: project */
-/* Critique: retain the market data hierarchy and clear keyboard navigation. */
+/* Hallmark: shape: app screen; genre: modern-minimal; theme: project; redesign: polish */
+/* Critique: align section order with jump pills, keep keyboard focus clearance and reduced motion. */
 
 :global(html):has(.screen):focus-within {
 	scroll-behavior: auto;

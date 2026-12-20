@@ -24,11 +24,7 @@ interface DeepDiveWorkstationProps {
 }
 
 type WorkstationTab =
-	| "setups"
-	| "bandar"
-	| "orderflow"
-	| "trajectory"
-	| "levels";
+	"setups" | "bandar" | "orderflow" | "trajectory" | "levels";
 
 export default function DeepDiveWorkstation({
 	response,

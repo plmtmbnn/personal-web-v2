@@ -25,16 +25,10 @@ export const MAX_RATE_LIMIT_RETRIES = 5;
 const DEFAULT_RETRY_MS = 10_000;
 
 export type StopReason =
-	| "empty"
-	| "cap"
-	| "cancelled"
-	| "error"
-	| "stalled"
-	| "caught_up";
+	"empty" | "cap" | "cancelled" | "error" | "stalled" | "caught_up";
 
 export type FetchPageResult =
-	| RunningTrade[]
-	| { trades: RunningTrade[]; isOpenMarket?: boolean };
+	RunningTrade[] | { trades: RunningTrade[]; isOpenMarket?: boolean };
 
 export interface CollectResult {
 	trades: RunningTrade[];

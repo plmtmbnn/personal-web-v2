@@ -65,10 +65,7 @@ export interface CryptoFearAndGreedResponse {
 export type Tone = "positive" | "neutral" | "caution" | "negative";
 
 export type FactorCategory =
-	| "momentum"
-	| "breadth"
-	| "volatility"
-	| "safe_haven";
+	"momentum" | "breadth" | "volatility" | "safe_haven";
 
 export interface FactorItem {
 	key: keyof FearAndGreedData;
@@ -78,11 +75,7 @@ export interface FactorItem {
 }
 
 export type TrendKey =
-	| "near_high"
-	| "uptrend"
-	| "range"
-	| "correction"
-	| "bear";
+	"near_high" | "uptrend" | "range" | "correction" | "bear";
 
 export interface TrendTag {
 	key: TrendKey;
@@ -200,6 +193,14 @@ export interface InvestmentCompassData {
 			netRAtCap: number;
 			qualityScore?: number;
 		}> | null;
+		idxReplayStats?: {
+			sampleSize: number;
+			winRatePct: number;
+			avgWinR: number;
+			avgLossR: number;
+			expectancyR: number;
+			asOfSession: string;
+		} | null;
 	};
 	sources: Record<string, SourceStatus>;
 	fetchedAt: string;
@@ -213,6 +214,11 @@ export interface InvestmentCompassData {
 			ihsg: number;
 			crypto: number;
 		};
+		scores5dAgo?: {
+			global: number;
+			ihsg: number;
+			crypto: number;
+		};
 	};
 	engineOutput?: CompassOutput;
 }
@@ -220,18 +226,10 @@ export interface InvestmentCompassData {
 // Decision engine and regime models
 
 export type RegimeState =
-	| "risk_on"
-	| "selective"
-	| "defensive"
-	| "stress"
-	| "insufficient";
+	"risk_on" | "selective" | "defensive" | "stress" | "insufficient";
 
 export type LeadingBias =
-	| "early_recovery"
-	| "tailwind"
-	| "early_warning"
-	| "headwind"
-	| "mixed";
+	"early_recovery" | "tailwind" | "early_warning" | "headwind" | "mixed";
 
 export interface LeadingSignalItem {
 	key: string;
@@ -293,15 +291,14 @@ export interface MarketRegimeScore {
 }
 
 export type ActionPermission =
-	| "allowed"
-	| "selective"
-	| "not_allowed"
-	| "paused";
+	"allowed" | "selective" | "not_allowed" | "paused";
 
 export interface SizingMandateDetails {
 	riskCapitalBase?: "allocated_trading_bucket";
 	tradingAllocationPct?: number;
 	maxRiskPerTradePct: number;
+	effectiveRiskPerTradePct?: number;
+	eventRiskHaircut?: boolean;
 	maxPortfolioExposurePct: number;
 	cashTargetPct: number;
 	isTradingLocked: boolean;
@@ -327,6 +324,10 @@ export interface PermissionsMatrixData {
 	ihsgSectorGates: string[];
 	globalStressActive: boolean;
 	correlationWarning?: string | null;
+	correlation30d?: {
+		ihsgBtc: number | null;
+		btcSpx: number | null;
+	};
 	summaryNotes: string[];
 }
 

@@ -424,3 +424,74 @@ export function seriesDelta(
 		date: latest.date,
 	};
 }
+
+/**
+ * Maximum close over the trailing N observations (or all available points if fewer).
+ */
+export function trailingHigh(
+	points: PricePointLike[],
+	lookback = 252,
+): number | null {
+	if (!points || points.length === 0 || lookback <= 0) return null;
+	const slice = points.slice(-lookback);
+	let high = -Infinity;
+	for (const pt of slice) {
+		if (Number.isFinite(pt.c) && pt.c > high) high = pt.c;
+	}
+	return high > 0 ? high : null;
+}
+
+/**
+ * Pearson correlation of aligned daily log returns over the trailing lookback window.
+ */
+export function rollingCorrelation(
+	seriesA: PricePointLike[],
+	seriesB: PricePointLike[],
+	lookback = 30,
+	minOverlap = 20,
+): number | null {
+	if (!seriesA?.length || !seriesB?.length || lookback < 5) return null;
+	const toDay = (t: number) =>
+		Math.floor((t < 1e11 ? t * 1000 : t) / 86_400_000);
+	const mapA = new Map<number, number>();
+	for (const p of seriesA) {
+		if (p.t != null && Number.isFinite(p.c) && p.c > 0)
+			mapA.set(toDay(p.t), p.c);
+	}
+	const aligned: Array<[number, number]> = [];
+	const mapB = new Map<number, number>();
+	for (const p of seriesB) {
+		if (p.t != null && Number.isFinite(p.c) && p.c > 0)
+			mapB.set(toDay(p.t), p.c);
+	}
+	const days = [...mapA.keys()]
+		.filter((d) => mapB.has(d))
+		.sort((a, b) => a - b)
+		.slice(-(lookback + 1));
+	for (const d of days) {
+		aligned.push([mapA.get(d)!, mapB.get(d)!]);
+	}
+	if (aligned.length < minOverlap + 1) return null;
+	const retA: number[] = [];
+	const retB: number[] = [];
+	for (let i = 1; i < aligned.length; i++) {
+		retA.push(Math.log(aligned[i][0] / aligned[i - 1][0]));
+		retB.push(Math.log(aligned[i][1] / aligned[i - 1][1]));
+	}
+	const n = retA.length;
+	const meanA = retA.reduce((s, v) => s + v, 0) / n;
+	const meanB = retB.reduce((s, v) => s + v, 0) / n;
+	let num = 0;
+	let denA = 0;
+	let denB = 0;
+	for (let i = 0; i < n; i++) {
+		const da = retA[i] - meanA;
+		const db = retB[i] - meanB;
+		num += da * db;
+		denA += da * da;
+		denB += db * db;
+	}
+	const denom = Math.sqrt(denA * denB);
+	if (!Number.isFinite(denom) || denom <= 0) return null;
+	return Number(Math.max(-1, Math.min(1, num / denom)).toFixed(2));
+}

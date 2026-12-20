@@ -3,8 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 
 export type NotificationPermissionStatus =
-	| NotificationPermission
-	| "unsupported";
+	NotificationPermission | "unsupported";
 
 export const useNotification = () => {
 	const [permission, setPermission] =

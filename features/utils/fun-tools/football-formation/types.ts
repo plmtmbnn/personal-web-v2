@@ -22,13 +22,7 @@ export interface PlayerDraft {
 }
 
 export type StandardFormationKey =
-	| "4-3-3"
-	| "4-2-3-1"
-	| "4-4-2"
-	| "3-5-2"
-	| "3-4-3"
-	| "5-3-2"
-	| "4-1-2-1-2";
+	"4-3-3" | "4-2-3-1" | "4-4-2" | "3-5-2" | "3-4-3" | "5-3-2" | "4-1-2-1-2";
 
 export type FormationKey = StandardFormationKey | (string & {});
 
@@ -42,10 +36,7 @@ export interface FormationDefinition {
 }
 
 export type PitchTheme =
-	| "classic-emerald"
-	| "night-floodlight"
-	| "tactical-slate"
-	| "chalkboard";
+	"classic-emerald" | "night-floodlight" | "tactical-slate" | "chalkboard";
 
 export interface PitchThemeConfig {
 	id: PitchTheme;

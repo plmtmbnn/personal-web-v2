@@ -5,12 +5,18 @@ export function determineState(
 	score: number,
 	coverage: number,
 	thresholds: InvestmentThresholds,
+	priorState?: RegimeState,
 ): { state: RegimeState; tone: Tone } {
 	if (coverage < thresholds.scoring.minCoveragePartial) {
 		return { state: "insufficient", tone: "neutral" };
 	}
 
-	if (score >= thresholds.scoring.riskOnMin) {
+	// Asymmetric hysteresis: fast downgrade, +2 buffer to upgrade into risk_on
+	const upgradeMin =
+		priorState && priorState !== "risk_on" && priorState !== "insufficient"
+			? thresholds.scoring.riskOnMin + 2
+			: thresholds.scoring.riskOnMin;
+	if (score >= upgradeMin) {
 		return { state: "risk_on", tone: "positive" };
 	}
 	if (score >= thresholds.scoring.selectiveMin) {

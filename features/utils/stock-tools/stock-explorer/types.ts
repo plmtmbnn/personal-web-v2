@@ -163,11 +163,7 @@ export type OpportunityCategory =
 
 export type TurnoverTier = "Illiquid" | "Low" | "Mid" | "High" | "Mega";
 export type AutoRejectionStatus =
-	| "ARA"
-	| "Near ARA"
-	| "ARB"
-	| "Near ARB"
-	| "Normal";
+	"ARA" | "Near ARA" | "ARB" | "Near ARB" | "Normal";
 
 export interface ProcessedStock extends IDXStock {
 	RelativeStrength?: number | null;

@@ -1,4 +1,5 @@
 import { getJakartaDateString as getTaskDateString } from "@/features/tasks/dates";
+import { redis } from "@/lib/core/redis";
 import { createAdminClient } from "@/lib/core/supabase-server";
 import { getInvestmentCompass } from "@/features/investment/actions";
 import { notificationDispatcher } from "./dispatcher";
@@ -388,11 +389,33 @@ export async function runRegimeAlerts() {
 		`<b>Executive Posture</b>: ${escapeHtml(engine.regimes.global.headline)}`,
 	);
 
+	const todayJakarta = getJakartaDateString(now);
+	const dedupKey = "compass:telegram:last-dispatch";
+	const dispatchSignature = [
+		todayJakarta,
+		engine.regimes.global.state,
+		engine.permissions.ihsg.mandate?.state ?? engine.regimes.ihsg.state,
+		engine.permissions.crypto.mandate?.state ?? engine.regimes.crypto.state,
+	].join(":");
+	try {
+		const lastSignature = await redis.get<string>(dedupKey);
+		if (lastSignature === dispatchSignature) {
+			console.log(
+				"[Cron] Duplicate regime briefing skipped:",
+				dispatchSignature,
+			);
+			return;
+		}
+	} catch {
+		// Continue dispatch if Redis check fails
+	}
+
 	const payload = {
 		title: "Investment Compass • Daily Briefing",
 		body: sections.join("\n"),
 	};
 
 	await notificationDispatcher.dispatch(payload);
+	await redis.set(dedupKey, dispatchSignature, { ex: 86_400 }).catch(() => {});
 	console.log("[Cron] Regime alerts complete.");
 }

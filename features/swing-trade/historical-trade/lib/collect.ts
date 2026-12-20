@@ -12,12 +12,7 @@ export const MAX_RATE_LIMIT_RETRIES = 5;
 const DEFAULT_RETRY_MS = 5_000;
 
 export type StopReason =
-	| "complete"
-	| "empty"
-	| "cap"
-	| "cancelled"
-	| "error"
-	| "stalled";
+	"complete" | "empty" | "cap" | "cancelled" | "error" | "stalled";
 
 export interface CollectHistoricalResult {
 	results: HistoricalTradeResult[];

@@ -271,7 +271,11 @@ export function currentMarketInputs(
 				(current("idxFlows", "session") || !data.sources.idxFlows?.evidence)
 					? markets.idxResearchBreadth
 					: null,
-			idxSwingPicks: markets.idxSwingPicks ?? null,
+			idxSwingPicks:
+				markets.idxSwingPicks &&
+				(current("idxFlows", "session") || !data.sources.idxFlows?.evidence)
+					? markets.idxSwingPicks
+					: null,
 		},
 	};
 }

@@ -13,6 +13,8 @@ import {
 	weeklySma,
 	returnZScore,
 	seriesDelta,
+	trailingHigh,
+	rollingCorrelation,
 } from "../indicators";
 
 describe("Investment Indicators", () => {
@@ -149,5 +151,20 @@ describe("Investment Indicators", () => {
 		const zLive = returnZScore(calmPts, 20, -2.5);
 		expect(zLive).not.toBeNull();
 		expect(zLive!).toBeLessThan(-2.0);
+	});
+
+	it("computes trailingHigh and rollingCorrelation on aligned daily points", () => {
+		const ptsA = Array.from({ length: 35 }, (_, i) => ({
+			t: 1700000000 + i * 86400,
+			c: 100 + i * 2 + (i % 3 === 0 ? 5 : -2),
+		}));
+		const ptsB = ptsA.map((p) => ({ t: p.t, c: p.c * 10 }));
+		expect(trailingHigh(ptsA, 10)).toBe(
+			Math.max(...ptsA.slice(-10).map((p) => p.c)),
+		);
+		expect(rollingCorrelation(ptsA, ptsB, 30)).toBe(1);
+		expect(
+			rollingCorrelation(ptsA.slice(0, 5), ptsB.slice(0, 5), 30),
+		).toBeNull();
 	});
 });

@@ -7,11 +7,7 @@ import { ENV_GLOBAL } from "@/lib/core/env";
 export type AuthMode = "login_only" | "pin_only" | "serial" | "disabled";
 
 export type AuthStatus =
-	| "authorized"
-	| "unauthenticated"
-	| "needs_pin"
-	| "forbidden"
-	| "disabled";
+	"authorized" | "unauthenticated" | "needs_pin" | "forbidden" | "disabled";
 
 export interface AuthSession {
 	sessionId: string;

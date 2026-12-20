@@ -1,9 +1,5 @@
 export type CronFieldType =
-	| "minute"
-	| "hour"
-	| "dayOfMonth"
-	| "month"
-	| "dayOfWeek";
+	"minute" | "hour" | "dayOfMonth" | "month" | "dayOfWeek";
 
 export interface CronValidationResult {
 	isValid: boolean;

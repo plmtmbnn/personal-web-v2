@@ -1,11 +1,7 @@
 export type TaskPriority = "LOW" | "MEDIUM" | "HIGH";
 export type TaskRecurrence = "none" | "daily" | "weekly" | "monthly";
 export type TaskStatus =
-	| "todo"
-	| "in_progress"
-	| "done"
-	| "blocked"
-	| "cancelled";
+	"todo" | "in_progress" | "done" | "blocked" | "cancelled";
 export type TaskViewTab = "agenda" | "analytics" | "review";
 
 export interface Task {

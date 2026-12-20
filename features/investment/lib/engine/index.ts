@@ -16,7 +16,14 @@ import {
 	getUpcomingEvents,
 	getCriticalPreAlerts,
 } from "../../data/events";
-import { downsideRealizedVol, getHalvingCyclePhase, sma } from "../indicators";
+import {
+	downsideRealizedVol,
+	drawdownFromHigh,
+	getHalvingCyclePhase,
+	rollingCorrelation,
+	sma,
+	trailingHigh,
+} from "../indicators";
 import { enforceEvidence, MODEL_VERSION } from "./evidence";
 import { getStateLabel } from "./states";
 import {
@@ -33,15 +40,44 @@ export function computeCompass(
 	if (!Number.isFinite(asOf.getTime()))
 		throw new Error("Compass assessment time is invalid");
 	const data = currentMarketInputs(input);
+	const priorAgeMs = data.previousSnapshot?.asOf
+		? asOf.getTime() - Date.parse(data.previousSnapshot.asOf)
+		: Infinity;
+	const hasFreshPrior =
+		Number.isFinite(priorAgeMs) &&
+		priorAgeMs >= 0 &&
+		priorAgeMs <= 48 * 3_600_000;
+	const priorIhsgState = hasFreshPrior
+		? data.previousSnapshot?.regime
+		: undefined;
+	const priorGlobalScore = hasFreshPrior
+		? data.previousSnapshot?.scores?.global
+		: undefined;
+	const priorGlobalState =
+		priorGlobalScore != null
+			? priorGlobalScore >= thresholds.scoring.riskOnMin
+				? "risk_on"
+				: "selective"
+			: undefined;
+
 	// 1. Score Global Macro Liquidity
 	const globalRegime = enforceEvidence(
 		scoreGlobalLiquidity(data, thresholds),
 		thresholds,
 	);
+	if (
+		priorGlobalState &&
+		priorGlobalState !== "risk_on" &&
+		globalRegime.state === "risk_on" &&
+		globalRegime.score < thresholds.scoring.riskOnMin + 2
+	) {
+		globalRegime.state = "selective";
+		globalRegime.tone = "neutral";
+	}
 
 	// 2. Score IHSG (takes global score as carry-in weight)
 	const ihsgRegime = enforceEvidence(
-		scoreIhsg(data, thresholds, globalRegime),
+		scoreIhsg(data, thresholds, globalRegime, priorIhsgState),
 		thresholds,
 		globalRegime,
 	);
@@ -107,6 +143,26 @@ export function computeCompass(
 			? (btcDominance * totalMcap) / (totalMcap - stableSupply)
 			: null;
 
+	const upcomingEvents = getUpcomingEvents(60, undefined, asOf);
+	const criticalPreAlerts = getCriticalPreAlerts(upcomingEvents, asOf);
+	const ihsgQuote = data.markets.quotes.JKSE ?? data.markets.quotes.IHSG;
+	const ihsgPrice = ihsgQuote?.last ?? null;
+	const effectiveIhsgHigh =
+		Math.max(
+			ihsgQuote?.high52w ?? 0,
+			trailingHigh(ihsgHistory, 252) ?? 0,
+			ihsgPrice ?? 0,
+		) || null;
+	const ihsgDrawdownPct = drawdownFromHigh(ihsgPrice, effectiveIhsgHigh);
+	const spxHistory = data.markets.history?.["^GSPC"]?.points ?? [];
+	const correlation30d = {
+		ihsgBtc: rollingCorrelation(ihsgHistory, btcHistory, 30),
+		btcSpx:
+			spxHistory.length >= 21
+				? rollingCorrelation(btcHistory, spxHistory, 30)
+				: null,
+	};
+
 	// 5. Derive Centralized Permissions Matrix
 	const permissions = derivePermissions(
 		globalRegime,
@@ -120,6 +176,9 @@ export function computeCompass(
 			adjustedBtcDominance,
 			btcAbove200Ma: btcAbove200,
 			ethBtcAbove50Ma,
+			ihsgDrawdownPct,
+			imminentCriticalEvents: criticalPreAlerts,
+			correlation30d,
 			commodityQuotes: {
 				oilBrentChangePct: data.markets.quotes.OIL_BRENT?.changePct ?? null,
 				goldChangePct: data.markets.quotes.GOLD?.changePct ?? null,
@@ -164,8 +223,6 @@ export function computeCompass(
 
 	// 8. Static & Cycle Context
 	const activeSeasonality = getActiveSeasonality(asOf);
-	const upcomingEvents = getUpcomingEvents(60, undefined, asOf);
-	const criticalPreAlerts = getCriticalPreAlerts(upcomingEvents, asOf);
 	const halvingCycle = getHalvingCyclePhase(asOf);
 
 	const dailyBrief = {

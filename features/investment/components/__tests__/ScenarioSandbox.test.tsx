@@ -283,7 +283,7 @@ describe("ScenarioSandbox Component", () => {
 		);
 
 		const sliders = container.querySelectorAll('input[type="range"]');
-		expect(sliders.length).toBe(4);
+		expect(sliders.length).toBe(7);
 
 		// Verify accessibility aria-labels
 		expect(sliders[0].getAttribute("aria-label")).toBe(

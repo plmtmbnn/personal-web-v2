@@ -30,12 +30,20 @@ export default function ScenarioSandbox({
 	const defaultBtcPrice = data.markets.quotes.BTC?.last ?? 88000;
 	const defaultIhsgPrice =
 		data.markets.quotes.JKSE?.last ?? data.markets.quotes.IHSG?.last ?? 7200;
+	const defaultVix = data.markets.quotes.VIX?.last ?? 16.0;
+	const defaultHySpread =
+		data.markets.macro?.BAMLH0A0HYM2?.data?.at(-1)?.value ?? 3.5;
+	const defaultRealYield =
+		data.markets.macro?.DFII10?.data?.at(-1)?.value ?? 1.5;
 
 	// Simulation states
 	const [dxy, setDxy] = useState<number>(defaultDxy);
 	const [usdIdr, setUsdIdr] = useState<number>(defaultUsdIdr);
 	const [btcPrice, setBtcPrice] = useState<number>(defaultBtcPrice);
 	const [ihsgPrice, setIhsgPrice] = useState<number>(defaultIhsgPrice);
+	const [vix, setVix] = useState<number>(defaultVix);
+	const [hySpread, setHySpread] = useState<number>(defaultHySpread);
+	const [realYield, setRealYield] = useState<number>(defaultRealYield);
 	const [isOpen, setIsOpen] = useState<boolean>(initialOpen);
 
 	// Check if simulated parameters have deviated from live data
@@ -43,7 +51,10 @@ export default function ScenarioSandbox({
 		dxy !== defaultDxy ||
 		usdIdr !== defaultUsdIdr ||
 		btcPrice !== defaultBtcPrice ||
-		ihsgPrice !== defaultIhsgPrice;
+		ihsgPrice !== defaultIhsgPrice ||
+		vix !== defaultVix ||
+		hySpread !== defaultHySpread ||
+		realYield !== defaultRealYield;
 
 	// Reset all sliders back to live telemetry
 	const handleReset = () => {
@@ -51,6 +62,9 @@ export default function ScenarioSandbox({
 		setUsdIdr(defaultUsdIdr);
 		setBtcPrice(defaultBtcPrice);
 		setIhsgPrice(defaultIhsgPrice);
+		setVix(defaultVix);
+		setHySpread(defaultHySpread);
+		setRealYield(defaultRealYield);
 	};
 
 	// Presets for rapid stress-testing
@@ -60,16 +74,25 @@ export default function ScenarioSandbox({
 			setUsdIdr(15100);
 			setBtcPrice(105000);
 			setIhsgPrice(7800);
+			setVix(13.5);
+			setHySpread(3.0);
+			setRealYield(0.8);
 		} else if (preset === "hawkish") {
 			setDxy(108.0);
 			setUsdIdr(17200);
 			setBtcPrice(54000);
 			setIhsgPrice(6600);
+			setVix(32.0);
+			setHySpread(5.6);
+			setRealYield(2.5);
 		} else if (preset === "floor") {
 			setDxy(103.0);
 			setUsdIdr(15900);
 			setBtcPrice(42000);
 			setIhsgPrice(6100);
+			setVix(24.0);
+			setHySpread(4.4);
+			setRealYield(1.8);
 		}
 	};
 
@@ -172,11 +195,24 @@ export default function ScenarioSandbox({
 				? Number(((liveMvrv * btcPrice) / defaultBtcPrice).toFixed(2))
 				: liveMvrv;
 
+		const simMacro = { ...data.markets.macro };
+		if (simMacro.BAMLH0A0HYM2?.data?.length) {
+			const rows = [...simMacro.BAMLH0A0HYM2.data];
+			rows[rows.length - 1] = { ...rows[rows.length - 1], value: hySpread };
+			simMacro.BAMLH0A0HYM2 = { ...simMacro.BAMLH0A0HYM2, data: rows };
+		}
+		if (simMacro.DFII10?.data?.length) {
+			const rows = [...simMacro.DFII10.data];
+			rows[rows.length - 1] = { ...rows[rows.length - 1], value: realYield };
+			simMacro.DFII10 = { ...simMacro.DFII10, data: rows };
+		}
+
 		// Deep clone data structures for simulation
 		const simulatedData: InvestmentCompassData = {
 			...data,
 			markets: {
 				...data.markets,
+				macro: simMacro,
 				history: simulatedHistory,
 				cryptoOnChain: data.markets.cryptoOnChain
 					? {
@@ -186,11 +222,27 @@ export default function ScenarioSandbox({
 					: data.markets.cryptoOnChain,
 				quotes: {
 					...data.markets.quotes,
+					...(data.markets.quotes.VIX
+						? {
+								VIX: {
+									...data.markets.quotes.VIX,
+									last: vix,
+									changePct:
+										defaultVix > 0
+											? ((vix - defaultVix) / defaultVix) * 100
+											: 0,
+								},
+							}
+						: {}),
 					...(simEido != null && data.markets.quotes.EIDO
 						? {
 								EIDO: {
 									...data.markets.quotes.EIDO,
 									last: simEido,
+									changePct:
+										liveEido && liveEido > 0
+											? ((simEido - liveEido) / liveEido) * 100
+											: data.markets.quotes.EIDO.changePct,
 								},
 							}
 						: {}),
@@ -199,6 +251,10 @@ export default function ScenarioSandbox({
 								DXY: {
 									...data.markets.quotes.DXY,
 									last: dxy,
+									changePct:
+										defaultDxy > 0
+											? ((dxy - defaultDxy) / defaultDxy) * 100
+											: 0,
 								},
 							}
 						: {}),
@@ -207,6 +263,10 @@ export default function ScenarioSandbox({
 								USDIDR: {
 									...data.markets.quotes.USDIDR,
 									last: usdIdr,
+									changePct:
+										defaultUsdIdr > 0
+											? ((usdIdr - defaultUsdIdr) / defaultUsdIdr) * 100
+											: 0,
 								},
 							}
 						: {}),
@@ -215,6 +275,10 @@ export default function ScenarioSandbox({
 								BTC: {
 									...data.markets.quotes.BTC,
 									last: btcPrice,
+									changePct:
+										defaultBtcPrice > 0
+											? ((btcPrice - defaultBtcPrice) / defaultBtcPrice) * 100
+											: 0,
 								},
 							}
 						: {}),
@@ -223,6 +287,15 @@ export default function ScenarioSandbox({
 								JKSE: {
 									...data.markets.quotes.JKSE,
 									last: ihsgPrice,
+									high52w: Math.max(
+										data.markets.quotes.JKSE.high52w ?? 0,
+										ihsgPrice,
+									),
+									changePct:
+										defaultIhsgPrice > 0
+											? ((ihsgPrice - defaultIhsgPrice) / defaultIhsgPrice) *
+												100
+											: 0,
 								},
 							}
 						: {}),
@@ -231,6 +304,15 @@ export default function ScenarioSandbox({
 								IHSG: {
 									...data.markets.quotes.IHSG,
 									last: ihsgPrice,
+									high52w: Math.max(
+										data.markets.quotes.IHSG.high52w ?? 0,
+										ihsgPrice,
+									),
+									changePct:
+										defaultIhsgPrice > 0
+											? ((ihsgPrice - defaultIhsgPrice) / defaultIhsgPrice) *
+												100
+											: 0,
 								},
 							}
 						: {}),
@@ -239,7 +321,21 @@ export default function ScenarioSandbox({
 		};
 
 		return computeCompass(simulatedData);
-	}, [data, dxy, usdIdr, btcPrice, ihsgPrice]);
+	}, [
+		data,
+		dxy,
+		usdIdr,
+		btcPrice,
+		ihsgPrice,
+		vix,
+		hySpread,
+		realYield,
+		defaultDxy,
+		defaultUsdIdr,
+		defaultBtcPrice,
+		defaultIhsgPrice,
+		defaultVix,
+	]);
 
 	const getStateBadge = (state: string) => {
 		switch (state) {
@@ -284,8 +380,8 @@ export default function ScenarioSandbox({
 						)}
 					</div>
 					<p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-						See how market conditions change under hypothetical rate, currency
-						and price changes.
+						Test how market regimes change under hypothetical dollar, FX, price,
+						credit spread, and volatility shocks.
 					</p>
 				</div>
 
@@ -467,6 +563,76 @@ export default function ScenarioSandbox({
 						</div>
 					</div>
 
+					{/* Advanced Macro Credit & Volatility Shocks */}
+					<details className="group border-t border-slate-100 pt-2">
+						<summary className="min-h-11 cursor-pointer py-2 text-xs font-bold text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900">
+							Advanced credit and volatility shocks (VIX, HY spread, 10Y real
+							yield)
+						</summary>
+						<div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 pb-1">
+							<div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/70 space-y-3">
+								<div className="flex items-center justify-between gap-2">
+									<span className="text-xs font-bold text-slate-700">
+										CBOE VIX
+									</span>
+									<span className="text-sm font-bold tabular-nums text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200/80">
+										{vix.toFixed(1)}
+									</span>
+								</div>
+								<input
+									type="range"
+									aria-label="Simulated CBOE VIX"
+									min="10"
+									max="50"
+									step="0.5"
+									value={vix}
+									onChange={(e) => setVix(parseFloat(e.target.value))}
+									className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-900"
+								/>
+							</div>
+							<div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/70 space-y-3">
+								<div className="flex items-center justify-between gap-2">
+									<span className="text-xs font-bold text-slate-700">
+										HY OAS Spread
+									</span>
+									<span className="text-sm font-bold tabular-nums text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200/80">
+										{hySpread.toFixed(2)}%
+									</span>
+								</div>
+								<input
+									type="range"
+									aria-label="Simulated High-Yield OAS Spread"
+									min="2.5"
+									max="8.0"
+									step="0.1"
+									value={hySpread}
+									onChange={(e) => setHySpread(parseFloat(e.target.value))}
+									className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-900"
+								/>
+							</div>
+							<div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/70 space-y-3">
+								<div className="flex items-center justify-between gap-2">
+									<span className="text-xs font-bold text-slate-700">
+										10Y Real Yield
+									</span>
+									<span className="text-sm font-bold tabular-nums text-slate-900 bg-white px-2.5 py-1 rounded-lg border border-slate-200/80">
+										{realYield.toFixed(2)}%
+									</span>
+								</div>
+								<input
+									type="range"
+									aria-label="Simulated US 10Y Real Yield"
+									min="-0.5"
+									max="3.5"
+									step="0.1"
+									value={realYield}
+									onChange={(e) => setRealYield(parseFloat(e.target.value))}
+									className="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-slate-900"
+								/>
+							</div>
+						</div>
+					</details>
+
 					{/* Simulated Regime Impact Cards */}
 					<div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 pt-2">
 						{/* Global Macro Delta */}
@@ -622,7 +788,9 @@ export default function ScenarioSandbox({
 						<div className="flex items-center gap-2.5">
 							<div className="w-7 h-7 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center shrink-0 shadow-2xs">
 								{simulatedOutput.permissions.altcoins.swing.status ===
-								"allowed" ? (
+									"allowed" ||
+								simulatedOutput.permissions.altcoins.swing.status ===
+									"selective" ? (
 									<Unlock className="w-3.5 h-3.5 text-emerald-700" />
 								) : (
 									<Lock className="w-3.5 h-3.5 text-rose-500" />

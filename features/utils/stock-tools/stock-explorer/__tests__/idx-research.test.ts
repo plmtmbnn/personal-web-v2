@@ -115,6 +115,19 @@ describe("IDX research history", () => {
 		).toEqual([1000, 1010]);
 	});
 
+	it("stitches Yahoo and IDX across an earlier overlapping anchor and float-rounded close", () => {
+		const [day1, day2, day3] = sessions;
+		const bars = [
+			row(day1, 995, "yahoo"),
+			row(day2, 1000.004, "yahoo"),
+			row(day2, 1000, "idx"),
+			row(day3, 1010, "idx"),
+		];
+		expect(
+			seriesThrough(bars, sessions, 3, day3).map((bar) => bar.close),
+		).toEqual([995, 1000, 1010]);
+	});
+
 	it("separates breadth coverage from universe size and ranks matched returns", () => {
 		const dates = sessions.slice(0, 260);
 		const rising = dates.map((date, i) => row(date, 800 + i * 2));

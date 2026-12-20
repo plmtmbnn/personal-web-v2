@@ -1,9 +1,5 @@
 export type MovementCategory =
-	| "lower-body"
-	| "upper-body"
-	| "mobility"
-	| "walking"
-	| "core";
+	"lower-body" | "upper-body" | "mobility" | "walking" | "core";
 
 export interface Movement {
 	id: string;

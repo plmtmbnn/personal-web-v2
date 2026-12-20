@@ -16,11 +16,7 @@ export interface PasswordOptions {
 }
 
 export type StrengthLevel =
-	| "very-weak"
-	| "weak"
-	| "fair"
-	| "strong"
-	| "very-strong";
+	"very-weak" | "weak" | "fair" | "strong" | "very-strong";
 
 export interface PasswordStrengthResult {
 	score: number; // 0 to 100
@@ -48,11 +44,6 @@ export interface HashResult {
 }
 
 export type EncodingFormat =
-	| "base64"
-	| "base64url"
-	| "hex"
-	| "url"
-	| "html"
-	| "rot13";
+	"base64" | "base64url" | "hex" | "url" | "html" | "rot13";
 
 export type EncodingAction = "encode" | "decode";

@@ -1,12 +1,7 @@
 export type SupportedFormat = "png" | "jpeg" | "webp" | "avif" | "bmp" | "ico";
 
 export type DetectedFormat =
-	| SupportedFormat
-	| "gif"
-	| "svg"
-	| "tiff"
-	| "heic"
-	| "unknown";
+	SupportedFormat | "gif" | "svg" | "tiff" | "heic" | "unknown";
 
 export interface ImageValidationResult {
 	isValid: boolean;
@@ -20,11 +15,7 @@ export interface ImageValidationResult {
 }
 
 export type ConversionStatus =
-	| "validating"
-	| "ready"
-	| "converting"
-	| "converted"
-	| "error";
+	"validating" | "ready" | "converting" | "converted" | "error";
 
 export interface ConversionItem {
 	id: string;

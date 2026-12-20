@@ -51,8 +51,11 @@ All AI coding assistants (Antigravity, Claude Code, Cursor, Codex, Gemini) must 
    - 5-Layer Composite Scoring (0–100) integrated with the FastAPI backend (`POST /api/v1/analyze-swing`).
    - Executive Action Plan Banner with entry/invalidation/targets, Net RRR deducting 0.40% round-trip broker fees, and Deep Dive Workstation.
 10. **Investment Compass scheduling and macro research**
-    - Use the existing external job at `GET /api/investment/cron/snapshot` for the Compass snapshot, IDX research, and hosted FRED refresh. Keep its schedule and `CRON_SECRET`. Check `macroSync.state` independently of HTTP status.
-    - `MACRO_RESEARCH_ENABLED=1` enables the research panel and hosted refresh. The panel uses SQLite locally and Supabase on Vercel. Decision Engine v4 remains the authority for trading permissions and sizing. [Macro setup and deployment](features/investment/MACRO_PILOT.md)
+    - Use the existing external job at `GET /api/investment/cron/snapshot` for the Compass snapshot, IDX research, and hosted FRED refresh. Keep its schedule and `CRON_SECRET`. Check `macroSync.state` independently of HTTP status. The cron runs `syncIdxResearch()` before `getInvestmentCompass(true, true)` and writes daily scores to `compass:regime:history:90d`.
+    - `MACRO_RESEARCH_ENABLED=1` enables the research panel and hosted refresh. The panel uses SQLite locally and Supabase on Vercel. Decision Engine (`MODEL_VERSION = "5.2.0"`) remains the authority for trading permissions, asymmetric upgrade hysteresis (`+2` into `risk_on`), volatility-targeted sizing, H-0/H-1 verified catalyst risk caps, and 30D cross-asset correlation guards. Public `refreshInvestmentCompass()` is guarded by a 60s Redis cooldown (`compass:public-refresh:cooldown`). [Macro setup and deployment](features/investment/MACRO_PILOT.md)
+11. **IDX Swing Scanner & 260-Session VCP Pipeline (`/utils/stock-explorer`)**:
+    - `seriesThrough` (`idx-research.ts`) stitches Yahoo split-adjusted history to IDX observed closes using the latest overlapping anchor within float rounding (`< 0.01`). Yahoo bars clamp OHLC float epsilons and do not mark split dates as discontinuities.
+    - `runIdxResearch` backfills any symbol with `yahoo < 520` or `seriesThrough < 260`, upgrades same-session `market_research_snapshots` when `covered` improves, and keeps `ResearchEvidence.tsx` decluttered with a single partial-history callout when `sessions < 260`.
 
 
 <!-- antislop:start -->

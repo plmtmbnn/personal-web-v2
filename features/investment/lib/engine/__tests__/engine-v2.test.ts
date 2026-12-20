@@ -1644,3 +1644,32 @@ it("detects advisory-only early_recovery and early_warning inflections without o
 		),
 	).toBe(true);
 });
+
+it("enforces asymmetric upgrade hysteresis and populates volatilityNotice on expanded vol", () => {
+	const data = createMockData();
+	const pts = Array.from({ length: 120 }, (_, i) => ({
+		t: 1700000000 + i * 86400,
+		c: i < 105 ? 7400 : i % 2 === 0 ? 7900 : 7100,
+	}));
+	data.markets.history!["^JKSE"] = {
+		symbol: "^JKSE",
+		interval: "1d",
+		points: pts,
+	};
+	const out = computeCompass(data, DEFAULT_THRESHOLDS);
+	expect(out.playbooks.ihsg.volatilityNotice).toContain(
+		"Expanded volatility detected",
+	);
+
+	const border = createMockData({
+		previousSnapshot: {
+			asOf: "2026-10-03T12:00:00Z",
+			regime: "selective",
+			score: 60,
+			scores: { global: 60, ihsg: 60, crypto: 60 },
+		},
+	});
+	const borderOut = computeCompass(border, DEFAULT_THRESHOLDS);
+	expect(borderOut.regimes.global.state).toBe("risk_on");
+	expect(borderOut.regimes.ihsg.state).toBe("risk_on");
+});

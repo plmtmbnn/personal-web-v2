@@ -30,9 +30,9 @@ export default function EventCalendar({
 
 	const timestamp = assessment?.evaluatedAt ?? assessmentTime;
 	const asOf = timestamp ? new Date(timestamp) : new Date();
-	const activeEvents = (
-		assessment?.upcomingEvents ?? getUpcomingEvents(40, undefined, asOf)
-	)
+	const allUpcomingEvents =
+		assessment?.upcomingEvents ?? getUpcomingEvents(40, undefined, asOf);
+	const activeEvents = allUpcomingEvents
 		.filter(
 			(event) => selectedMarket === "All" || event.market === selectedMarket,
 		)
@@ -40,7 +40,8 @@ export default function EventCalendar({
 	const activeSeasons =
 		assessment?.activeSeasonality ?? getActiveSeasonality(asOf);
 	const criticalPreAlerts =
-		assessment?.criticalPreAlerts ?? getCriticalPreAlerts(activeEvents, asOf);
+		assessment?.criticalPreAlerts ??
+		getCriticalPreAlerts(allUpcomingEvents, asOf);
 
 	const filters: Array<{ id: MarketTarget | "All"; label: string }> = [
 		{ id: "All", label: "All events" },

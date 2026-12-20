@@ -39,11 +39,7 @@ const PAGE_SIZE = 6;
 
 type DistanceFilter = "all" | "short" | "mid" | "long" | "ultra";
 type SortOption =
-	| "date-desc"
-	| "date-asc"
-	| "distance-desc"
-	| "pace-asc"
-	| "elevation-desc";
+	"date-desc" | "date-asc" | "distance-desc" | "pace-asc" | "elevation-desc";
 
 const DISTANCE_FILTERS: { id: DistanceFilter; label: string; range: string }[] =
 	[

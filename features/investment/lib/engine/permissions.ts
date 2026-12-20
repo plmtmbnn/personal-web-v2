@@ -5,6 +5,7 @@ import type {
 	RegimeState,
 } from "../../types";
 import type { InvestmentThresholds } from "../../config/thresholds";
+import type { CriticalPreAlert } from "../../data/events";
 import { getSizingMandate } from "./sizing";
 
 function applyTradingPolicy(
@@ -86,6 +87,12 @@ export function derivePermissions(
 		adjustedBtcDominance?: number | null;
 		btcAbove200Ma?: boolean;
 		ethBtcAbove50Ma?: boolean | null;
+		ihsgDrawdownPct?: number | null;
+		imminentCriticalEvents?: CriticalPreAlert[];
+		correlation30d?: {
+			ihsgBtc: number | null;
+			btcSpx: number | null;
+		};
 		commodityQuotes?: {
 			oilBrentChangePct?: number | null;
 			goldChangePct?: number | null;
@@ -743,12 +750,79 @@ export function derivePermissions(
 			};
 	}
 
+	if (
+		ihsgPerms.mandate &&
+		!ihsgPerms.mandate.isTradingLocked &&
+		ihsgPerms.mandate.state === "risk_on" &&
+		(ihsgRegime.dualAxis?.trendScore ?? ihsgRegime.score) >= 75 &&
+		options?.ihsgDrawdownPct != null &&
+		options.ihsgDrawdownPct >= -3.5
+	) {
+		ihsgPerms.dca = {
+			status: "allowed",
+			label: "Measured pace (near 52W high)",
+			reason:
+				"Index sits near 52-week highs with elevated trend score. Keep scheduled core DCA disciplined and avoid lump-sum chasing.",
+		};
+	}
+
+	const imminentEvents = (options?.imminentCriticalEvents ?? []).filter(
+		(pa) => pa.urgency === "imminent",
+	);
+
+	// Continuous inverse-volatility risk scaling + H-0/H-1 verified critical catalyst haircut
+	const applyEffectiveRisk = (
+		perms: MarketPermissions,
+		realizedVol: number | null | undefined,
+		volCap: number,
+		label: string,
+	) => {
+		const mandate = perms.mandate;
+		if (
+			!mandate ||
+			mandate.isTradingLocked ||
+			mandate.maxRiskPerTradePct <= 0
+		) {
+			return;
+		}
+		let eff = mandate.maxRiskPerTradePct;
+		if (realizedVol != null && realizedVol > volCap * 0.75) {
+			const scalar = Math.min(1, volCap / realizedVol);
+			eff = Math.max(0.25, Math.floor(eff * scalar * 20) / 20);
+		}
+		if (imminentEvents.length > 0 && eff > 0.5) {
+			eff = Math.min(eff, 0.5);
+			mandate.eventRiskHaircut = true;
+			summaryNotes.push(
+				`${label}: imminent verified catalyst (${imminentEvents[0].badgeText}) caps swing risk at ${eff}%.`,
+			);
+		}
+		mandate.effectiveRiskPerTradePct = Number(eff.toFixed(2));
+	};
+
+	applyEffectiveRisk(
+		ihsgPerms,
+		options?.ihsgRealizedVol,
+		thresholds.ihsg.downsideVolCapPct,
+		"IHSG",
+	);
+	applyEffectiveRisk(
+		cryptoPerms,
+		options?.btcRealizedVol,
+		thresholds.crypto.downsideVolCapPct,
+		"Crypto",
+	);
+
 	if (altcoinPerms.mandate) altcoinPerms.mandate.dcaPace = "paused";
+	const corrIhsgBtc = options?.correlation30d?.ihsgBtc ?? null;
+	const highMeasuredCorr = corrIhsgBtc != null && corrIhsgBtc >= 0.45;
 	const correlationWarning =
 		ihsgPerms.mandate?.state === "risk_on" &&
 		cryptoPerms.mandate?.state === "risk_on"
-			? "Both IHSG and Crypto are Risk-On. Because both share global dollar liquidity risk, keep combined tactical swing exposure within 15-20% of total equity."
-			: null;
+			? `Both IHSG and Crypto are Risk-On${corrIhsgBtc != null ? ` (30D correlation ${corrIhsgBtc.toFixed(2)})` : ""}. Because both share global dollar liquidity risk, keep combined tactical swing exposure within 15-20% of total equity.`
+			: highMeasuredCorr
+				? `Elevated 30D IHSG/BTC return correlation (${corrIhsgBtc.toFixed(2)}). Avoid sizing correlated swings as independent bets.`
+				: null;
 
 	return {
 		ihsg: ihsgPerms,
@@ -757,6 +831,7 @@ export function derivePermissions(
 		ihsgSectorGates,
 		globalStressActive,
 		correlationWarning,
+		correlation30d: options?.correlation30d,
 		summaryNotes,
 	};
 }

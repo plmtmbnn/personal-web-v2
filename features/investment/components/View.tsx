@@ -674,18 +674,7 @@ export default function InvestmentCompassView({
 					</section>
 				)}
 
-				{/* 4. Macro Scenario Sandbox ("What-If" Stress-Tester) */}
-				{!isLoading && data && engineOutput && (
-					<section
-						id="scenarios"
-						aria-label="Scenario test"
-						className="scroll-mt-24"
-					>
-						<ScenarioSandbox data={data} liveOutput={engineOutput} />
-					</section>
-				)}
-
-				{/* 5. Market Data Terminal (Consolidated 3-Tab Hub) */}
+				{/* 4. Market Data Terminal (Consolidated 3-Tab Hub) */}
 				{!isLoading && data && (
 					<section
 						id="market-data"
@@ -693,6 +682,17 @@ export default function InvestmentCompassView({
 						className="scroll-mt-24"
 					>
 						<MarketDataHub data={data} />
+					</section>
+				)}
+
+				{/* 5. Macro Scenario Sandbox ("What-If" Stress-Tester) */}
+				{!isLoading && data && engineOutput && (
+					<section
+						id="scenarios"
+						aria-label="Scenario test"
+						className="scroll-mt-24"
+					>
+						<ScenarioSandbox data={data} liveOutput={engineOutput} />
 					</section>
 				)}
 

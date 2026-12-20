@@ -5,13 +5,7 @@
  */
 
 export type InstrumentGroup =
-	| "us"
-	| "asia"
-	| "fx"
-	| "rates"
-	| "crypto"
-	| "sector"
-	| "commodity";
+	"us" | "asia" | "fx" | "rates" | "crypto" | "sector" | "commodity";
 
 export type ValueFormat = "index" | "usd" | "fx" | "yield";
 

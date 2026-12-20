@@ -39,10 +39,7 @@ export interface CanvasInputs {
 }
 
 export type TemplateCategory =
-	| "editorial-social"
-	| "modern-structural"
-	| "narrative-text"
-	| "minimal-focus";
+	"editorial-social" | "modern-structural" | "narrative-text" | "minimal-focus";
 
 export interface TemplateGroup {
 	id: TemplateCategory;

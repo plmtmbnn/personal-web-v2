@@ -1,11 +1,5 @@
 export type CaseType =
-	| "camel"
-	| "pascal"
-	| "snake"
-	| "kebab"
-	| "upper"
-	| "lower"
-	| "capitalize";
+	"camel" | "pascal" | "snake" | "kebab" | "upper" | "lower" | "capitalize";
 
 /**
  * Splits a string into words regardless of its current case

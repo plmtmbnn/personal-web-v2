@@ -42,7 +42,22 @@ export default function OverviewRegimes({
 	linkedSnapshot?: string | null;
 	section?: "all" | "global" | "markets";
 }) {
-	const [activeFactor, setActiveFactor] = useState<RegimeFactor | null>(null);
+	const [activeFactors, setActiveFactors] = useState<
+		Partial<Record<MarketRegimeScore["id"], RegimeFactor>>
+	>({});
+	const toggleFactor = (
+		regimeId: MarketRegimeScore["id"],
+		factor: RegimeFactor,
+	) => {
+		setActiveFactors((prev) =>
+			prev[regimeId]?.key === factor.key
+				? { ...prev, [regimeId]: undefined }
+				: { ...prev, [regimeId]: factor },
+		);
+	};
+	const clearFactor = (regimeId: MarketRegimeScore["id"]) => {
+		setActiveFactors((prev) => ({ ...prev, [regimeId]: undefined }));
+	};
 
 	const getStateBadge = (state: string) => {
 		switch (state) {
@@ -391,13 +406,13 @@ export default function OverviewRegimes({
 							{regime.factors.map((factor) => {
 								const isBull = factor.direction === "bullish";
 								const isBear = factor.direction === "bearish";
-								const isSelected = activeFactor?.key === factor.key;
+								const isSelected = activeFactors[regime.id]?.key === factor.key;
 
 								return (
 									<button
 										key={factor.key}
 										type="button"
-										onClick={() => setActiveFactor(isSelected ? null : factor)}
+										onClick={() => toggleFactor(regime.id, factor)}
 										aria-expanded={isSelected}
 										aria-controls={`factor-detail-${regime.id}`}
 										className={`p-2.5 sm:p-3 rounded-xl border text-left transition-colors cursor-pointer active:scale-95 touch-manipulation ${
@@ -438,8 +453,10 @@ export default function OverviewRegimes({
 						</div>
 
 						{/* Inline Factor Detail Card */}
-						{activeFactor &&
-							regime.factors.some((f) => f.key === activeFactor.key) && (
+						{activeFactors[regime.id] &&
+							regime.factors.some(
+								(f) => f.key === activeFactors[regime.id]?.key,
+							) && (
 								<section
 									id={`factor-detail-${regime.id}`}
 									aria-label="Factor breakdown detail"
@@ -448,23 +465,24 @@ export default function OverviewRegimes({
 									<div className="flex items-center justify-between gap-2">
 										<div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center">
 											<span className="text-xs font-bold text-indigo-700 break-words">
-												{activeFactor.label}
+												{activeFactors[regime.id]!.label}
 											</span>
 											<span className="text-xs font-bold text-slate-500 break-words">
-												{activeFactor.valueStr} (Score: {activeFactor.score}
-												/100 | Weight: {activeFactor.weight}%)
+												{activeFactors[regime.id]!.valueStr} (Score:{" "}
+												{activeFactors[regime.id]!.score}
+												/100 | Weight: {activeFactors[regime.id]!.weight}%)
 											</span>
 										</div>
 										<button
 											type="button"
-											onClick={() => setActiveFactor(null)}
+											onClick={() => clearFactor(regime.id)}
 											className="text-xs font-bold text-slate-600 hover:text-slate-900 px-2 py-0.5 bg-slate-100 hover:bg-slate-200/80 rounded-md cursor-pointer shrink-0"
 										>
 											Close
 										</button>
 									</div>
 									<p className="text-xs text-slate-600 font-medium leading-relaxed">
-										{activeFactor.note}
+										{activeFactors[regime.id]!.note}
 									</p>
 								</section>
 							)}
@@ -554,12 +572,12 @@ export default function OverviewRegimes({
 
 			<div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-slate-100 text-xs font-semibold text-slate-500">
 				{globalRegime.factors.map((f) => {
-					const isSelected = activeFactor?.key === f.key;
+					const isSelected = activeFactors.global?.key === f.key;
 					return (
 						<button
 							key={f.key}
 							type="button"
-							onClick={() => setActiveFactor(isSelected ? null : f)}
+							onClick={() => toggleFactor("global", f)}
 							aria-expanded={isSelected}
 							aria-controls={`factor-detail-${globalRegime.id}`}
 							className={`min-h-11 px-3 py-1.5 rounded-lg text-left transition-colors cursor-pointer active:scale-95 touch-manipulation ${
@@ -582,8 +600,10 @@ export default function OverviewRegimes({
 				})}
 			</div>
 
-			{activeFactor &&
-				globalRegime.factors.some((f) => f.key === activeFactor.key) && (
+			{activeFactors.global &&
+				globalRegime.factors.some(
+					(f) => f.key === activeFactors.global?.key,
+				) && (
 					<section
 						id={`factor-detail-${globalRegime.id}`}
 						aria-label="Factor breakdown detail"
@@ -592,23 +612,24 @@ export default function OverviewRegimes({
 						<div className="flex items-center justify-between gap-2">
 							<div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center">
 								<span className="text-xs font-bold text-indigo-700 break-words">
-									{activeFactor.label}
+									{activeFactors.global.label}
 								</span>
 								<span className="text-xs font-bold text-slate-500 break-words">
-									{activeFactor.valueStr} (Score: {activeFactor.score}
-									/100 | Weight: {activeFactor.weight}%)
+									{activeFactors.global.valueStr} (Score:{" "}
+									{activeFactors.global.score}
+									/100 | Weight: {activeFactors.global.weight}%)
 								</span>
 							</div>
 							<button
 								type="button"
-								onClick={() => setActiveFactor(null)}
+								onClick={() => clearFactor("global")}
 								className="min-h-11 text-xs font-bold text-slate-600 hover:text-slate-900 px-3 py-1 bg-slate-100 hover:bg-slate-200/80 rounded-md cursor-pointer shrink-0"
 							>
 								Close
 							</button>
 						</div>
 						<p className="text-xs text-slate-600 font-medium leading-relaxed">
-							{activeFactor.note}
+							{activeFactors.global.note}
 						</p>
 					</section>
 				)}

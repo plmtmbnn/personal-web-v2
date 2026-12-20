@@ -1,3 +1,15 @@
+# [0.139.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.138.0...v0.139.0) (2026-12-20)
+
+
+### Bug Fixes
+
+* **ci:** pin semantic-release v25 for Node 24 ([9e724a8](https://github.com/plmtmbnn/personal-web-v2/commit/9e724a8165dc2a261cd9d8c2f1fede6485c7d7b8))
+
+
+### Features
+
+* **investment,stock-explorer:** harden compass engine, fix idx scanner history, and update deps ([c218614](https://github.com/plmtmbnn/personal-web-v2/commit/c218614a387c4bc32891f83bf015e186194e3058))
+
 # [0.138.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.137.0...v0.138.0) (2026-12-13)
 
 

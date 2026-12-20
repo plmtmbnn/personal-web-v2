@@ -77,12 +77,15 @@ describe("fetchBitcoinMvrv", () => {
 		expect(result).toBeNull();
 	});
 
-	it("fetches live MVRV data from blockchain.info directly", async () => {
-		vi.unstubAllGlobals();
-		const result = await fetchBitcoinMvrv({ fresh: true, revalidate: 21600 });
-		expect(result).not.toBeNull();
-		expect(typeof result).toBe("number");
-		expect(result!).toBeGreaterThan(0.5);
-		expect(result!).toBeLessThan(10);
-	});
+	it.skipIf(process.env.LIVE_NETWORK_TESTS !== "1")(
+		"fetches live MVRV data from blockchain.info directly",
+		async () => {
+			vi.unstubAllGlobals();
+			const result = await fetchBitcoinMvrv({ fresh: true, revalidate: 21600 });
+			expect(result).not.toBeNull();
+			expect(typeof result).toBe("number");
+			expect(result!).toBeGreaterThan(0.5);
+			expect(result!).toBeLessThan(10);
+		},
+	);
 });

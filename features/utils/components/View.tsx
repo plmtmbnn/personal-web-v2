@@ -267,6 +267,14 @@ const utilities: UtilityItem[] = [
 		icon: TableIcon,
 	},
 	{
+		title: "Crypto Swing Explorer",
+		slug: "crypto-explorer",
+		categoryId: "finance",
+		description:
+			"1x spot Dual-Playbook crypto scanner (VCP Breakouts & Support Reclaims) with ALT/BTC RS, spot taker CVD, and perp funding filters.",
+		icon: TrendingUp,
+	},
+	{
 		title: "Asset Averaging",
 		slug: "stock-crypto-calculator",
 		categoryId: "finance",

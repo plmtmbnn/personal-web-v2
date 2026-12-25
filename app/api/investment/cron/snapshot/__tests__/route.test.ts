@@ -34,6 +34,14 @@ vi.mock("@/services/market-data/idx-research-store", () => ({
 	syncIdxResearch: vi.fn().mockResolvedValue({ state: "waiting" }),
 }));
 
+vi.mock("@/services/market-data/crypto-research-store", () => ({
+	syncCryptoResearch: vi.fn().mockResolvedValue({
+		state: "synced",
+		universeCount: 50,
+		confirmedCount: 2,
+	}),
+}));
+
 import { GET } from "../route";
 import { getInvestmentCompass } from "@/features/investment/actions";
 import { syncFred } from "@/features/investment/macro/fred-sync";

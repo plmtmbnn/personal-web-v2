@@ -1123,9 +1123,18 @@ export default function MarketDataHub({
 												Bitcoin Valuation, Stablecoin Flows, and Halving Cycle
 											</p>
 										</div>
-										<span className="text-xs font-bold text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/80">
-											BTC / ETH Spot &amp; Derivatives
-										</span>
+										<div className="flex flex-wrap items-center gap-2">
+											<span className="text-xs font-bold text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200/80">
+												BTC / ETH Spot &amp; Derivatives
+											</span>
+											<Link
+												href="/utils/crypto-explorer"
+												className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 !no-underline"
+											>
+												<span>Explore crypto setups</span>
+												<ArrowUpRight aria-hidden="true" className="size-3.5" />
+											</Link>
+										</div>
 									</div>
 
 									{/* Crypto Market Synthesis & Action Takeaway */}

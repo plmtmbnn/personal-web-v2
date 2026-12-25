@@ -10,6 +10,7 @@ import { HOSTED_SERIES } from "@/features/investment/macro/series";
 import { redis, CACHE_KEYS } from "@/lib/core/redis";
 import { syncIdxStockSummary } from "@/services/market-data/idx-flows";
 import { syncIdxResearch } from "@/services/market-data/idx-research-store";
+import { syncCryptoResearch } from "@/services/market-data/crypto-research-store";
 import { jakartaDate } from "@/services/market-data/provenance";
 
 export const maxDuration = 180;
@@ -55,6 +56,7 @@ export async function GET(request: Request) {
 	}
 
 	const macroSync = refreshHostedMacro();
+	const cryptoSync = syncCryptoResearch();
 	try {
 		// 2. Refresh IDX stock summary & 10-day ring buffer from peoel-screener-py
 		const stockSync = await syncIdxStockSummary(true);
@@ -112,6 +114,7 @@ export async function GET(request: Request) {
 				data.engineOutput?.regimes.ihsg.state,
 			stockSync,
 			research,
+			cryptoSync: await cryptoSync,
 			macroSync: await macroSync,
 		});
 	} catch (error: any) {

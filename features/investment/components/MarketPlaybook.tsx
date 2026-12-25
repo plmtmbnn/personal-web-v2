@@ -246,21 +246,32 @@ export default function MarketPlaybook({
 					</div>
 				</div>
 
-				{/* Focus Sectors */}
-				<div className="pt-3 border-t border-slate-100">
-					<span className="text-xs font-bold text-slate-500 block mb-1.5">
-						Focus
-					</span>
-					<div className="flex flex-wrap gap-1.5">
-						{script.focusSectors.map((sector, idx) => (
-							<span
-								key={idx}
-								className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold"
-							>
-								{sector}
-							</span>
-						))}
+				{/* Focus Sectors & Scanner Deep-Link */}
+				<div className="pt-3 border-t border-slate-100 flex flex-wrap items-end justify-between gap-3">
+					<div>
+						<span className="text-xs font-bold text-slate-500 block mb-1.5">
+							Focus
+						</span>
+						<div className="flex flex-wrap gap-1.5">
+							{script.focusSectors.map((sector, idx) => (
+								<span
+									key={idx}
+									className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold"
+								>
+									{sector}
+								</span>
+							))}
+						</div>
 					</div>
+					<Link
+						href={isIhsg ? "/utils/stock-explorer" : "/utils/crypto-explorer"}
+						className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 !no-underline"
+					>
+						<span>
+							{isIhsg ? "Explore IDX setups" : "Explore crypto setups"}
+						</span>
+						<ArrowUpRight aria-hidden="true" className="size-3.5" />
+					</Link>
 				</div>
 			</div>
 		);

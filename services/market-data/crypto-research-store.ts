@@ -1,0 +1,443 @@
+import { redis } from "@/lib/core/redis";
+import { getCachedInvestmentCompass } from "@/features/investment/actions";
+import { getCryptoPosture } from "@/features/investment/lib/crypto-posture";
+import type {
+	CryptoAsset,
+	CryptoCompassCondition,
+	CryptoDailyBar,
+	CryptoDevelopingCandidate,
+	CryptoPerpSnapshot,
+	CryptoReplayOutcome,
+	CryptoResearch,
+	CryptoScanResponse,
+	CryptoSwingCandidate,
+	CryptoTokenomicsMeta,
+	CryptoUniverseBreadth,
+} from "@/features/utils/stock-tools/crypto-explorer/types";
+import {
+	buildCryptoCandidateFromResearch,
+	DILUTION_OVERHANG_RATIO,
+	detectLeverageTrap,
+	evaluateCryptoResearch,
+	replayCryptoSignals,
+	summarizeCryptoReplay,
+} from "@/features/utils/stock-tools/crypto-explorer/utils/crypto-research";
+import {
+	type BinanceSpotTicker24h,
+	fetchBinanceVisionKlines,
+	fetchBinanceVisionSingleTicker,
+	fetchBinanceVisionTickers,
+} from "./crypto-spot";
+import { fetchCryptoPerpMetrics } from "./crypto-derivatives";
+import {
+	fetchCryptoUniverseMeta,
+	isEligibleCryptoSymbol,
+	resolveCryptoCategory,
+} from "./crypto-universe";
+
+const SCAN_CACHE_KEY = "crypto:research:scan:v1";
+const MIN_UNIVERSE_24H_VOL_USD = 15_000_000;
+const MAX_UNIVERSE_COINS = 55;
+
+function buildCryptoAssetRow(input: {
+	symbol: string;
+	ticker: BinanceSpotTicker24h;
+	bars: CryptoDailyBar[];
+	research: CryptoResearch;
+	perp?: CryptoPerpSnapshot | null;
+	meta?: CryptoTokenomicsMeta | null;
+}): CryptoAsset {
+	const { symbol, ticker, bars, research, perp, meta } = input;
+	const latestBar = bars.at(-1);
+	const spotTakerBuy24hPct = latestBar?.takerBuySharePct ?? null;
+	const last5 = bars.slice(-5);
+	const spotNetDelta5dUsd =
+		last5.length > 0
+			? Math.round(last5.reduce((sum, b) => sum + b.netTakerDeltaUsd, 0))
+			: null;
+
+	const bidNotional = ticker.bidPrice * ticker.bidQty;
+	const askNotional = ticker.askPrice * ticker.askQty;
+	const totalL1 = bidNotional + askNotional;
+	const bidAskImbalancePct =
+		totalL1 > 0 ? Math.round((bidNotional / totalL1) * 100) : 50;
+
+	const mid =
+		ticker.bidPrice > 0 && ticker.askPrice > 0
+			? (ticker.bidPrice + ticker.askPrice) / 2
+			: ticker.lastPrice;
+	const spreadBps =
+		mid > 0 && ticker.askPrice >= ticker.bidPrice && ticker.bidPrice > 0
+			? Number(
+					(((ticker.askPrice - ticker.bidPrice) / mid) * 10_000).toFixed(2),
+				)
+			: 0;
+
+	const vwap24h =
+		ticker.weightedAvgPrice > 0 ? ticker.weightedAvgPrice : ticker.lastPrice;
+	const closeToVwapPct =
+		vwap24h > 0
+			? Number((((ticker.lastPrice - vwap24h) / vwap24h) * 100).toFixed(2))
+			: 0;
+
+	const mcapToFdvRatio = meta?.mcapToFdvRatio ?? null;
+	const hasDilutionOverhang =
+		mcapToFdvRatio != null && mcapToFdvRatio < DILUTION_OVERHANG_RATIO;
+	const hasLeverageTrap = detectLeverageTrap({
+		fundingRate8hPct: perp?.fundingRate8hPct ?? null,
+		spotTakerBuyPct: spotTakerBuy24hPct,
+	});
+
+	const history10d = bars.slice(-10).map((b) => ({
+		d: b.session,
+		c: b.close,
+		h: b.high,
+		l: b.low,
+		volUsd: Math.round(b.quoteVolumeUsd),
+		netDeltaUsd: Math.round(b.netTakerDeltaUsd),
+		takerBuyPct: b.takerBuySharePct,
+	}));
+
+	return {
+		symbol,
+		pair: ticker.symbol,
+		name: meta?.name ?? symbol,
+		category: meta?.category ?? resolveCryptoCategory(symbol),
+		price: ticker.lastPrice,
+		open24h: ticker.openPrice,
+		high24h: ticker.highPrice,
+		low24h: ticker.lowPrice,
+		change24hPct: Number(ticker.priceChangePct.toFixed(2)),
+		vwap24h,
+		closeToVwapPct,
+		quoteVolume24hUsd: Math.round(ticker.quoteVolumeUsd),
+		tradesCount24h: ticker.tradesCount,
+		avgTradeUsd24h:
+			ticker.tradesCount > 0
+				? Math.round(ticker.quoteVolumeUsd / ticker.tradesCount)
+				: 0,
+		bidPrice: ticker.bidPrice,
+		bidQty: ticker.bidQty,
+		askPrice: ticker.askPrice,
+		askQty: ticker.askQty,
+		bidAskImbalancePct,
+		spreadBps,
+		spotTakerBuy24hPct,
+		spotNetDelta5dUsd,
+		rvol30d: research.rvol30d,
+		return30dPct: research.return30dPct,
+		rsVsBtc30dPct: research.rsVsBtc30dPct,
+		fundingRate8hPct: perp?.fundingRate8hPct ?? null,
+		openInterestUsd: perp?.openInterestUsd ?? null,
+		markOracleBasisPct: perp?.markOracleBasisPct ?? null,
+		perpProvider: perp?.provider ?? null,
+		marketCapUsd: meta?.marketCapUsd ?? null,
+		fdvUsd: meta?.fdvUsd ?? null,
+		mcapToFdvRatio,
+		marketCapRank: meta?.marketCapRank ?? null,
+		hasDilutionOverhang,
+		hasLeverageTrap,
+		setupState: research.state,
+		playbook: research.playbook,
+		qualityScore: research.pillars.total,
+		history10d,
+	};
+}
+
+export async function runCryptoScan(
+	forceRefresh = false,
+): Promise<CryptoScanResponse> {
+	if (!forceRefresh) {
+		try {
+			const cached = await redis.get<CryptoScanResponse | string>(
+				SCAN_CACHE_KEY,
+			);
+			if (cached) {
+				const parsed: CryptoScanResponse =
+					typeof cached === "string" ? JSON.parse(cached) : cached;
+				if (
+					parsed &&
+					Array.isArray(parsed.assets) &&
+					parsed.assets.length > 0
+				) {
+					return parsed;
+				}
+			}
+		} catch {
+			// Fall through to live computation
+		}
+	}
+
+	const [tickersMap, perpMap, universeMap, compassData] = await Promise.all([
+		fetchBinanceVisionTickers(forceRefresh),
+		fetchCryptoPerpMetrics(forceRefresh),
+		fetchCryptoUniverseMeta(forceRefresh),
+		getCachedInvestmentCompass().catch(() => null),
+	]);
+
+	const compassCondition: CryptoCompassCondition | null =
+		getCryptoPosture(compassData);
+
+	// Build eligible Top ~55 liquid universe: CoinGecko Top 100 x Binance USDT >= $15M vol
+	const selectedSymbols: string[] = [];
+	const seen = new Set<string>();
+
+	for (const sym of ["BTC", "ETH"]) {
+		if (tickersMap.has(sym)) {
+			selectedSymbols.push(sym);
+			seen.add(sym);
+		}
+	}
+
+	for (const [sym] of universeMap) {
+		if (selectedSymbols.length >= MAX_UNIVERSE_COINS) break;
+		if (seen.has(sym) || !isEligibleCryptoSymbol(sym)) continue;
+		const ticker = tickersMap.get(sym);
+		if (ticker && ticker.quoteVolumeUsd >= MIN_UNIVERSE_24H_VOL_USD) {
+			selectedSymbols.push(sym);
+			seen.add(sym);
+		}
+	}
+
+	// Fill remaining slots up to MAX_UNIVERSE_COINS using top 24H volume Binance USDT pairs
+	if (selectedSymbols.length < 35) {
+		const byVol = [...tickersMap.values()]
+			.filter(
+				(t) =>
+					!seen.has(t.baseSymbol) &&
+					isEligibleCryptoSymbol(t.baseSymbol) &&
+					t.quoteVolumeUsd >= MIN_UNIVERSE_24H_VOL_USD,
+			)
+			.sort((a, b) => b.quoteVolumeUsd - a.quoteVolumeUsd);
+		for (const item of byVol) {
+			if (selectedSymbols.length >= MAX_UNIVERSE_COINS) break;
+			selectedSymbols.push(item.baseSymbol);
+			seen.add(item.baseSymbol);
+		}
+	}
+
+	const btcBars = await fetchBinanceVisionKlines("BTC", 260, false);
+	const barsBySymbol = new Map<string, CryptoDailyBar[]>();
+	if (btcBars.length > 0) barsBySymbol.set("BTC", btcBars);
+
+	const remaining = selectedSymbols.filter((s) => s !== "BTC");
+	const batchSize = 10;
+	for (let i = 0; i < remaining.length; i += batchSize) {
+		const batch = remaining.slice(i, i + batchSize);
+		await Promise.all(
+			batch.map(async (sym) => {
+				const klines = await fetchBinanceVisionKlines(sym, 260, false);
+				if (klines.length > 0) {
+					barsBySymbol.set(sym, klines);
+				}
+			}),
+		);
+	}
+
+	const assets: CryptoAsset[] = [];
+	const candidates: CryptoSwingCandidate[] = [];
+	const developing: CryptoDevelopingCandidate[] = [];
+	const allReplayOutcomes: CryptoReplayOutcome[] = [];
+	const asOf = new Date().toISOString();
+
+	let advancers24h = 0;
+	let decliners24h = 0;
+	let aboveSma50 = 0;
+	let aboveSma200 = 0;
+	let outperformingBtc30d = 0;
+
+	for (let i = 0; i < selectedSymbols.length; i++) {
+		const sym = selectedSymbols[i];
+		const ticker = tickersMap.get(sym);
+		const bars = barsBySymbol.get(sym);
+		if (!ticker || !bars || bars.length === 0) continue;
+
+		const meta = universeMap.get(sym) ?? null;
+		const perp = perpMap.get(sym) ?? null;
+		const category = meta?.category ?? resolveCryptoCategory(sym);
+
+		const research = evaluateCryptoResearch({
+			symbol: sym,
+			category,
+			bars,
+			btcBars,
+			vwap24h: ticker.weightedAvgPrice,
+			perp,
+			tokenomics: meta,
+			compass: compassCondition,
+			retrievedAt: asOf,
+		});
+
+		const asset = buildCryptoAssetRow({
+			symbol: sym,
+			ticker,
+			bars,
+			research,
+			perp,
+			meta,
+		});
+		assets.push(asset);
+
+		if (asset.change24hPct > 0) advancers24h++;
+		else if (asset.change24hPct < 0) decliners24h++;
+		if (research.sma50 != null && research.close > research.sma50) aboveSma50++;
+		if (research.sma200 != null && research.close > research.sma200)
+			aboveSma200++;
+		if (sym !== "BTC" && (research.rsVsBtc30dPct ?? -1) > 0)
+			outperformingBtc30d++;
+
+		const built = buildCryptoCandidateFromResearch({
+			name: asset.name,
+			research,
+			bars,
+			perp,
+			tokenomics: meta,
+		});
+		if (built.confirmed) candidates.push(built.confirmed);
+		if (built.developing) developing.push(built.developing);
+
+		if (i < 20) {
+			allReplayOutcomes.push(
+				...replayCryptoSignals(sym, category, bars, btcBars, 14),
+			);
+		}
+	}
+
+	candidates.sort(
+		(a, b) =>
+			b.qualityScore - a.qualityScore || b.netRAtEntryHigh - a.netRAtEntryHigh,
+	);
+	developing.sort(
+		(a, b) =>
+			b.qualityScore - a.qualityScore ||
+			a.distanceToTriggerPct - b.distanceToTriggerPct,
+	);
+	assets.sort(
+		(a, b) =>
+			b.qualityScore - a.qualityScore ||
+			b.quoteVolume24hUsd - a.quoteVolume24hUsd,
+	);
+
+	const breadth: CryptoUniverseBreadth = {
+		total: assets.length,
+		advancers24h,
+		decliners24h,
+		aboveSma50,
+		aboveSma200,
+		outperformingBtc30d,
+	};
+
+	const response: CryptoScanResponse = {
+		asOf,
+		universeCount: assets.length,
+		compassCondition,
+		breadth,
+		replay: summarizeCryptoReplay(allReplayOutcomes, 14),
+		candidates: candidates.slice(0, 6),
+		developing: developing.slice(0, 6),
+		assets,
+	};
+
+	if (assets.length > 0) {
+		try {
+			await redis.set(SCAN_CACHE_KEY, JSON.stringify(response), { ex: 900 });
+		} catch {
+			// Non-fatal
+		}
+	}
+
+	return response;
+}
+
+export async function inspectSingleCryptoSymbol(
+	rawSymbol: string,
+	forceRefresh = false,
+): Promise<{
+	asset: CryptoAsset;
+	research: CryptoResearch;
+	replayOutcomes: CryptoReplayOutcome[];
+	compassCondition: CryptoCompassCondition | null;
+} | null> {
+	const symbol = rawSymbol.trim().toUpperCase().replace(/USDT$/, "");
+	if (!/^[A-Z0-9]{1,15}$/.test(symbol) || !isEligibleCryptoSymbol(symbol)) {
+		return null;
+	}
+
+	const [tickersMap, perpMap, universeMap, compassData] = await Promise.all([
+		fetchBinanceVisionTickers(false),
+		fetchCryptoPerpMetrics(false),
+		fetchCryptoUniverseMeta(false),
+		getCachedInvestmentCompass().catch(() => null),
+	]);
+
+	const ticker =
+		tickersMap.get(symbol) ?? (await fetchBinanceVisionSingleTicker(symbol));
+	if (!ticker) return null;
+
+	const [bars, btcBars] = await Promise.all([
+		fetchBinanceVisionKlines(symbol, 365, forceRefresh),
+		symbol === "BTC"
+			? Promise.resolve([] as CryptoDailyBar[])
+			: fetchBinanceVisionKlines("BTC", 365, false),
+	]);
+	if (bars.length === 0) return null;
+
+	const effectiveBtcBars = symbol === "BTC" ? bars : btcBars;
+	const meta = universeMap.get(symbol) ?? null;
+	const perp = perpMap.get(symbol) ?? null;
+	const compassCondition = getCryptoPosture(compassData);
+	const category = meta?.category ?? resolveCryptoCategory(symbol);
+
+	const research = evaluateCryptoResearch({
+		symbol,
+		category,
+		bars,
+		btcBars: effectiveBtcBars,
+		vwap24h: ticker.weightedAvgPrice,
+		perp,
+		tokenomics: meta,
+		compass: compassCondition,
+	});
+
+	const asset = buildCryptoAssetRow({
+		symbol,
+		ticker,
+		bars,
+		research,
+		perp,
+		meta,
+	});
+
+	const replayOutcomes = replayCryptoSignals(
+		symbol,
+		category,
+		bars,
+		effectiveBtcBars,
+		30,
+	);
+
+	return {
+		asset,
+		research,
+		replayOutcomes,
+		compassCondition,
+	};
+}
+
+export async function syncCryptoResearch(): Promise<{
+	state: "synced" | "failed";
+	universeCount: number;
+	confirmedCount: number;
+}> {
+	try {
+		const res = await runCryptoScan(true);
+		return {
+			state: res.universeCount > 0 ? "synced" : "failed",
+			universeCount: res.universeCount,
+			confirmedCount: res.candidates.length,
+		};
+	} catch (e) {
+		console.warn("[CryptoResearch] Pre-warm sync failed:", e);
+		return { state: "failed", universeCount: 0, confirmedCount: 0 };
+	}
+}

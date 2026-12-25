@@ -339,6 +339,7 @@ export default function FloatingNavDock() {
 	const pathname = usePathname();
 	const isGoogleAuthEnabled = ENV_GLOBAL.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH;
 	const [expandedItem, setExpandedItem] = useState<string | null>(null);
+	const [showBackdrop, setShowBackdrop] = useState(false);
 	const [isAdmin, setIsAdmin] = useState(!isGoogleAuthEnabled);
 	const [isLoggedIn, setIsLoggedIn] = useState(false);
 	const [userAvatar, setUserAvatar] = useState<string | null>(null);
@@ -355,11 +356,43 @@ export default function FloatingNavDock() {
 		[key: string]: (HTMLAnchorElement | HTMLButtonElement | null)[];
 	}>({});
 	const isTouchDeviceRef = useRef(false);
+	const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const reduceMotion = useReducedMotion();
 
-	const closeSubMenu = useCallback(() => {
-		setExpandedItem(null);
+	const clearCloseTimeout = useCallback(() => {
+		if (closeTimeoutRef.current) {
+			clearTimeout(closeTimeoutRef.current);
+			closeTimeoutRef.current = null;
+		}
 	}, []);
+
+	const closeSubMenu = useCallback(() => {
+		clearCloseTimeout();
+		setExpandedItem(null);
+		setShowBackdrop(false);
+	}, [clearCloseTimeout]);
+
+	const openSubMenu = useCallback(
+		(label: string, source: "hover" | "touch" | "keyboard") => {
+			clearCloseTimeout();
+			setExpandedItem(label);
+			setShowBackdrop(source !== "hover");
+		},
+		[clearCloseTimeout],
+	);
+
+	const scheduleCloseSubMenu = useCallback(() => {
+		clearCloseTimeout();
+		closeTimeoutRef.current = setTimeout(() => {
+			setExpandedItem(null);
+			setShowBackdrop(false);
+			closeTimeoutRef.current = null;
+		}, 160);
+	}, [clearCloseTimeout]);
+
+	useEffect(() => {
+		return () => clearCloseTimeout();
+	}, [clearCloseTimeout]);
 
 	// Hover media query listener
 	useEffect(() => {
@@ -594,9 +627,11 @@ export default function FloatingNavDock() {
 			const isTouch = isTouchDeviceRef.current || !hasHover;
 			if (isTouch) {
 				e.preventDefault();
-				setExpandedItem((prev) =>
-					prev === navItem.label ? null : navItem.label,
-				);
+				if (expandedItem === navItem.label) {
+					closeSubMenu();
+				} else {
+					openSubMenu(navItem.label, "touch");
+				}
 			} else {
 				closeSubMenu();
 			}
@@ -617,7 +652,7 @@ export default function FloatingNavDock() {
 			(e.key === "ArrowUp" || e.key === "Enter" || e.key === " ")
 		) {
 			e.preventDefault();
-			setExpandedItem(navItem.label);
+			openSubMenu(navItem.label, "keyboard");
 			setTimeout(() => {
 				const firstSubItem = submenuRefs.current[navItem.label]?.[0];
 				firstSubItem?.focus();
@@ -686,14 +721,14 @@ export default function FloatingNavDock() {
 
 	return (
 		<>
-			{/* Universal Dismissal Backdrop (Active whenever submenu is open) */}
+			{/* Universal Dismissal Backdrop (Only active when opened via tap or keyboard) */}
 			<AnimatePresence>
-				{expandedItem && (
+				{expandedItem && showBackdrop && (
 					<motion.div
-						initial={{ opacity: 0 }}
+						initial={reduceMotion ? false : { opacity: 0 }}
 						animate={{ opacity: 1 }}
 						exit={{ opacity: 0 }}
-						transition={{ duration: 0.15 }}
+						transition={reduceMotion ? { duration: 0 } : { duration: 0.15 }}
 						className="fixed inset-0 z-40 bg-slate-950/20 backdrop-blur-[2px] pointer-events-auto"
 						onClick={closeSubMenu}
 						aria-hidden="true"
@@ -708,7 +743,7 @@ export default function FloatingNavDock() {
 			>
 				{/* Liquid Glass Pill Dock Shell */}
 				<div
-					className="bg-white/75 backdrop-blur-2xl backdrop-saturate-180 flex items-center p-1 sm:p-1.5 rounded-full border border-white/60 relative pointer-events-auto select-none gap-1 sm:gap-1.5 transition-all duration-300"
+					className="max-w-[calc(100vw-1.5rem)] bg-white/75 backdrop-blur-2xl backdrop-saturate-180 flex items-center p-1 sm:p-1.5 rounded-full border border-white/60 relative pointer-events-auto select-none gap-1 sm:gap-1.5 transition-all duration-300"
 					style={{
 						boxShadow:
 							"0 20px 40px -6px rgba(15,23,42,0.14), 0 2px 8px -2px rgba(15,23,42,0.06), inset 0 1.5px 1.5px 0 rgba(255,255,255,0.9), inset 0 -1.5px 1.5px 0 rgba(15,23,42,0.04), 0 0 0 1px rgba(255,255,255,0.3)",
@@ -747,211 +782,234 @@ export default function FloatingNavDock() {
 
 									<div
 										className="relative flex-shrink-0"
-										onMouseEnter={
-											hasHover && !isTouchDeviceRef.current && hasSubItems
-												? () => setExpandedItem(navItem.label)
-												: undefined
-										}
-										onMouseLeave={
-											hasHover && !isTouchDeviceRef.current && hasSubItems
-												? () => closeSubMenu()
-												: undefined
-										}
+										onPointerEnter={(e) => {
+											if (
+												e.pointerType === "mouse" &&
+												hasHover &&
+												!isTouchDeviceRef.current &&
+												hasSubItems
+											) {
+												openSubMenu(navItem.label, "hover");
+											}
+										}}
+										onPointerLeave={(e) => {
+											if (
+												e.pointerType === "mouse" &&
+												hasHover &&
+												!isTouchDeviceRef.current &&
+												hasSubItems
+											) {
+												scheduleCloseSubMenu();
+											}
+										}}
 									>
-										{/* Submenu Pop-over */}
+										{/* Submenu Pop-over wrapped in 12px bottom hover bridge (prevents scroll overflow) */}
 										<AnimatePresence>
 											{hasSubItems && isExpanded && subItems && (
-												<motion.div
-													id={submenuId}
-													variants={submenuVariants}
-													initial={reduceMotion ? false : "hidden"}
-													animate="visible"
-													exit="exit"
-													className={`absolute bottom-[calc(100%+12px)] ${alignClass} w-52 bg-white rounded-2xl border border-slate-200/80 z-50 max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain p-1.5 shadow-xl`}
-													style={{
-														boxShadow:
-															"0 20px 45px -10px rgba(15,23,42,0.18), 0 4px 16px -2px rgba(15,23,42,0.06)",
-													}}
-													role="menu"
-													aria-label={`${navItem.label} Submenu`}
+												<div
+													className={`absolute bottom-full pb-3 ${alignClass} z-50`}
 												>
-													{/* Submenu header */}
-													<div className="px-2 pt-2 pb-1.5">
-														<div className="flex items-center gap-2">
-															<div className="w-6 h-6 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center shrink-0 text-slate-700 shadow-2xs">
-																<Icon className="w-3 h-3" />
-															</div>
-															<div className="min-w-0">
-																<p className="text-[9px] font-bold uppercase tracking-[0.08em] text-slate-800 leading-none">
-																	{navItem.label}
-																</p>
-																<p className="text-[9px] text-slate-400 font-medium mt-0.5 leading-none">
-																	{getSubmenuSubtitle(
-																		navItem.label,
-																		subItems.length,
-																	)}
-																</p>
+													<motion.div
+														id={submenuId}
+														variants={submenuVariants}
+														initial={reduceMotion ? false : "hidden"}
+														animate="visible"
+														exit="exit"
+														transition={
+															reduceMotion ? { duration: 0 } : undefined
+														}
+														className="w-60 max-w-[calc(100vw-2rem)] bg-white rounded-2xl border border-slate-200/80 max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain p-2 shadow-xl"
+														style={{
+															boxShadow:
+																"0 20px 45px -10px rgba(15,23,42,0.18), 0 4px 16px -2px rgba(15,23,42,0.06)",
+														}}
+														role="menu"
+														aria-label={`${navItem.label} Submenu`}
+													>
+														{/* Submenu header */}
+														<div className="px-2.5 pt-1.5 pb-2.5 mb-1 border-b border-slate-100">
+															<div className="flex items-center gap-2.5">
+																<div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center shrink-0 text-slate-700">
+																	<Icon className="w-3.5 h-3.5" />
+																</div>
+																<div className="min-w-0">
+																	<p className="text-[13px] font-semibold text-slate-900 leading-tight">
+																		{navItem.label}
+																	</p>
+																	<p className="text-[11px] text-slate-500 font-medium leading-tight">
+																		{getSubmenuSubtitle(
+																			navItem.label,
+																			subItems.length,
+																		)}
+																	</p>
+																</div>
 															</div>
 														</div>
-													</div>
 
-													<div className="mx-2 border-t border-slate-200/60 my-1" />
+														<div className="space-y-0.5">
+															{(() => {
+																const activeSubHref = getActiveSubHref(
+																	pathname,
+																	subItems,
+																);
 
-													<div className="space-y-0.5">
-														{(() => {
-															const activeSubHref = getActiveSubHref(
-																pathname,
-																subItems,
-															);
+																return subItems.map((sub, subIdx) => {
+																	const SubIcon = sub.icon;
+																	const isSubActive = sub.href
+																		? sub.href === activeSubHref
+																		: false;
+																	const badgeCount = getSubItemBadge(sub.label);
 
-															return subItems.map((sub, subIdx) => {
-																const SubIcon = sub.icon;
-																const isSubActive = sub.href
-																	? sub.href === activeSubHref
-																	: false;
-																const badgeCount = getSubItemBadge(sub.label);
-
-																const content = (
-																	<>
-																		<div
-																			className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-																				isSubActive
-																					? "bg-white/20 text-white"
-																					: "bg-slate-100 text-slate-500 group-hover/sub:bg-slate-200/80 group-hover/sub:text-slate-700"
-																			}`}
-																		>
-																			{sub.isLogout && isLoggingOut ? (
-																				<Loader2 className="w-3 h-3 animate-spin text-slate-500" />
-																			) : (
-																				<SubIcon className="w-3 h-3" />
-																			)}
-																		</div>
-																		<div className="min-w-0 flex-1">
-																			<span
-																				className={`block text-[11px] font-semibold leading-tight truncate transition-colors ${
-																					isSubActive
-																						? "text-white"
-																						: "text-slate-800 group-hover/sub:text-slate-950"
-																				}`}
-																			>
-																				{sub.label}
-																			</span>
-																			{sub.description && (
-																				<span
-																					className={`block text-[10px] leading-tight truncate mt-0.5 transition-colors ${
-																						isSubActive
-																							? "text-white/60"
-																							: "text-slate-400 group-hover/sub:text-slate-600"
-																					}`}
-																				>
-																					{sub.description}
-																				</span>
-																			)}
-																		</div>
-																		{badgeCount !== null && (
-																			<span
-																				className={`shrink-0 flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold ${
+																	const content = (
+																		<>
+																			<div
+																				className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
 																					isSubActive
 																						? "bg-white/20 text-white"
-																						: "bg-slate-900 text-white"
+																						: "bg-slate-100 text-slate-600 group-hover/sub:bg-slate-200/80 group-hover/sub:text-slate-800"
 																				}`}
 																			>
-																				{badgeCount}
-																			</span>
-																		)}
-																		{isSubActive &&
-																			badgeCount === null &&
-																			sub.href && (
-																				<ArrowUpRight className="w-3 h-3 shrink-0 opacity-50" />
+																				{sub.isLogout && isLoggingOut ? (
+																					<Loader2 className="w-4 h-4 animate-spin text-slate-500" />
+																				) : (
+																					<SubIcon className="w-4 h-4" />
+																				)}
+																			</div>
+																			<div className="min-w-0 flex-1">
+																				<span
+																					className={`block text-[13px] font-semibold leading-tight truncate transition-colors ${
+																						isSubActive
+																							? "text-white"
+																							: "text-slate-800 group-hover/sub:text-slate-950"
+																					}`}
+																				>
+																					{sub.label}
+																				</span>
+																				{sub.description && (
+																					<span
+																						className={`block text-[11px] leading-tight truncate mt-0.5 transition-colors ${
+																							isSubActive
+																								? "text-white/70"
+																								: "text-slate-500 group-hover/sub:text-slate-600"
+																						}`}
+																					>
+																						{sub.description}
+																					</span>
+																				)}
+																			</div>
+																			{badgeCount !== null && (
+																				<span
+																					className={`shrink-0 flex items-center justify-center min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-bold ${
+																						isSubActive
+																							? "bg-white/20 text-white"
+																							: "bg-slate-900 text-white"
+																					}`}
+																				>
+																					{badgeCount}
+																				</span>
 																			)}
-																	</>
-																);
+																			{isSubActive &&
+																				badgeCount === null &&
+																				sub.href && (
+																					<ArrowUpRight className="w-3 h-3 shrink-0 opacity-50" />
+																				)}
+																		</>
+																	);
 
-																const rowClass = `group/sub flex w-full text-left items-center gap-2 px-2 py-1.5 rounded-xl transition-[background-color,color] duration-150 !no-underline select-none touch-manipulation active:scale-[0.98] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-900/30 focus-visible:bg-slate-100/90 ${
-																	isSubActive
-																		? "bg-slate-900 text-white shadow-xs"
-																		: "text-slate-700 hover:bg-slate-100/80"
-																}`;
+																	const rowClass = `group/sub flex w-full min-h-[44px] text-left items-center gap-3 px-2.5 py-2 rounded-xl transition-[background-color,color] duration-150 !no-underline select-none touch-manipulation active:scale-[0.98] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-900/30 focus-visible:bg-slate-100/90 ${
+																		isSubActive
+																			? "bg-slate-900 text-white shadow-xs"
+																			: "text-slate-700 hover:bg-slate-100/80"
+																	}`;
 
-																return (
-																	<motion.div
-																		key={sub.label}
-																		variants={itemVariants}
-																	>
-																		{sub.href ? (
-																			<Link
-																				ref={(el) => {
-																					if (
-																						!submenuRefs.current[navItem.label]
-																					) {
-																						submenuRefs.current[navItem.label] =
-																							[];
-																					}
-																					submenuRefs.current[navItem.label][
-																						subIdx
-																					] = el;
-																				}}
-																				href={sub.href}
-																				onClick={() => {
-																					sub.onClick?.();
-																					closeSubMenu();
-																				}}
-																				onKeyDown={(e) =>
-																					handleSubmenuKeyDown(
-																						e,
-																						navItem.label,
-																						subIdx,
-																						subItems.length,
-																					)
-																				}
-																				className={rowClass}
-																				role="menuitem"
-																			>
-																				{content}
-																			</Link>
-																		) : (
-																			<button
-																				ref={(el) => {
-																					if (
-																						!submenuRefs.current[navItem.label]
-																					) {
-																						submenuRefs.current[navItem.label] =
-																							[];
-																					}
-																					submenuRefs.current[navItem.label][
-																						subIdx
-																					] = el;
-																				}}
-																				type="button"
-																				onClick={() => {
-																					if (sub.isLogout) {
-																						handleLogout();
-																					} else {
+																	return (
+																		<motion.div
+																			key={sub.label}
+																			variants={itemVariants}
+																		>
+																			{sub.href ? (
+																				<Link
+																					ref={(el) => {
+																						if (
+																							!submenuRefs.current[
+																								navItem.label
+																							]
+																						) {
+																							submenuRefs.current[
+																								navItem.label
+																							] = [];
+																						}
+																						submenuRefs.current[navItem.label][
+																							subIdx
+																						] = el;
+																					}}
+																					href={sub.href}
+																					onClick={() => {
 																						sub.onClick?.();
 																						closeSubMenu();
+																					}}
+																					onKeyDown={(e) =>
+																						handleSubmenuKeyDown(
+																							e,
+																							navItem.label,
+																							subIdx,
+																							subItems.length,
+																						)
 																					}
-																				}}
-																				onKeyDown={(e) =>
-																					handleSubmenuKeyDown(
-																						e,
-																						navItem.label,
-																						subIdx,
-																						subItems.length,
-																					)
-																				}
-																				disabled={sub.isLogout && isLoggingOut}
-																				className={rowClass}
-																				role="menuitem"
-																			>
-																				{content}
-																			</button>
-																		)}
-																	</motion.div>
-																);
-															});
-														})()}
-													</div>
-												</motion.div>
+																					className={rowClass}
+																					role="menuitem"
+																				>
+																					{content}
+																				</Link>
+																			) : (
+																				<button
+																					ref={(el) => {
+																						if (
+																							!submenuRefs.current[
+																								navItem.label
+																							]
+																						) {
+																							submenuRefs.current[
+																								navItem.label
+																							] = [];
+																						}
+																						submenuRefs.current[navItem.label][
+																							subIdx
+																						] = el;
+																					}}
+																					type="button"
+																					onClick={() => {
+																						if (sub.isLogout) {
+																							handleLogout();
+																						} else {
+																							sub.onClick?.();
+																							closeSubMenu();
+																						}
+																					}}
+																					onKeyDown={(e) =>
+																						handleSubmenuKeyDown(
+																							e,
+																							navItem.label,
+																							subIdx,
+																							subItems.length,
+																						)
+																					}
+																					disabled={
+																						sub.isLogout && isLoggingOut
+																					}
+																					className={rowClass}
+																					role="menuitem"
+																				>
+																					{content}
+																				</button>
+																			)}
+																		</motion.div>
+																	);
+																});
+															})()}
+														</div>
+													</motion.div>
+												</div>
 											)}
 										</AnimatePresence>
 
@@ -973,19 +1031,23 @@ export default function FloatingNavDock() {
 											title={navItem.label}
 											className={`group relative flex items-center justify-center ${
 												isActive
-													? "px-4 sm:px-5 w-auto min-w-[50px] sm:min-w-[56px] h-9 sm:h-10"
-													: "w-9 h-9 sm:w-10 sm:h-10"
+													? "px-4 sm:px-5 w-auto min-w-[54px] sm:min-w-[58px] h-11"
+													: "w-11 h-11"
 											} rounded-full transition-all duration-200 hover:-translate-y-0.5 hover:scale-105 active:scale-95 ease-out !no-underline select-none touch-manipulation focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/30 focus-visible:ring-offset-1`}
 										>
 											{/* Active sliding background */}
 											{isActive && (
 												<motion.div
 													layoutId="nav-active-pill"
-													transition={{
-														type: "spring",
-														stiffness: 460,
-														damping: 34,
-													}}
+													transition={
+														reduceMotion
+															? { duration: 0 }
+															: {
+																	type: "spring",
+																	stiffness: 460,
+																	damping: 34,
+																}
+													}
 													className="absolute inset-0 bg-slate-900/95 rounded-full z-0 shadow-sm"
 													style={{
 														boxShadow:
@@ -1042,13 +1104,19 @@ export default function FloatingNavDock() {
 												totalAdminBadge > 0 && (
 													<motion.span
 														key={totalAdminBadge}
-														initial={{ scale: 0.6, opacity: 0 }}
+														initial={
+															reduceMotion ? false : { scale: 0.6, opacity: 0 }
+														}
 														animate={{ scale: 1, opacity: 1 }}
-														transition={{
-															type: "spring",
-															stiffness: 500,
-															damping: 28,
-														}}
+														transition={
+															reduceMotion
+																? { duration: 0 }
+																: {
+																		type: "spring",
+																		stiffness: 500,
+																		damping: 28,
+																	}
+														}
 														className="absolute -top-1 -right-1 z-20 flex h-[15px] min-w-[15px] px-1 items-center justify-center rounded-full bg-rose-500 text-[8px] font-bold !text-white ring-2 ring-white shadow-xs"
 													>
 														{totalAdminBadge}

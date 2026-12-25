@@ -149,6 +149,7 @@ export interface IhsgForeignFlowSnapshot extends RetrievedMarketData {
 }
 
 export interface CryptoOnChainSnapshot extends RetrievedMarketData {
+	provider?: string;
 	mvrvZScore?: number | null; // Kept for backwards compatibility
 	mvrvRatio?: number | null; // Realized MVRV Ratio (< 1.0 accumulation, > 2.8 distribution)
 	nupl?: number | null; // Net Unrealized Profit/Loss (-1.0 to 1.0)

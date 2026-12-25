@@ -191,7 +191,7 @@ export function applyMarketProvenance(data: InvestmentCompassData) {
 	});
 	sources("onchain", {
 		valuation: observe(
-			"Blockchain.com",
+			markets.cryptoOnChain?.provider ?? "Blockchain.com",
 			markets.cryptoOnChain,
 			markets.cryptoOnChain?.asOf,
 			4,

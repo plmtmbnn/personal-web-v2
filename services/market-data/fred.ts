@@ -32,63 +32,84 @@ export async function fetchFredSeries(
 		url.searchParams.set("units", options.units);
 	}
 
-	try {
-		const res = await fetch(
-			url.toString(),
-			buildFetchInit(policy, {
-				Accept: "application/json",
-				"User-Agent": BROWSER_USER_AGENT,
-			}),
-		);
+	const maxAttempts = 3;
+	for (let attempt = 0; attempt < maxAttempts; attempt++) {
+		try {
+			const res = await fetch(
+				url.toString(),
+				buildFetchInit(policy, {
+					Accept: "application/json",
+					"User-Agent": BROWSER_USER_AGENT,
+				}),
+			);
 
-		if (!res.ok) {
-			policy.onError?.(`FRED HTTP ${res.status}`);
-			console.error(`[FRED] API returned ${res.status} for series ${seriesId}`);
+			if (!res.ok) {
+				const retryable = res.status === 429 || res.status >= 500;
+				if (retryable && attempt < maxAttempts - 1) {
+					if (process.env.NODE_ENV !== "test") {
+						await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
+					}
+					continue;
+				}
+				policy.onError?.(`FRED HTTP ${res.status}`);
+				console.error(
+					`[FRED] API returned ${res.status} for series ${seriesId}`,
+				);
+				return null;
+			}
+
+			const data = await res.json();
+			if (!data?.observations || !Array.isArray(data.observations)) {
+				policy.onError?.("Invalid FRED observations response");
+				console.error(
+					`[FRED] Invalid response structure for series ${seriesId}`,
+				);
+				return null;
+			}
+
+			// Filter out invalid observations (FRED sometimes returns "." for missing data)
+			const validObs = data.observations
+				.filter(
+					(obs: any) =>
+						obs.value &&
+						obs.value !== "." &&
+						Number.isFinite(Number(obs.value)) &&
+						/^\d{4}-\d{2}-\d{2}$/.test(obs.date),
+				)
+				.map((obs: any) => ({
+					date: obs.date,
+					value: Number(obs.value),
+				}));
+
+			if (!validObs.length) {
+				policy.onError?.("FRED returned no usable observations");
+				return null;
+			}
+			return {
+				id: seriesId,
+				name: seriesId,
+				frequency:
+					FRED_SERIES.find((series) => series.id === seriesId)?.frequency ??
+					"Daily",
+				units: "Unknown",
+				data: validObs,
+			};
+		} catch (e) {
+			if (attempt < maxAttempts - 1) {
+				if (process.env.NODE_ENV !== "test") {
+					await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
+				}
+				continue;
+			}
+			policy.onError?.(
+				e instanceof Error &&
+					(e.name === "TimeoutError" || e.name === "AbortError")
+					? "FRED request timed out"
+					: "FRED request failed",
+			);
+			console.error(`[FRED] Fetch failed for series ${seriesId}:`, e);
 			return null;
 		}
-
-		const data = await res.json();
-		if (!data?.observations || !Array.isArray(data.observations)) {
-			policy.onError?.("Invalid FRED observations response");
-			console.error(`[FRED] Invalid response structure for series ${seriesId}`);
-			return null;
-		}
-
-		// Filter out invalid observations (FRED sometimes returns "." for missing data)
-		const validObs = data.observations
-			.filter(
-				(obs: any) =>
-					obs.value &&
-					obs.value !== "." &&
-					Number.isFinite(Number(obs.value)) &&
-					/^\d{4}-\d{2}-\d{2}$/.test(obs.date),
-			)
-			.map((obs: any) => ({
-				date: obs.date,
-				value: Number(obs.value),
-			}));
-
-		if (!validObs.length) {
-			policy.onError?.("FRED returned no usable observations");
-			return null;
-		}
-		return {
-			id: seriesId,
-			name: seriesId, // We could fetch series details separately if we needed actual names
-			frequency:
-				FRED_SERIES.find((series) => series.id === seriesId)?.frequency ??
-				"Daily",
-			units: "Unknown", // Default
-			data: validObs,
-		};
-	} catch (e) {
-		policy.onError?.(
-			e instanceof Error &&
-				(e.name === "TimeoutError" || e.name === "AbortError")
-				? "FRED request timed out"
-				: "FRED request failed",
-		);
-		console.error(`[FRED] Fetch failed for series ${seriesId}:`, e);
-		return null;
 	}
+	return null;
 }

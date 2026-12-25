@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
 	BookmarkPlus,
 	Loader2,
@@ -20,7 +21,6 @@ import type {
 	TickerHistoryRingBuffer,
 } from "../types";
 import type { SwingCandidate, SwingScanResponse } from "../utils/idx-research";
-import StockDetailDrawer from "./analyst/StockDetailDrawer";
 import SwingShortlist, {
 	SwingShortlistSkeleton,
 	swingSessionLabel,
@@ -45,6 +45,7 @@ const failedScan: SwingScanResponse = {
 };
 
 function StockExplorerDashboard() {
+	const router = useRouter();
 	const {
 		workstationTab,
 		setWorkstationTab,
@@ -75,6 +76,13 @@ function StockExplorerDashboard() {
 	const [lookupNotice, setLookupNotice] = useState<string | null>(null);
 	const openedTicker = useRef<string | null>(null);
 	const { selectedStock } = useScreener();
+
+	useEffect(() => {
+		if (!selectedStock) return;
+		const ticker = selectedStock.StockCode;
+		setSelectedStock(null);
+		router.push(`/utils/stock-explorer/${encodeURIComponent(ticker)}`);
+	}, [selectedStock, setSelectedStock, router]);
 	const isScanner = workstationTab === "screener";
 	const needsMarket =
 		!isScanner ||
@@ -426,22 +434,6 @@ function StockExplorerDashboard() {
 				</div>
 			</div>
 
-			<StockDetailDrawer
-				stockSession={stockEvidence?.asOf?.slice(0, 10) ?? null}
-				compassCondition={scan?.compassCondition ?? null}
-				compassBridge={market.compassBridge ?? null}
-				swingCandidate={
-					selectedStock
-						? (scan?.candidates.find(
-								(c) => c.symbol === selectedStock.StockCode,
-							) ??
-							scan?.developing?.find(
-								(d) => d.symbol === selectedStock.StockCode,
-							) ??
-							null)
-						: null
-				}
-			/>
 			<StockpickModal
 				isOpen={isPickModalOpen}
 				onClose={closePickModal}

@@ -51,14 +51,13 @@ export default function LiverpoolView({
 				month: "short",
 				hour: "2-digit",
 				minute: "2-digit",
-				timeZone: "UTC",
 				timeZoneName: "short",
 			}).format(new Date(lastUpdated))
 		: null;
 
 	return (
-		<main className="h-[100dvh] overflow-y-auto bg-slate-50/80 px-4 pb-18 pt-3 sm:px-6 sm:pb-32 sm:pt-4">
-			<div className="mx-auto flex min-h-full w-full max-w-4xl flex-col">
+		<main className="min-h-[100dvh] bg-slate-50/80 px-4 pb-[max(6rem,calc(env(safe-area-inset-bottom,0px)+5.5rem))] pt-4 sm:px-6 sm:pb-32 sm:pt-6">
+			<div className="mx-auto flex min-h-[calc(100dvh-7.5rem)] w-full max-w-4xl flex-col sm:min-h-[calc(100dvh-9.5rem)]">
 				<header className="flex items-start justify-between gap-3 sm:gap-6">
 					<div className="min-w-0">
 						<nav
@@ -67,7 +66,7 @@ export default function LiverpoolView({
 						>
 							<Link
 								href="/"
-								className="inline-flex min-h-11 min-w-11 items-center rounded-sm hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
+								className="inline-flex min-h-11 items-center rounded-sm hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600"
 							>
 								Home
 							</Link>
@@ -77,7 +76,7 @@ export default function LiverpoolView({
 							/>
 							<Link
 								href="/insights"
-								className="hidden min-h-11 min-w-11 items-center rounded-sm hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 sm:inline-flex"
+								className="hidden min-h-11 items-center rounded-sm hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 sm:inline-flex"
 							>
 								Insights
 							</Link>
@@ -89,9 +88,8 @@ export default function LiverpoolView({
 								Liverpool FC
 							</span>
 						</nav>
-						<h1 className="mt-2 text-lg font-bold tracking-tight text-slate-900 sm:mt-3 sm:text-3xl">
-							<span className="sm:hidden">Next match</span>
-							<span className="hidden sm:inline">Liverpool matchday</span>
+						<h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:mt-2 sm:text-3xl">
+							Liverpool matchday
 						</h1>
 					</div>
 					<div className="flex shrink-0 flex-col items-end gap-1.5">
@@ -99,15 +97,19 @@ export default function LiverpoolView({
 							type="button"
 							onClick={refresh}
 							disabled={isRefreshing}
-							className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 shadow-xs transition-colors hover:bg-slate-100 active:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-60 sm:px-4"
+							className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 shadow-xs transition-colors hover:bg-slate-100 active:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-60 sm:px-4"
 						>
-							<RefreshCw aria-hidden="true" className="size-4" />
+							<RefreshCw
+								aria-hidden="true"
+								className={`size-4 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
+							/>
 							<span>{isRefreshing ? "Refreshing" : "Refresh"}</span>
 						</button>
 						{updatedAt && fixtures.length > 0 && (
 							<time
 								dateTime={lastUpdated}
-								className="hidden text-xs text-slate-600 sm:block"
+								suppressHydrationWarning
+								className="text-xs text-slate-600"
 							>
 								Updated {updatedAt}
 							</time>
@@ -115,11 +117,11 @@ export default function LiverpoolView({
 					</div>
 				</header>
 
-				<div className="flex flex-1 flex-col justify-center py-3 sm:py-4">
+				<div className="flex flex-1 flex-col justify-center py-4 sm:py-6">
 					{error && nextMatch && (
 						<p
 							role="alert"
-							className="mx-auto mb-3 w-full max-w-2xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+							className="mx-auto mb-4 w-full max-w-2xl rounded-2xl border border-amber-200/80 border-l-4 border-l-amber-500 bg-white px-4 py-3 text-sm text-slate-800 shadow-xs"
 						>
 							Refresh failed: {error} Showing the last available fixture.
 						</p>

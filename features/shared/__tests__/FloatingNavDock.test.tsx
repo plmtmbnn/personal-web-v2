@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, fireEvent } from "@testing-library/react";
 
 // Mock environment variables before importing FloatingNavDock
 vi.mock("@/lib/core/env", () => ({
@@ -283,5 +283,82 @@ describe("FloatingNavDock Component", () => {
 
 		// Verify the badge renders 4
 		expect(screen.getByText("4")).toBeDefined();
+	});
+
+	it("keeps submenu open during 160ms hover-intent grace period and omits dim backdrop on mouse hover", async () => {
+		vi.useFakeTimers();
+		const originalMatchMedia = window.matchMedia;
+		window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+			matches: query === "(hover: hover)",
+			media: query,
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+		}));
+
+		try {
+			const { container } = render(<FloatingNavDock />);
+			const workLink = screen.getByRole("link", { name: "Work" });
+			const workWrapper = workLink.parentElement as HTMLElement;
+
+			// Hover with mouse opens submenu without dim backdrop
+			fireEvent.pointerEnter(workWrapper, { pointerType: "mouse" });
+			expect(screen.getByRole("menu", { name: "Work Submenu" })).toBeDefined();
+			expect(
+				container.querySelector('[aria-hidden="true"].fixed.inset-0'),
+			).toBeNull();
+
+			// Leaving slowly (e.g. crossing gap) keeps menu open before 160ms
+			fireEvent.pointerLeave(workWrapper, { pointerType: "mouse" });
+			act(() => {
+				vi.advanceTimersByTime(100);
+			});
+			expect(screen.getByRole("menu", { name: "Work Submenu" })).toBeDefined();
+
+			// Re-entering within grace window cancels close
+			fireEvent.pointerEnter(workWrapper, { pointerType: "mouse" });
+			act(() => {
+				vi.advanceTimersByTime(200);
+			});
+			expect(screen.getByRole("menu", { name: "Work Submenu" })).toBeDefined();
+
+			// Leaving and waiting past 160ms closes submenu
+			fireEvent.pointerLeave(workWrapper, { pointerType: "mouse" });
+			act(() => {
+				vi.advanceTimersByTime(160);
+			});
+			expect(screen.queryByRole("menu", { name: "Work Submenu" })).toBeNull();
+		} finally {
+			window.matchMedia = originalMatchMedia;
+			vi.useRealTimers();
+		}
+	});
+
+	it("ignores touch pointerEnter and renders dim backdrop when opened via keyboard", () => {
+		const originalMatchMedia = window.matchMedia;
+		window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+			matches: query === "(hover: hover)",
+			media: query,
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+		}));
+
+		try {
+			const { container } = render(<FloatingNavDock />);
+			const workLink = screen.getByRole("link", { name: "Work" });
+			const workWrapper = workLink.parentElement as HTMLElement;
+
+			// Touch pointerEnter must not open hover submenu
+			fireEvent.pointerEnter(workWrapper, { pointerType: "touch" });
+			expect(screen.queryByRole("menu", { name: "Work Submenu" })).toBeNull();
+
+			// Keyboard ArrowUp opens submenu with dim backdrop
+			fireEvent.keyDown(workLink, { key: "ArrowUp" });
+			expect(screen.getByRole("menu", { name: "Work Submenu" })).toBeDefined();
+			expect(
+				container.querySelector('[aria-hidden="true"].fixed.inset-0'),
+			).not.toBeNull();
+		} finally {
+			window.matchMedia = originalMatchMedia;
+		}
 	});
 });

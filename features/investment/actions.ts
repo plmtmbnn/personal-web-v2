@@ -317,7 +317,10 @@ async function getMacroData(
 	if (!forceRefresh) {
 		try {
 			const cached = await redis.get<Record<string, MacroSeries>>(cacheKey);
-			if (cached && Object.keys(cached).length > 0) {
+			if (
+				cached &&
+				FRED_SERIES.every((config) => cached[config.id]?.data?.length)
+			) {
 				return {
 					data: Object.fromEntries(
 						Object.entries(registeredMacro(cached)).map(([id, series]) => [
@@ -344,28 +347,32 @@ async function getMacroData(
 		const seriesConfigs = FRED_SERIES;
 		const macroData: Record<string, MacroSeries> = {};
 
-		const promises = seriesConfigs.map(async (config) => {
-			const series = await fetchFredSeries(
-				config.id,
-				{
-					revalidate: 3600, // 1 hour
-					fresh: forceRefresh,
-					onError: (reason) => {
-						failures[config.id] = reason;
-					},
-				},
-				config.units ? { units: config.units } : undefined,
+		const batchSize = 5;
+		for (let i = 0; i < seriesConfigs.length; i += batchSize) {
+			const batch = seriesConfigs.slice(i, i + batchSize);
+			await Promise.allSettled(
+				batch.map(async (config) => {
+					const series = await fetchFredSeries(
+						config.id,
+						{
+							revalidate: 3600, // 1 hour
+							fresh: forceRefresh,
+							onError: (reason) => {
+								failures[config.id] = reason;
+							},
+						},
+						config.units ? { units: config.units } : undefined,
+					);
+					if (series?.data.length) {
+						macroData[config.id] = {
+							...series,
+							origin: "live",
+							retrievedAt: new Date().toISOString(),
+						};
+					}
+				}),
 			);
-			if (series?.data.length) {
-				macroData[config.id] = {
-					...series,
-					origin: "live",
-					retrievedAt: new Date().toISOString(),
-				};
-			}
-		});
-
-		await Promise.allSettled(promises);
+		}
 		Object.assign(
 			macroData,
 			await fetchIndonesiaMacro({
@@ -680,7 +687,13 @@ async function getCryptoOnChainData(forceRefresh: boolean): Promise<{
 			const cached = await redis.get<CryptoOnChainSnapshot | string>(cacheKey);
 			if (cached) {
 				const parsed = typeof cached === "string" ? JSON.parse(cached) : cached;
-				if (parsed && typeof parsed.mvrvZScore === "number") {
+				const asOfMs = parsed?.asOf ? Date.parse(parsed.asOf) : NaN;
+				if (
+					parsed &&
+					typeof parsed.mvrvZScore === "number" &&
+					Number.isFinite(asOfMs) &&
+					Date.now() - asOfMs <= 4 * 86_400_000
+				) {
 					return { data: { ...parsed, origin: "cache" }, sourceOk: true };
 				}
 			}
@@ -697,6 +710,7 @@ async function getCryptoOnChainData(forceRefresh: boolean): Promise<{
 
 		if (mvrv != null) {
 			const snapshot: CryptoOnChainSnapshot = {
+				provider: mvrv.provider,
 				mvrvZScore: mvrv.value,
 				mvrvRatio: mvrv.value,
 				asOf: mvrv.asOf ? new Date(mvrv.asOf * 1000).toISOString() : undefined,

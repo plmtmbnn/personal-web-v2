@@ -288,4 +288,48 @@ describe("StockDetailDrawer", () => {
 			).toBeTruthy();
 		});
 	});
+
+	it("allows searching and switching stocks and links to the standalone ticker page", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => ({
+				ok: true,
+				json: async () => ({
+					session: "2026-12-11",
+					version: "idx-vcp-1",
+					evidence: null,
+					outcomes: [],
+				}),
+			})),
+		);
+
+		const onSelectStock = vi.fn();
+		const bmri = makeStock({ StockCode: "BMRI", StockName: "Bank Mandiri" });
+		const bbca = makeStock({
+			StockCode: "BBCA",
+			StockName: "Bank Central Asia",
+		});
+
+		render(
+			<StockDetailDrawer
+				stock={bmri}
+				availableStocks={[bmri, bbca]}
+				onSelectStock={onSelectStock}
+				onClose={vi.fn()}
+			/>,
+		);
+
+		const pageLink = screen.getByRole("link", {
+			name: "Open BMRI full page",
+		});
+		expect(pageLink.getAttribute("href")).toBe("/utils/stock-explorer/BMRI");
+
+		const searchInput = screen.getByRole("combobox", {
+			name: "Search and switch stock",
+		});
+		fireEvent.change(searchInput, { target: { value: "BBCA" } });
+		fireEvent.click(screen.getByRole("option", { name: /BBCA/ }));
+
+		expect(onSelectStock).toHaveBeenCalledWith(bbca);
+	});
 });

@@ -9,18 +9,48 @@ export interface CryptoOnChainSnapshot {
 }
 
 /**
- * Fetches Bitcoin MVRV (Market Value to Realized Value) ratio
- * from blockchain.info public charts API.
+ * Fetches Bitcoin MVRV (Market Value to Realized Value) ratio.
  *
- * Note: While the domain model calls it mvrvZScore for historical reasons,
- * we are fetching the MVRV ratio (which scales differently but represents the same valuation structure).
+ * Primary: CoinMetrics Community API (`CapMVRVCur`, daily cadence, no API key).
+ * Fallback: Blockchain.info public charts API (`metadata=false` required to avoid 404).
+ *
  * MVRV > 3.7 indicates overheat, MVRV < 1.0 indicates accumulation.
- *
- * Blockchain.com requires `metadata=false` on the chart endpoint, otherwise it returns HTTP 404.
  */
 export async function fetchBitcoinMvrvObservation(
 	policy: FetchPolicy,
-): Promise<{ value: number; asOf?: number } | null> {
+): Promise<{ value: number; asOf?: number; provider: string } | null> {
+	try {
+		const cmUrl =
+			"https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=CapMVRVCur&frequency=1d&page_size=5";
+		const cmRes = await fetch(
+			cmUrl,
+			buildFetchInit(policy, {
+				Accept: "application/json",
+				"User-Agent": BROWSER_USER_AGENT,
+			}),
+		);
+		if (cmRes.ok) {
+			const cmJson = await cmRes.json();
+			const rows = Array.isArray(cmJson?.data) ? cmJson.data : [];
+			for (let i = rows.length - 1; i >= 0; i--) {
+				const row = rows[i];
+				const val = Number(row?.CapMVRVCur);
+				const timeMs = Date.parse(row?.time ?? "");
+				if (Number.isFinite(val) && val > 0 && Number.isFinite(timeMs)) {
+					return {
+						value: val,
+						asOf: Math.floor(timeMs / 1000),
+						provider: "CoinMetrics",
+					};
+				}
+			}
+		} else {
+			console.warn(`CoinMetrics MVRV error: ${cmRes.status}`);
+		}
+	} catch (error) {
+		console.warn("CoinMetrics MVRV fetch failed:", error);
+	}
+
 	const endpoints = [
 		"https://api.blockchain.info/charts/mvrv?timespan=5days&sampled=true&metadata=false&cors=true&format=json",
 		"https://api.blockchain.info/charts/mvrv?timespan=30days&sampled=true&metadata=false&cors=true&format=json",
@@ -45,7 +75,6 @@ export async function fetchBitcoinMvrvObservation(
 			const values = data?.values;
 
 			if (Array.isArray(values) && values.length > 0) {
-				// Get the last data point
 				const lastPoint = values[values.length - 1];
 				if (
 					lastPoint &&
@@ -56,6 +85,7 @@ export async function fetchBitcoinMvrvObservation(
 					return {
 						value: lastPoint.y,
 						asOf: typeof lastPoint.x === "number" ? lastPoint.x : undefined,
+						provider: "Blockchain.com",
 					};
 				}
 			}

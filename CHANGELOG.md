@@ -1,3 +1,10 @@
+# [0.140.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.139.0...v0.140.0) (2026-12-25)
+
+
+### Features
+
+* **ui:** enhance FloatingNavDock, Liverpool matchday, Compass sources, and stock detail page ([d24a20d](https://github.com/plmtmbnn/personal-web-v2/commit/d24a20d22d7278c889ac5ccacf4256f885b40733))
+
 # [0.139.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.138.0...v0.139.0) (2026-12-20)
 
 

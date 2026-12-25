@@ -1,3 +1,10 @@
+# [0.141.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.140.0...v0.141.0) (2026-12-25)
+
+
+### Features
+
+* **crypto:** add 1x spot crypto swing explorer, dual-playbook analyst page, and paper simulator ([36bf5d6](https://github.com/plmtmbnn/personal-web-v2/commit/36bf5d6d53f0b9620737d54fba9896018297e343))
+
 # [0.140.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.139.0...v0.140.0) (2026-12-25)
 
 

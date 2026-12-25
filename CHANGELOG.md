@@ -1,3 +1,10 @@
+# [0.142.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.141.0...v0.142.0) (2026-12-25)
+
+
+### Features
+
+* **market:** upgrade compass v5.3.0 and tighten idx/crypto swing scanners ([17488d6](https://github.com/plmtmbnn/personal-web-v2/commit/17488d6d99a607448353e122c3d4e317258e0047))
+
 # [0.141.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.140.0...v0.141.0) (2026-12-25)
 
 

@@ -170,12 +170,15 @@ export default function OverviewRegimes({
 			(regime.id === "ihsg" ? ihsgPosture?.effectiveState : undefined) ??
 			regime.state;
 		const priorScore = previous?.scores?.[regime.id];
+		const prior5dScore = previous?.scores5dAgo?.[regime.id];
 		const scoreChange =
 			priorScore != null
 				? regime.score - priorScore
 				: regime.id === "ihsg" && previous
 					? regime.score - previous.score
 					: null;
+		const scoreChange5d =
+			prior5dScore != null ? regime.score - prior5dScore : null;
 		return (
 			<div
 				key={regime.id}
@@ -223,7 +226,11 @@ export default function OverviewRegimes({
 										}`}
 									>
 										({scoreChange > 0 ? "+" : ""}
-										{scoreChange} 1D)
+										{scoreChange} 1D
+										{scoreChange5d != null
+											? ` / ${scoreChange5d > 0 ? "+" : ""}${scoreChange5d} 5D`
+											: ""}
+										)
 									</span>
 								)}
 							</div>
@@ -542,16 +549,25 @@ export default function OverviewRegimes({
 									}
 								>
 									({globalRegime.score - previous.scores.global > 0 ? "+" : ""}
-									{globalRegime.score - previous.scores.global} 1D)
+									{globalRegime.score - previous.scores.global} 1D
+									{previous.scores5dAgo?.global != null
+										? ` / ${globalRegime.score - previous.scores5dAgo.global > 0 ? "+" : ""}${globalRegime.score - previous.scores5dAgo.global} 5D`
+										: ""}
+									)
 								</span>
 							)}
 					</div>
 				</div>
 			</div>
 
-			<p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed pt-3">
-				{globalRegime.headline}: {globalRegime.diagnosis}
-			</p>
+			<div className="space-y-1 pt-3">
+				<h4 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
+					{globalRegime.headline}
+				</h4>
+				<p className="text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
+					{globalRegime.diagnosis}
+				</p>
+			</div>
 			<p className="mt-2 text-xs text-slate-600 tabular-nums">
 				Evidence coverage: {Math.round(globalRegime.coverage * 100)}%
 			</p>
@@ -654,7 +670,7 @@ export default function OverviewRegimes({
 			<div className="space-y-4">
 				<div>
 					<h2 className="text-xl font-bold tracking-tight text-slate-900">
-						01 / Macro tide
+						Macro &amp; economy
 					</h2>
 					<p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
 						Upstream dollar liquidity sets the risk ceiling for Indonesian
@@ -671,7 +687,7 @@ export default function OverviewRegimes({
 			<div className="space-y-4">
 				<div>
 					<h2 className="text-xl font-bold tracking-tight text-slate-900">
-						02 / Market regimes
+						Market regimes
 					</h2>
 					<p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
 						Local trend, breadth, and flow scored against global liquidity carry

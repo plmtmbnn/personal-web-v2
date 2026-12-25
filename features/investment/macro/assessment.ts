@@ -51,12 +51,32 @@ function metrics(data: Observations, asOf: string) {
 		? (labor[0] + labor[1] + labor[2]) / 3 -
 			(labor[3] + labor[4] + labor[5]) / 3
 		: null;
+	const unrateRows = data.UNRATE;
+	let sahmSpread: number | null = null;
+	if (
+		unrateRows &&
+		unrateRows.length >= 15 &&
+		observationStatus("UNRATE", unrateRows[0], asOf) === "Current"
+	) {
+		const avgs3m: number[] = [];
+		for (let i = 0; i <= unrateRows.length - 3; i++) {
+			const a = unrateRows[i]?.value;
+			const b = unrateRows[i + 1]?.value;
+			const c = unrateRows[i + 2]?.value;
+			if (a != null && b != null && c != null) avgs3m.push((a + b + c) / 3);
+		}
+		if (avgs3m.length >= 7) {
+			const priorMin = Math.min(...avgs3m.slice(1, 13));
+			sahmSpread = Number((avgs3m[0] - priorMin).toFixed(2));
+		}
+	}
 	return {
 		gdp: growth(gdp(0), gdp(3)),
 		priorGdp: growth(gdp(3), gdp(6)),
 		industry: growth(industry(0), industry(3)),
 		priorIndustry: growth(industry(3), industry(6)),
 		unemploymentChange,
+		sahmSpread,
 		inflation: growth(prices(0), prices(12)),
 		priorInflation: growth(prices(3), prices(15)),
 		previousAsOf:
@@ -161,7 +181,7 @@ export function prepareMacroAssessment(asOf: string, data: Observations) {
 		initial.weakness != null &&
 		initial.weakness < 2 &&
 		(initial.improving ?? 0) >= 2
-			? values.previousAsOf || null
+			? dateOffset(asOf, { months: -3 })
 			: null;
 	const missing = CORE.filter(
 		(id) => observationStatus(id, data[id]?.[0], asOf) !== "Current",

@@ -228,7 +228,7 @@ export function getHalvingCyclePhase(now = new Date()): {
 	const diffTime = now.getTime() - halvingDate.getTime();
 	const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
 	const monthsElapsed = Math.floor(diffDays / 30.4375);
-	const cycleMonth = ((monthsElapsed % 48) + 48) % 48;
+	const cycleMonth = ((monthsElapsed % 46.5) + 46.5) % 46.5;
 
 	let phase = "Early Post-Halving Accumulation";
 	let description = "Re-accumulation zone following supply issuance reduction.";
@@ -423,6 +423,83 @@ export function seriesDelta(
 		pctChange,
 		date: latest.date,
 	};
+}
+
+/**
+ * Computes change and percentage change across an ordered macro series anchored
+ * by calendar days instead of row count so holidays do not skew lookbacks.
+ */
+export function seriesDeltaByDays(
+	series: Array<{ date: string; value: number }> | undefined,
+	calendarDays: number,
+	toleranceDays = 10,
+): {
+	latest: number;
+	prior: number;
+	delta: number;
+	pctChange: number;
+	date: string;
+} | null {
+	if (!series || series.length < 2 || calendarDays <= 0) return null;
+	const latest = series[series.length - 1];
+	const latestMs = Date.parse(latest.date);
+	if (!Number.isFinite(latestMs) || !Number.isFinite(latest.value)) return null;
+	const targetMs = latestMs - calendarDays * 86_400_000;
+	let prior: { date: string; value: number } | undefined;
+	for (let i = series.length - 2; i >= 0; i--) {
+		const row = series[i];
+		const rowMs = Date.parse(row.date);
+		if (!Number.isFinite(rowMs) || !Number.isFinite(row.value)) continue;
+		if (rowMs <= targetMs) {
+			if (targetMs - rowMs <= toleranceDays * 86_400_000) prior = row;
+			break;
+		}
+		prior = row;
+	}
+	if (!prior || prior.date === latest.date) return null;
+	const delta = latest.value - prior.value;
+	const pctChange =
+		prior.value !== 0 ? (delta / Math.abs(prior.value)) * 100 : 0;
+	return {
+		latest: latest.value,
+		prior: prior.value,
+		delta,
+		pctChange,
+		date: latest.date,
+	};
+}
+
+/**
+ * Derives BTC implied realized price using the spot close nearest the MVRV observation date.
+ */
+export function resolveAlignedRealizedPrice(
+	spotPrice: number | null,
+	btcDaily: PricePointLike[],
+	mvrvVal: number | null,
+	mvrvAsOf?: string,
+): number | null {
+	if (mvrvVal == null || !Number.isFinite(mvrvVal) || mvrvVal <= 0) return null;
+	let spotRef = spotPrice;
+	if (mvrvAsOf && btcDaily.length > 0) {
+		const targetMs = Date.parse(mvrvAsOf);
+		if (Number.isFinite(targetMs)) {
+			let bestPt = btcDaily[btcDaily.length - 1];
+			let bestDiff = Infinity;
+			for (const pt of btcDaily) {
+				if (pt.t == null) continue;
+				const ptMs = pt.t < 1e11 ? pt.t * 1000 : pt.t;
+				const diff = Math.abs(ptMs - targetMs);
+				if (diff < bestDiff) {
+					bestDiff = diff;
+					bestPt = pt;
+				}
+			}
+			if (bestDiff <= 7 * 86_400_000 && bestPt.c > 0) {
+				spotRef = bestPt.c;
+			}
+		}
+	}
+	return spotRef != null && spotRef > 0 ? spotRef / mvrvVal : null;
 }
 
 /**

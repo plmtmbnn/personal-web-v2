@@ -98,8 +98,10 @@ export function formatFlowAmount(val: number): string {
 
 export default function MarketDataHub({
 	data,
+	redactNfci = false,
 }: {
 	data: InvestmentCompassData;
+	redactNfci?: boolean;
 }) {
 	data = currentMarketInputs(data);
 	const [activeTab, setActiveTab] = useState<TabId>("macro");
@@ -300,17 +302,6 @@ export default function MarketDataHub({
 	const cryptoFng = data.sentiment.crypto?.data?.[0] ?? null;
 	const halving = getHalvingCyclePhase(new Date(data.fetchedAt));
 
-	const dfii10Val =
-		data.markets.macro?.DFII10?.data?.slice(-1)[0]?.value ?? null;
-	const pceVal =
-		data.markets.macro?.PCEPILFE?.data?.slice(-1)[0]?.value ?? null;
-	const usRealYield =
-		dfii10Val != null
-			? dfii10Val
-			: us10yVal != null && pceVal != null
-				? us10yVal - pceVal
-				: null;
-
 	// Regional Transmission Anchors for Tab 3
 	const regionalAnchors = [
 		{
@@ -376,35 +367,77 @@ export default function MarketDataHub({
 			quote: data.markets.quotes.VIX,
 			inverse: true,
 		},
+		{
+			id: "MOVE",
+			name: "ICE BofA MOVE",
+			region: "Bond Volatility",
+			quote: data.markets.quotes.MOVE,
+			inverse: true,
+		},
 	];
 
+	const id10yQuote = data.markets.quotes.ID10Y;
+	const id10ySpreadBps =
+		id10yQuote?.last != null && us10yVal != null
+			? Math.round((id10yQuote.last - us10yVal) * 100)
+			: null;
+
 	// Global Commodities Barometer
+	const commodityTrend = (symbol: string, last: number | null | undefined) => {
+		if (last == null) return null;
+		const ma50 = sma(data.markets.history?.[symbol]?.points ?? [], 50);
+		return ma50 != null ? distancePct(last, ma50) : null;
+	};
 	const commodityAnchors = [
 		{
 			id: "OIL_BRENT",
 			name: "Brent Crude",
 			detail: "Energy & Fuel Subsidy",
 			quote: data.markets.quotes.OIL_BRENT,
+			dist50: commodityTrend("BZ=F", data.markets.quotes.OIL_BRENT?.last),
 		},
 		{
 			id: "GOLD",
 			name: "Gold Spot",
 			detail: "Reserve Debasement Hedge",
 			quote: data.markets.quotes.GOLD,
+			dist50: commodityTrend("GC=F", data.markets.quotes.GOLD?.last),
 		},
 		{
 			id: "COPPER",
 			name: "Copper Futures",
 			detail: "Industrial Demand Barometer",
 			quote: data.markets.quotes.COPPER,
+			dist50: commodityTrend("HG=F", data.markets.quotes.COPPER?.last),
 		},
 	];
+	const copperGoldRatio =
+		data.markets.quotes.COPPER?.last && data.markets.quotes.GOLD?.last
+			? (data.markets.quotes.COPPER.last / data.markets.quotes.GOLD.last) * 1000
+			: null;
+	const copperGoldDist50 = (() => {
+		if (copperGoldRatio == null) return null;
+		const cPts = data.markets.history?.["HG=F"]?.points ?? [];
+		const gPts = data.markets.history?.["GC=F"]?.points ?? [];
+		if (cPts.length < 50 || gPts.length < 50) return null;
+		const gMap = new Map(
+			gPts.map((p) => [Math.floor((p.t ?? 0) / 86400), p.c]),
+		);
+		const series = cPts
+			.map((p) => {
+				const g = gMap.get(Math.floor((p.t ?? 0) / 86400));
+				return g && g > 0 ? { c: (p.c / g) * 1000, t: p.t } : null;
+			})
+			.filter(Boolean) as Array<{ c: number; t?: number }>;
+		const ma50 = sma(series, 50);
+		return ma50 != null ? distancePct(copperGoldRatio, ma50) : null;
+	})();
 
 	return (
 		<div className="space-y-4">
 			<div>
 				<h2 className="text-xl font-bold text-slate-900 tracking-tight">
-					04 / Market data
+					Market data
 				</h2>
 				<p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
 					Underlying prices, liquidity plumbing, flows, and external
@@ -628,6 +661,11 @@ export default function MarketDataHub({
 													</div>
 												)}
 											</div>
+											{ihsgFlows.crossingDistortionNote && (
+												<p className="mt-2 rounded-xl border border-amber-200/90 border-l-4 border-l-amber-500 bg-white px-3 py-2 text-xs font-semibold text-amber-900">
+													{ihsgFlows.crossingDistortionNote}
+												</p>
+											)}
 										</div>
 									)}
 
@@ -729,8 +767,10 @@ export default function MarketDataHub({
 												)}
 											</div>
 											<p className="text-xs text-slate-500">
-												BI rate minus CPI YoY and Fed Funds differential. See
-												External checks for INDOGB 10Y spread.
+												BI rate minus CPI YoY and Fed Funds differential.
+												{id10yQuote?.last != null
+													? ` INDOGB 10Y: ${id10yQuote.last.toFixed(2)}%${id10ySpreadBps != null ? ` (${id10ySpreadBps >= 0 ? "+" : ""}${id10ySpreadBps} bps vs US10Y)` : ""}.`
+													: " INDOGB 10Y live feed: --- (see External checks)."}
 											</p>
 										</div>
 
@@ -1251,7 +1291,12 @@ export default function MarketDataHub({
 											<p className="text-xs text-slate-500">
 												Overheated threshold: &gt; +
 												{DEFAULT_THRESHOLDS.crypto.fundingOverheated.toFixed(3)}
-												% (OKX Perps)
+												% ({flows?.fundingProvider ?? "OKX"}
+												{flows?.btcFundingRate7dAvg8hPct == null &&
+												flows?.btcFundingRate8hPct != null
+													? ", single-print fallback"
+													: " Perps"}
+												)
 											</p>
 										</div>
 
@@ -1400,24 +1445,6 @@ export default function MarketDataHub({
 											</span>
 										</div>
 
-										{/* Global Macro Synthesis & Action Takeaway */}
-										<div className="p-4 rounded-2xl bg-indigo-50/40 border border-indigo-100/80 space-y-1">
-											<span className="text-xs font-bold text-indigo-800 block">
-												Global outlook
-											</span>
-											<p className="text-xs font-semibold text-slate-700 leading-relaxed">
-												{usRealYield != null
-													? `US 10Y Real Yield stands at ${usRealYield >= 0 ? "+" : ""}${usRealYield.toFixed(2)}%${dfii10Val != null ? " (TIPS)" : " (Real)"}. `
-													: ""}
-												{data.markets.quotes.DXY?.last != null &&
-													`DXY is at ${data.markets.quotes.DXY.last.toFixed(2)}${data.markets.quotes.VIX?.last != null ? ` with CBOE VIX at ${data.markets.quotes.VIX.last.toFixed(2)}` : ""}. `}
-												{(data.markets.quotes.VIX?.last ?? 0) >= 25 ||
-												(usRealYield ?? 0) >= 2.2
-													? "Suggestion: Tight global discount rates or elevated VIX volatility restrict foreign inflows; cap swing sizing across IDX and Crypto."
-													: "Suggestion: Benign global volatility and manageable real yields support cross-border risk appetite into emerging markets and digital assets."}
-											</p>
-										</div>
-
 										<div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
 											{regionalAnchors.map((item) => {
 												const changePct = item.quote?.changePct ?? null;
@@ -1548,6 +1575,9 @@ export default function MarketDataHub({
 														</div>
 														<p className="text-xs font-semibold text-slate-500">
 															{c.detail}
+															{c.dist50 != null
+																? ` (${c.dist50 >= 0 ? "+" : ""}${c.dist50.toFixed(1)}% vs 50D)`
+																: ""}
 														</p>
 													</div>
 												);
@@ -1562,17 +1592,24 @@ export default function MarketDataHub({
 														x1000
 													</span>
 												</div>
-												<div className="flex items-baseline justify-between">
+												<div className="flex flex-wrap items-baseline justify-between gap-1">
 													<span className="text-base sm:text-lg font-bold tabular-nums text-slate-900">
-														{data.markets.quotes.COPPER?.last &&
-														data.markets.quotes.GOLD?.last
-															? (
-																	(data.markets.quotes.COPPER.last /
-																		data.markets.quotes.GOLD.last) *
-																	1000
-																).toFixed(2)
+														{copperGoldRatio != null
+															? copperGoldRatio.toFixed(2)
 															: "---"}
 													</span>
+													{copperGoldDist50 != null && (
+														<span
+															className={`text-xs font-bold tabular-nums ${
+																copperGoldDist50 >= 0
+																	? "text-emerald-700"
+																	: "text-rose-700"
+															}`}
+														>
+															{copperGoldDist50 >= 0 ? "+" : ""}
+															{copperGoldDist50.toFixed(1)}% vs 50D
+														</span>
+													)}
 												</div>
 												<p className="text-xs font-semibold text-slate-500">
 													Global industrial risk appetite vs safe haven
@@ -1591,7 +1628,7 @@ export default function MarketDataHub({
 												FRED Macro Series
 											</span>
 										</div>
-										<MacroLens data={data} />
+										<MacroLens data={data} redactNfci={redactNfci} />
 									</div>
 
 									<ExternalChecksDisclosure group="macro" />

@@ -1,4 +1,4 @@
-export const CALENDAR_VERSION = "2026-12-01";
+export const CALENDAR_VERSION = "2026-12-25";
 const FOMC_SOURCE =
 	"https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm";
 const FOMC_DECEMBER_SOURCE =
@@ -14,7 +14,16 @@ const FOMC_DECISIONS: Record<number, string[]> = {
 		"10-28",
 		"12-09",
 	],
-	2027: ["01-27", "03-17", "04-28", "06-09", "07-28", "09-15", "10-27"],
+	2027: [
+		"01-27",
+		"03-17",
+		"04-28",
+		"06-09",
+		"07-28",
+		"09-15",
+		"10-27",
+		"12-08",
+	],
 };
 
 export type MarketTarget = "Global" | "US" | "ID" | "Crypto";

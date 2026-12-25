@@ -24,6 +24,7 @@ export default function InvestmentLoading() {
 						{/* Header Actions */}
 						<div className="flex flex-wrap items-center gap-2 sm:gap-3">
 							<div className="h-11 w-28 bg-slate-200 rounded-xl motion-safe:animate-pulse" />
+							<div className="h-11 w-28 bg-slate-200 rounded-xl motion-safe:animate-pulse" />
 							<div className="h-11 w-32 bg-slate-200 rounded-xl motion-safe:animate-pulse" />
 							<div className="h-11 w-11 bg-slate-200 rounded-xl motion-safe:animate-pulse" />
 						</div>
@@ -51,25 +52,15 @@ export default function InvestmentLoading() {
 					))}
 				</div>
 
-				{/* 3-Line Daily Brief Skeleton */}
-				<div className="bg-white rounded-3xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-3">
-					<div className="h-4 w-28 bg-slate-200 rounded motion-safe:animate-pulse" />
-					<div className="space-y-2">
-						<div className="h-4 w-full bg-slate-200 rounded motion-safe:animate-pulse" />
-						<div className="h-4 w-5/6 bg-slate-200 rounded motion-safe:animate-pulse" />
-						<div className="h-4 w-4/5 bg-slate-200 rounded motion-safe:animate-pulse" />
-					</div>
-				</div>
-
 				{/* Section Jump Pills */}
 				<div
 					className="flex items-center gap-2 overflow-x-hidden pb-1"
 					aria-hidden="true"
 				>
-					{[1, 2, 3, 4, 5].map((item) => (
+					{[1, 2, 3, 4, 5, 6, 7].map((item) => (
 						<div
 							key={item}
-							className="h-11 w-32 shrink-0 rounded-xl border border-slate-200/80 bg-white motion-safe:animate-pulse"
+							className="h-11 w-28 shrink-0 rounded-xl border border-slate-200/80 bg-white motion-safe:animate-pulse"
 						/>
 					))}
 				</div>

@@ -1,7 +1,7 @@
 import type { MarketRegimeScore } from "../../types";
 import type { InvestmentThresholds } from "../../config/thresholds";
 
-export const MODEL_VERSION = "5.2.0";
+export const MODEL_VERSION = "5.3.0";
 
 const expected = {
 	global: [
@@ -78,9 +78,9 @@ export function enforceEvidence(
 	if (reasons.length) {
 		regime.contextFlags.push(...reasons);
 		regime.headline = insufficient
-			? "Insufficient current evidence"
-			: `${regime.marketName}: evidence limits apply`;
-		regime.diagnosis = `${reasons.join(". ")}. Diagnostic score ${regime.score}/100; coverage ${Math.round(regime.coverage * 100)}%. Existing defensive and stress restrictions remain in force.`;
+			? "Evidence is incomplete"
+			: `${regime.marketName} has evidence gaps`;
+		regime.diagnosis = `${reasons.join(". ")}. Diagnostic score ${regime.score}/100 with ${Math.round(regime.coverage * 100)}% coverage. Defensive and stress limits stay in place until data recovers.`;
 	}
 	return regime;
 }

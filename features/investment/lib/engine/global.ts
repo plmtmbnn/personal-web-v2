@@ -10,8 +10,11 @@ import {
 	linearRamp,
 	sahmRule,
 	seriesDelta,
+	seriesDeltaByDays,
 	sma,
 } from "../indicators";
+
+const redactHostedNfci = () => process.env.VERCEL === "1";
 
 function getFredLatest(
 	data: InvestmentCompassData,
@@ -95,10 +98,10 @@ export function scoreGlobalLiquidity(
 			direction: dir,
 			note:
 				dir === "bullish"
-					? `Net Fed liquidity expanded ${netLiqDelta.pctChange >= 0 ? "+" : ""}${netLiqDelta.pctChange.toFixed(1)}% over ${windowWeeks} weeks, adding dollar reserves to risk markets.`
+					? "Fed net liquidity grew over the past quarter, adding dollar reserves that help risk markets absorb supply."
 					: dir === "bearish"
-						? `Net Fed liquidity drained ${netLiqDelta.pctChange.toFixed(1)}% over ${windowWeeks} weeks via QT, TGA rebuild, or RRP absorption.`
-						: `Net Fed liquidity is range-bound (${netLiqDelta.pctChange >= 0 ? "+" : ""}${netLiqDelta.pctChange.toFixed(1)}% over ${windowWeeks} weeks).`,
+						? "Fed net liquidity shrank over the past quarter as QT, Treasury cash rebuilds, or RRP shifts pulled reserves out."
+						: "Fed net liquidity moved sideways over the past quarter, giving neither a clear tailwind nor a drain.",
 			asOf: netLiqDelta.date,
 		});
 	}
@@ -110,8 +113,15 @@ export function scoreGlobalLiquidity(
 	if (hyLatest) {
 		const spread = hyLatest.value;
 		hySpreadValue = spread;
-		const hyDelta20 = seriesDelta(hySeries, 20);
-		const levelScore = linearRamp(spread, 3.2, 85, 5.5, 15);
+		const hyDelta20 =
+			seriesDeltaByDays(hySeries, 28, 14) ?? seriesDelta(hySeries, 20);
+		const levelScore = linearRamp(
+			spread,
+			thresholds.hySpread.rampLow,
+			85,
+			thresholds.hySpread.rampHigh,
+			15,
+		);
 		const velocityAdj = hyDelta20
 			? linearRamp(hyDelta20.delta, -0.3, 10, 0.5, -20)
 			: 0;
@@ -133,8 +143,8 @@ export function scoreGlobalLiquidity(
 			direction: dir,
 			note:
 				spread >= thresholds.hySpread.stress || (hyDelta20?.delta ?? 0) >= 0.4
-					? `Widening credit spreads (${spread.toFixed(2)}%) indicate corporate refinancing stress.`
-					: `Contained credit spreads (${spread.toFixed(2)}%) show healthy corporate risk appetite.`,
+					? "Credit spreads are widening, signaling tighter corporate refinancing and growing stress."
+					: "Credit spreads remain contained, showing lenders are comfortable funding corporate risk.",
 			asOf: hyLatest.date,
 		});
 	}
@@ -166,7 +176,15 @@ export function scoreGlobalLiquidity(
 			);
 			detailNote = ` (${dist50 >= 0 ? "+" : ""}${dist50.toFixed(1)}% vs 50D MA)`;
 		} else {
-			score = Math.round(linearRamp(dxyVal, 98.0, 85, 107.0, 15));
+			score = Math.round(
+				linearRamp(
+					dxyVal,
+					thresholds.dxy.fallbackWeak,
+					85,
+					thresholds.dxy.fallbackStrong,
+					15,
+				),
+			);
 		}
 
 		const dir: "bullish" | "bearish" | "neutral" =
@@ -181,10 +199,10 @@ export function scoreGlobalLiquidity(
 			direction: dir,
 			note:
 				dir === "bearish"
-					? `Rising USD (${dxyVal.toFixed(2)}) tightens offshore dollar funding for IDX and Crypto.`
+					? "A rising dollar makes offshore funding pricier and creates a headwind for IDX and crypto inflows."
 					: dir === "bullish"
-						? `Weakening USD (${dxyVal.toFixed(2)}) eases cross-border liquidity pressure.`
-						: `Dollar trading near intermediate trend baseline (${dxyVal.toFixed(2)}).`,
+						? "A softer dollar eases offshore funding pressure and gives emerging markets and crypto more room."
+						: "The dollar sits near its intermediate trend, leaving liquidity pressure balanced for now.",
 			asOf: dxyQuote?.lastTime ?? undefined,
 		});
 	}
@@ -200,8 +218,15 @@ export function scoreGlobalLiquidity(
 		(yield10y != null && pceObj != null ? yield10y - pceObj.value : null);
 
 	if (realYieldVal != null) {
-		const levelScore = linearRamp(realYieldVal, 0.5, 85, 2.4, 20);
-		const dfiiDelta20 = seriesDelta(dfii10Series, 20);
+		const levelScore = linearRamp(
+			realYieldVal,
+			thresholds.realYield.benign,
+			85,
+			thresholds.realYield.restrictive,
+			20,
+		);
+		const dfiiDelta20 =
+			seriesDeltaByDays(dfii10Series, 28, 14) ?? seriesDelta(dfii10Series, 20);
 		let velAdj = dfiiDelta20
 			? linearRamp(dfiiDelta20.delta, -0.25, 10, 0.25, -15)
 			: 0;
@@ -225,10 +250,10 @@ export function scoreGlobalLiquidity(
 			direction: dir,
 			note:
 				dir === "bearish"
-					? `Elevated or rising real yield (${realYieldVal.toFixed(2)}%) raises the discount rate on equities and BTC.`
+					? "Elevated or rising real yields lift the discount rate on stocks and crypto, weighing on valuations."
 					: dir === "bullish"
-						? `Easing real cost of capital (${realYieldVal.toFixed(2)}%) supports duration and EM risk assets.`
-						: `Real cost of capital is balanced (${realYieldVal.toFixed(2)}%).`,
+						? "Lower real yields reduce the cost of capital and support duration and emerging market risk."
+						: "Real yields sit in a middle band without strongly pushing valuations either way.",
 			asOf: dfii10Obj?.date ?? pceObj?.date ?? dgs10Obj?.date ?? undefined,
 		});
 	}
@@ -237,7 +262,15 @@ export function scoreGlobalLiquidity(
 	const vixQuote = data.markets.quotes.VIX;
 	const vixVal = vixQuote?.last ?? null;
 	if (vixVal != null) {
-		const score = Math.round(linearRamp(vixVal, 14.0, 85, 30.0, 10));
+		const score = Math.round(
+			linearRamp(
+				vixVal,
+				thresholds.vix.rampLow,
+				85,
+				thresholds.vix.rampHigh,
+				10,
+			),
+		);
 		const dir: "bullish" | "bearish" | "neutral" =
 			score >= 60 ? "bullish" : score <= 40 ? "bearish" : "neutral";
 
@@ -250,10 +283,10 @@ export function scoreGlobalLiquidity(
 			direction: dir,
 			note:
 				vixVal >= thresholds.vix.panic
-					? `Elevated implied volatility (${vixVal.toFixed(1)}) signals rapid institutional risk repricing.`
+					? "Elevated volatility points to rapid institutional risk repricing and wider intraday swings."
 					: vixVal <= thresholds.vix.calm
-						? `Calm equity volatility (${vixVal.toFixed(1)}) supports systematic risk taking.`
-						: `Moderate implied volatility (${vixVal.toFixed(1)}).`,
+						? "Calm equity volatility leaves positioning orderly and supports steady risk taking."
+						: "Volatility sits at a moderate level, keeping swings manageable but worth watching.",
 			asOf: vixQuote?.lastTime ?? undefined,
 		});
 	}
@@ -263,7 +296,8 @@ export function scoreGlobalLiquidity(
 	const sahm = unrateSeries ? sahmRule(unrateSeries) : null;
 	const nfciSeries = data.markets.macro?.NFCI?.data;
 	const nfciLatest = getFredLatest(data, "NFCI");
-	const nfciDelta4w = seriesDelta(nfciSeries, 4);
+	const nfciDelta4w =
+		seriesDeltaByDays(nfciSeries, 28, 14) ?? seriesDelta(nfciSeries, 4);
 
 	if (sahm?.value != null || nfciLatest != null) {
 		let sahmScore: number | null = null;
@@ -294,20 +328,29 @@ export function scoreGlobalLiquidity(
 				? Math.min(sahmScore, nfciScore)
 				: (nfciScore ?? sahmScore ?? 60);
 
+		const hideNfciValue = redactHostedNfci();
 		const labelValue =
 			sahm?.triggered ||
 			(sahmScore != null && (nfciScore == null || sahmScore < nfciScore))
 				? `Sahm +${sahm?.value?.toFixed(2) ?? "0.00"}%`
 				: nfciLatest != null
-					? `NFCI ${nfciLatest.value.toFixed(2)}`
+					? hideNfciValue
+						? nfciLatest.value <= 0
+							? "NFCI Loose"
+							: "NFCI Tight"
+						: `NFCI ${nfciLatest.value.toFixed(2)}`
 					: `Sahm +${sahm?.value?.toFixed(2) ?? "0.00"}%`;
 
 		const note = sahm?.triggered
 			? `Sahm Rule triggered (+${sahm.value?.toFixed(2)}pp vs 12M low): active US recession signal.`
 			: nfciLatest != null && (sahmScore == null || nfciScore! <= sahmScore)
 				? nfciLatest.value <= 0
-					? `Looser financial conditions (NFCI ${nfciLatest.value.toFixed(2)}) with stable employment.`
-					: `Tightening financial conditions (NFCI ${nfciLatest.value.toFixed(2)}) weigh on credit growth.`
+					? hideNfciValue
+						? "Looser financial conditions (see FRED NFCI link) with stable employment."
+						: `Looser financial conditions (NFCI ${nfciLatest.value.toFixed(2)}) with stable employment.`
+					: hideNfciValue
+						? "Tightening financial conditions (see FRED NFCI link) weigh on credit growth."
+						: `Tightening financial conditions (NFCI ${nfciLatest.value.toFixed(2)}) weigh on credit growth.`
 				: sahm?.value != null && sahm.value >= 0.3
 					? `Labor market softening (+${sahm.value.toFixed(2)}pp on Sahm gauge) approaching recession threshold.`
 					: "Employment remains resilient below the 0.50pp Sahm recession trigger.";
@@ -341,20 +384,76 @@ export function scoreGlobalLiquidity(
 		}
 	}
 
+	const curve3m = getFredLatest(data, "T10Y3M");
+	if (curve3m != null && curve3m.value < 0) {
+		contextFlags.push(`10Y-3M Curve Inverted (${curve3m.value.toFixed(2)}%)`);
+	}
+
+	const breakeven = getFredLatest(data, "T10YIE");
+	if (breakeven != null) {
+		if (breakeven.value >= 2.6) {
+			contextFlags.push(
+				`Elevated 10Y Breakeven (${breakeven.value.toFixed(2)}%)`,
+			);
+		} else if (breakeven.value <= 1.8) {
+			contextFlags.push(
+				`Disinflation Signal: 10Y Breakeven ${breakeven.value.toFixed(2)}%`,
+			);
+		}
+	}
+
+	const moveQuote = data.markets.quotes.MOVE;
+	if (moveQuote?.last != null && moveQuote.last >= 120) {
+		contextFlags.push(
+			`Bond Volatility Elevated (MOVE ${moveQuote.last.toFixed(1)})`,
+		);
+	}
+
 	const copperQ = data.markets.quotes.COPPER;
 	const goldQ = data.markets.quotes.GOLD;
 	if (copperQ?.last && goldQ?.last && goldQ.last > 0) {
 		const ratio = (copperQ.last / goldQ.last) * 1000;
-		contextFlags.push(`Copper/Gold Ratio: ${ratio.toFixed(2)}`);
+		const copperPts = data.markets.history?.["HG=F"]?.points ?? [];
+		const goldPts = data.markets.history?.["GC=F"]?.points ?? [];
+		if (copperPts.length >= 50 && goldPts.length >= 50) {
+			const goldByDay = new Map(
+				goldPts.map((p) => [Math.floor((p.t ?? 0) / 86400), p.c]),
+			);
+			const ratioSeries = copperPts
+				.map((p) => {
+					const g = goldByDay.get(Math.floor((p.t ?? 0) / 86400));
+					return g && g > 0 ? { c: (p.c / g) * 1000, t: p.t } : null;
+				})
+				.filter(Boolean) as Array<{ c: number; t?: number }>;
+			const ratioMa50 = sma(ratioSeries, 50);
+			const dist50 = ratioMa50 ? distancePct(ratio, ratioMa50) : null;
+			contextFlags.push(
+				dist50 != null
+					? `Copper/Gold ${dist50 >= 0 ? "+" : ""}${dist50.toFixed(1)}% vs 50D (${dist50 >= 0 ? "Industrial Bid" : "Safe-Haven Bid"})`
+					: `Copper/Gold Ratio: ${ratio.toFixed(2)}`,
+			);
+		} else {
+			contextFlags.push(`Copper/Gold Ratio: ${ratio.toFixed(2)}`);
+		}
 	}
 
 	const usdCnyQ = data.markets.quotes.USDCNY;
+	const cnyPts = data.markets.history?.["CNY=X"]?.points ?? [];
+	const cnyRoc20 =
+		usdCnyQ?.last != null && cnyPts.length >= 21
+			? distancePct(usdCnyQ.last, cnyPts[cnyPts.length - 21].c)
+			: null;
 	if (
-		usdCnyQ?.last != null &&
-		usdCnyQ.changePct != null &&
-		usdCnyQ.changePct >= 0.5
+		(cnyRoc20 != null && cnyRoc20 >= 1.5) ||
+		(usdCnyQ?.last != null &&
+			usdCnyQ.changePct != null &&
+			usdCnyQ.changePct >= 0.5)
 	) {
-		contextFlags.push(`CNY Weakening (${usdCnyQ.last.toFixed(2)})`);
+		contextFlags.push(
+			cnyRoc20 != null && cnyRoc20 >= 1.5
+				? `CNY Weakening (${usdCnyQ?.last?.toFixed(2)}, +${cnyRoc20.toFixed(1)}% 20D)`
+				: `CNY Weakening (${usdCnyQ!.last!.toFixed(2)})`,
+		);
 	}
 
 	const totalWeight = 100;
@@ -371,41 +470,74 @@ export function scoreGlobalLiquidity(
 
 	const { state, tone } = determineState(compositeScore, coverage, thresholds);
 
+	const GLOBAL_DRIVER_NAMES: Record<
+		string,
+		{ bullish: string; bearish: string }
+	> = {
+		net_liquidity: {
+			bullish: "expanding net liquidity",
+			bearish: "shrinking net liquidity",
+		},
+		hy_spread: {
+			bullish: "calm credit spreads",
+			bearish: "widening credit spreads",
+		},
+		dxy_trend: {
+			bullish: "a softer dollar",
+			bearish: "a strong dollar",
+		},
+		real_yield: {
+			bullish: "easing real yields",
+			bearish: "elevated real yields",
+		},
+		vix: {
+			bullish: "low equity volatility",
+			bearish: "high equity volatility",
+		},
+		growth_gate: {
+			bullish: "loose financial conditions",
+			bearish: "tightening growth and credit conditions",
+		},
+	};
 	const bullDrivers = factors
 		.filter((f) => f.direction === "bullish")
 		.sort((a, b) => b.score * b.weight - a.score * a.weight)
 		.slice(0, 2)
-		.map((f) => `${f.label} (${f.valueStr})`);
+		.map((f) => GLOBAL_DRIVER_NAMES[f.key]?.bullish ?? f.label.toLowerCase());
 	const bearDrivers = factors
 		.filter((f) => f.direction === "bearish")
 		.sort((a, b) => (100 - b.score) * b.weight - (100 - a.score) * a.weight)
 		.slice(0, 2)
-		.map((f) => `${f.label} (${f.valueStr})`);
+		.map((f) => GLOBAL_DRIVER_NAMES[f.key]?.bearish ?? f.label.toLowerCase());
+	const joinList = (items: string[]) =>
+		items.length === 2 ? `${items[0]} and ${items[1]}` : (items[0] ?? "");
+	const capFirst = (text: string) =>
+		text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 
 	let headline = "Global liquidity is mixed";
 	let diagnosis =
 		bullDrivers.length > 0 && bearDrivers.length > 0
-			? `Support from ${bullDrivers.join(" and ")} offsets pressure from ${bearDrivers.join(" and ")}.`
-			: "Cross-currents between dollar liquidity, real yields, and credit spreads.";
+			? `${capFirst(joinList(bullDrivers))} offset ${joinList(bearDrivers)}, keeping cross-border risk appetite selective.`
+			: "Dollar liquidity, real yields, and credit spreads are pulling in different directions, keeping conviction muted.";
 
 	if (state === "risk_on") {
 		headline = "Global liquidity is expanding";
 		diagnosis =
 			bullDrivers.length > 0
-				? `Driven by ${bullDrivers.join(" and ")}${bearDrivers.length > 0 ? `, offsetting ${bearDrivers[0]}` : ""}. Supports EM equity and BTC inflows.`
-				: "Expanding dollar liquidity and tight credit spreads support risk assets.";
+				? `${capFirst(joinList(bullDrivers))}${bearDrivers.length > 0 ? ` outweigh ${bearDrivers[0]}` : " point the same way"}, giving emerging market equities and crypto room for inflows.`
+				: "Dollar liquidity is expanding with calm credit spreads, supporting risk assets.";
 	} else if (state === "defensive") {
 		headline = "Global liquidity is tightening";
 		diagnosis =
 			bearDrivers.length > 0
-				? `Pressured by ${bearDrivers.join(" and ")}. Foreign inflows into IDX and Crypto face resistance.`
-				: "Firm dollar or rising real yields restrict emerging market and crypto flows.";
+				? `${capFirst(joinList(bearDrivers))} are raising the hurdle for foreign inflows into IDX and crypto.`
+				: "A firm dollar and elevated real yields are weighing on emerging market and crypto flows.";
 	} else if (state === "stress") {
 		headline = "Global liquidity squeeze active";
 		diagnosis =
 			bearDrivers.length > 0
-				? `Triggered by ${bearDrivers.join(" and ")}. Hold cash and avoid new swing risk.`
-				: "Credit stress or volatility spikes force strict capital defense.";
+				? `${capFirst(joinList(bearDrivers))} point to active funding stress, keeping conditions hostile for new risk.`
+				: "Credit stress or sharp volatility spikes signal broad deleveraging across risk assets.";
 	}
 
 	return {

@@ -160,6 +160,27 @@ export const INSTRUMENTS: readonly Instrument[] = [
 		decimals: 2,
 		inverse: true,
 	},
+	{
+		id: "MOVE",
+		yahoo: "^MOVE",
+		label: "ICE BofA MOVE",
+		detail: "US Treasury implied volatility gauge",
+		group: "rates",
+		format: "index",
+		decimals: 2,
+		inverse: true,
+	},
+	{
+		id: "ID10Y",
+		cnbc: "ID10Y",
+		label: "Indonesia 10Y Yield",
+		detail: "INDOGB sovereign benchmark yield & foreign bond carry anchor",
+		group: "rates",
+		format: "yield",
+		decimals: 2,
+		market: "ID",
+		inverse: true,
+	},
 
 	// ── Cryptocurrencies ──────────────────────────────────────────
 	{

@@ -27,6 +27,7 @@ export interface IhsgForeignFlowSnapshot extends RetrievedMarketData {
 	decliners?: number;
 	unchanged?: number;
 	liquidAdvancersPct?: number;
+	crossingDistortionNote?: string | null;
 	topAlphaPicks?: IhsgAlphaCandidate[];
 }
 
@@ -225,6 +226,25 @@ export async function fetchIhsgForeignFlow(
 		);
 		if (!stocksData.length) return null;
 		const todayNetIdr = calculateNetFlow(stocksData);
+		let crossingDistortionNote: string | null = null;
+		if (Math.abs(todayNetIdr) >= 100_000_000_000) {
+			let maxAbsStock = 0;
+			let topTicker = "";
+			let topChangePct = 0;
+			for (const s of stocksData) {
+				const sNet = calculateNetFlow([s]);
+				if (Math.abs(sNet) > maxAbsStock) {
+					maxAbsStock = Math.abs(sNet);
+					topTicker = s.StockCode;
+					topChangePct =
+						s.Previous > 0 ? ((s.Close - s.Previous) / s.Previous) * 100 : 0;
+				}
+			}
+			const share = maxAbsStock / Math.abs(todayNetIdr);
+			if (share >= 0.5 && Math.abs(topChangePct) <= 0.5) {
+				crossingDistortionNote = `Possible crossing distortion: ${topTicker} drove ${Math.round(share * 100)}% of net flow on a ${topChangePct >= 0 ? "+" : ""}${topChangePct.toFixed(2)}% move.`;
+			}
+		}
 
 		// 2. Fetch history from Redis
 		let historyMap: Record<string, number> = {};
@@ -380,6 +400,7 @@ export async function fetchIhsgForeignFlow(
 			decliners,
 			unchanged,
 			liquidAdvancersPct,
+			crossingDistortionNote,
 			topAlphaPicks:
 				idxEvidence(sessionDateStr, now, snapshot.origin).status === "current"
 					? topAlphaPicks

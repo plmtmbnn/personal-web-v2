@@ -561,7 +561,7 @@ describe("Engine v2 computeCompass", () => {
 		expect(partial.regimes.ihsg.coverage).toBeCloseTo(
 			full.regimes.ihsg.coverage - (carry.weight * 0.25) / 100,
 		);
-		expect(partial.modelVersion).toBe("5.2.0");
+		expect(partial.modelVersion).toBe("5.3.0");
 		expect(partial.evaluatedAt).toBe(data.fetchedAt);
 		expect(partial.dailyBrief?.global).toBeDefined();
 	});
@@ -1001,7 +1001,7 @@ describe("Engine v2 computeCompass", () => {
 		);
 
 		expect(deepDiscountOut.regimes.ihsg.dualAxis?.valuationLabel).toBe(
-			"Drawdown zone",
+			"52W drawdown band",
 		);
 		expect(
 			deepDiscountOut.regimes.ihsg.dualAxis?.valuationScore,
@@ -1285,7 +1285,7 @@ describe("Compass correction policy", () => {
 			const first = computeCompass(data);
 			vi.setSystemTime(new Date("2027-05-01T12:00:00Z"));
 			expect(computeCompass(data)).toEqual(first);
-			expect(first.calendarVersion).toBe("2026-12-01");
+			expect(first.calendarVersion).toBe("2026-12-25");
 			expect(
 				first.upcomingEvents.filter((event) => event.market === "Crypto")
 					.length,
@@ -1319,7 +1319,7 @@ it("exposes the final mandate and model through the IDX bridge", () => {
 	const data = createMockData();
 	data.engineOutput = computeCompass(data);
 	const bridge = getIdxPosture(data)!;
-	expect(bridge.modelVersion).toBe("5.2.0");
+	expect(bridge.modelVersion).toBe("5.3.0");
 	expect(bridge.riskCapitalBase).toBe("allocated_trading_bucket");
 	expect(bridge.tradingAllocationPct).toBe(15);
 	expect(bridge.coreRiskPerTradePct).toBe(
@@ -1672,4 +1672,171 @@ it("enforces asymmetric upgrade hysteresis and populates volatilityNotice on exp
 	const borderOut = computeCompass(border, DEFAULT_THRESHOLDS);
 	expect(borderOut.regimes.global.state).toBe("risk_on");
 	expect(borderOut.regimes.ihsg.state).toBe("risk_on");
+});
+
+describe("Decision Engine v5.3 regressions", () => {
+	it("does not overwrite IHSG distribution DCA pause with near-52W-high measured pace", () => {
+		const perms = derivePermissions(
+			{
+				id: "global",
+				title: "Global",
+				marketName: "Global",
+				state: "risk_on",
+				score: 75,
+				coverage: 1,
+				headline: "",
+				diagnosis: "",
+				tone: "positive",
+				factors: [],
+				contextFlags: [],
+			},
+			{
+				id: "ihsg",
+				title: "IHSG",
+				marketName: "IHSG",
+				state: "risk_on",
+				score: 80,
+				coverage: 1,
+				headline: "",
+				diagnosis: "",
+				tone: "positive",
+				factors: [],
+				contextFlags: [],
+				dualAxis: {
+					trendState: "risk_on",
+					valuationState: "distribution",
+					trendScore: 80,
+					valuationScore: 35,
+					valuationAvailable: true,
+					valuationLabel: "52W drawdown band",
+				},
+			},
+			{
+				id: "crypto",
+				title: "Crypto",
+				marketName: "Crypto",
+				state: "selective",
+				score: 55,
+				coverage: 1,
+				headline: "",
+				diagnosis: "",
+				tone: "neutral",
+				factors: [],
+				contextFlags: [],
+			},
+			DEFAULT_THRESHOLDS,
+			{ ihsgDrawdownPct: -1.0 },
+		);
+		expect(perms.ihsg.dca.status).toBe("paused");
+		expect(perms.ihsg.mandate?.dcaPace).toBe("paused");
+		expect(perms.safeBucket?.targetPct).toBe(45);
+	});
+
+	it("scores neutral BTC funding at 55 (neutral) instead of 75 (bullish) and computes btcSpx correlation", () => {
+		const data = createMockData();
+		data.markets.cryptoFlows = {
+			totalStablecoinSupplyUsd: 180e9,
+			stablecoin30dChangePct: 1.5,
+			btcFundingRate8hPct: 0.01,
+			btcFundingRate7dAvg8hPct: 0.01,
+			btcOpenInterestUsd: 20e9,
+			btcOi14dChangePct: 5,
+			updatedAt: Date.parse(data.fetchedAt),
+		};
+		data.markets.history!["^GSPC"] = {
+			symbol: "^GSPC",
+			interval: "1d",
+			points: Array.from({ length: 40 }, (_, i) => ({
+				t: 1700000000 + i * 86400,
+				c: 5500 + i * 10,
+			})),
+		};
+		data.markets.history!["BTC-USD"] = {
+			symbol: "BTC-USD",
+			interval: "1d",
+			points: Array.from({ length: 210 }, (_, i) => ({
+				t: 1700000000 + i * 86400,
+				c: 60000 + i * 150,
+			})),
+		};
+		// Align tail timestamps so rollingCorrelation overlaps 30D
+		data.markets.history!["^GSPC"]!.points = data.markets
+			.history!["BTC-USD"]!.points.slice(-35)
+			.map((p, i) => ({
+				t: p.t,
+				c: 5500 + i * 15 * (i % 2 === 0 ? 1 : 0.99),
+			}));
+
+		const out = computeCompass(data, DEFAULT_THRESHOLDS);
+		const deriv = out.regimes.crypto.factors.find(
+			(f) => f.key === "btc_derivatives",
+		);
+		expect(deriv?.score).toBe(55);
+		expect(deriv?.direction).toBe("neutral");
+		expect(out.permissions.correlation30d?.btcSpx).not.toBeNull();
+	});
+
+	it("expires BI policy cut bonus after 90 calendar days", () => {
+		const staleCut = createMockData({ fetchedAt: "2026-10-04T12:00:00Z" });
+		staleCut.markets.macro.BI_POLICY_RATE.data = [
+			{ date: "2026-04-01", value: 6.0 },
+			{ date: "2026-05-01", value: 5.75 },
+		];
+		const recentCut = createMockData({ fetchedAt: "2026-10-04T12:00:00Z" });
+		recentCut.markets.macro.BI_POLICY_RATE.data = [
+			{ date: "2026-08-01", value: 6.0 },
+			{ date: "2026-09-01", value: 5.75 },
+		];
+		const staleFactor = computeCompass(
+			staleCut,
+			DEFAULT_THRESHOLDS,
+		).regimes.ihsg.factors.find((f) => f.key === "bi_carry");
+		const recentFactor = computeCompass(
+			recentCut,
+			DEFAULT_THRESHOLDS,
+		).regimes.ihsg.factors.find((f) => f.key === "bi_carry");
+		expect(recentFactor!.score).toBeGreaterThan(staleFactor!.score);
+	});
+
+	it("preserves simulatedKeys in ScenarioSandbox when underlying live quote is stale", () => {
+		const data = createMockData();
+		data.sources = {
+			quotes: {
+				ok: false,
+				stale: true,
+				label: "Global Quotes",
+				evidence: {
+					DXY: {
+						provider: "yahoo",
+						origin: "backup",
+						status: "stale",
+						asOf: "2026-09-01T00:00:00Z",
+						retrievedAt: "2026-09-01T00:00:00Z",
+					},
+				},
+			},
+		};
+		data.markets.quotes.DXY.last = 98;
+		const withoutSim = computeCompass(data, DEFAULT_THRESHOLDS);
+		const withSim = computeCompass(data, DEFAULT_THRESHOLDS, {
+			simulatedKeys: new Set(["quote:DXY"]),
+		});
+		expect(
+			withoutSim.regimes.global.factors.find((f) => f.key === "dxy_trend"),
+		).toBeUndefined();
+		expect(
+			withSim.regimes.global.factors.find((f) => f.key === "dxy_trend"),
+		).toBeDefined();
+	});
+
+	it("includes verified December 8, 2027 FOMC decision", () => {
+		const events = computeCompass(
+			createMockData({ fetchedAt: "2027-12-01T12:00:00Z" }),
+		).upcomingEvents;
+		expect(
+			events.some(
+				(e) => e.id === "fomc-2027-12" && e.date === "2027-12-08" && e.verified,
+			),
+		).toBe(true);
+	});
 });

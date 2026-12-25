@@ -43,6 +43,7 @@ function pctDelta(from: number, to: number): number {
 function buildWarnings(
 	stock: ProcessedStock,
 	swingCandidate?: SwingCandidate | DevelopingCandidate | null,
+	research?: StockResearch | null,
 ): string[] {
 	const warnings: string[] = [];
 	if (
@@ -66,6 +67,18 @@ function buildWarnings(
 		warnings.push(
 			`BEI notation: ${stock.RemarksInfo.specialNotations.join(", ")}`,
 		);
+	}
+	if (research?.volumeDryUp != null && research.volumeDryUp > 1.05) {
+		warnings.push(
+			`Heavy base volume (dry-up ${research.volumeDryUp.toFixed(2)}x)`,
+		);
+	}
+	if (research?.percentile != null && research.percentile < 70) {
+		warnings.push(`Lagging RS rank (${Math.round(research.percentile)}th pct)`);
+	}
+	if (research?.sma50 != null && stock.Close > research.sma50 * 1.2) {
+		const extPct = ((stock.Close - research.sma50) / research.sma50) * 100;
+		warnings.push(`Extended +${extPct.toFixed(1)}% above 50D SMA`);
 	}
 	return warnings;
 }
@@ -112,7 +125,7 @@ export function resolveAnalystVerdict(input: {
 	const vwap =
 		stock.VWAP ||
 		(stock.Volume > 0 ? Math.round(stock.Value / stock.Volume) : stock.Close);
-	const warnings = buildWarnings(stock, swingCandidate);
+	const warnings = buildWarnings(stock, swingCandidate, research);
 
 	const referenceLevels = {
 		pivot:
@@ -215,17 +228,66 @@ export function resolveAnalystVerdict(input: {
 			research.atr14 != null
 				? research.pivot + research.atr14
 				: research.pivot * 1.05;
-		const entryHigh = roundToIdxTick(
+		const maxCap = roundToIdxTick(
 			Math.min(research.pivot * 1.05, atrCap),
 			"down",
 		);
 		const stopPrice = roundToIdxTick(research.stop, "down");
 		const riskSpan = Math.max(research.close - stopPrice, research.atr14 ?? 0);
 		const targetPrice = roundToIdxTick(research.close + 4 * riskSpan, "up");
-		const net = netTradeRisk(entryHigh, stopPrice, targetPrice);
-		const netRr = net?.ratio ?? null;
+		const extendedReason =
+			research.close > maxCap
+				? "Close is extended above the pivot ATR buy cap. Wait for a pullback."
+				: research.close < entryLow
+					? "Close slipped back below the breakout pivot."
+					: null;
+		if (extendedReason) {
+			return {
+				posture: "no_entry",
+				badgeLabel: "No swing entry",
+				headline: "Price outside valid pivot buy range",
+				reason: extendedReason,
+				qualityScore: null,
+				entryLabel: null,
+				entryLow: null,
+				entryHigh: null,
+				stopPrice: null,
+				stopPct: null,
+				targetPrice: null,
+				targetPct: null,
+				netRr: null,
+				isBlueSky: false,
+				warnings,
+				referenceLevels,
+				simulatorPlan: {
+					...basePlan,
+					isTradableSetup: false,
+					avoidReason: extendedReason,
+				},
+			};
+		}
 
-		if (netRr == null || netRr < MIN_NET_RR || entryHigh <= stopPrice) {
+		// Walk down from maxCap to the highest tick preserving >= MIN_NET_RR, matching swing-scanner.
+		let entryHigh = roundToIdxTick(Math.min(maxCap, targetPrice - 1), "down");
+		let matchedNet: ReturnType<typeof netTradeRisk> = null;
+		while (entryHigh >= research.close) {
+			const candidateNet = netTradeRisk(entryHigh, stopPrice, targetPrice);
+			if (candidateNet?.ratio != null && candidateNet.ratio >= MIN_NET_RR) {
+				matchedNet = candidateNet;
+				break;
+			}
+			const nextHigh = roundToIdxTick(entryHigh - 1, "down");
+			if (nextHigh >= entryHigh) break;
+			entryHigh = nextHigh;
+		}
+		const netRr = matchedNet?.ratio ?? null;
+
+		if (
+			!matchedNet ||
+			netRr == null ||
+			netRr < MIN_NET_RR ||
+			entryHigh <= stopPrice
+		) {
 			const reason =
 				"Confirmed pivot cross, but fee-adjusted Net R is below 2.0R at buy cap.";
 			return {
@@ -277,7 +339,7 @@ export function resolveAnalystVerdict(input: {
 				stopPrice,
 				targetPrice,
 				netRr,
-				net?.loss ?? basePlan.netLossPerShare ?? null,
+				matchedNet.loss ?? basePlan.netLossPerShare ?? null,
 				"260-session VCP confirmed breakout levels.",
 			),
 		};
@@ -310,6 +372,19 @@ export function resolveAnalystVerdict(input: {
 		);
 		const net = netTradeRisk(entryPrice, stopPrice, targetPrice);
 		const netRr = net?.ratio ?? null;
+		const stopPct = pctDelta(entryPrice, stopPrice);
+		const plan = buildTradableSimulatorPlan(
+			basePlan,
+			entryPrice,
+			entryPrice,
+			stopPrice,
+			targetPrice,
+			netRr,
+			net?.loss ?? basePlan.netLossPerShare ?? null,
+			"Pre-pivot VCP watchlist trigger setup (enter only on breakout confirmation).",
+		);
+		const withinRiskLimits =
+			netRr != null && netRr >= MIN_NET_RR && Math.abs(stopPct) <= 10;
 
 		return {
 			posture: "developing",
@@ -323,23 +398,23 @@ export function resolveAnalystVerdict(input: {
 			entryLow: entryPrice,
 			entryHigh: entryPrice,
 			stopPrice,
-			stopPct: pctDelta(entryPrice, stopPrice),
+			stopPct,
 			targetPrice,
 			targetPct: pctDelta(entryPrice, targetPrice),
 			netRr,
 			isBlueSky: false,
 			warnings,
 			referenceLevels,
-			simulatorPlan: buildTradableSimulatorPlan(
-				basePlan,
-				entryPrice,
-				entryPrice,
-				stopPrice,
-				targetPrice,
-				netRr,
-				net?.loss ?? basePlan.netLossPerShare ?? null,
-				"Pre-pivot VCP watchlist trigger setup (enter only on breakout confirmation).",
-			),
+			simulatorPlan: withinRiskLimits
+				? plan
+				: {
+						...plan,
+						isTradableSetup: false,
+						avoidReason:
+							Math.abs(stopPct) > 10
+								? "Base stop width exceeds the 10% swing risk cap."
+								: "Projected fee-adjusted Net R is below 2.0R.",
+					},
 		};
 	}
 

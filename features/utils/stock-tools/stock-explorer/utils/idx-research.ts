@@ -292,9 +292,20 @@ function contractionEvidence(bars: DailyBar[], atr14: number | null = null) {
 	const prior = contractions.at(-2);
 	const today = bars.at(-1)!;
 	const volume50 = mean(bars.slice(-51, -1).map((bar) => bar.volume));
-	const volumeDryUp =
-		mean(bars.slice(-11, -1).map((bar) => bar.volume)) / volume50;
-	const breakoutVolume = today.volume / volume50;
+	const recent10Vols = bars
+		.slice(-11, -1)
+		.map((bar) => bar.volume)
+		.sort((a, b) => a - b);
+	const midVol = Math.floor(recent10Vols.length / 2);
+	const median10Vol =
+		recent10Vols.length === 0
+			? 0
+			: recent10Vols.length % 2 === 0
+				? (recent10Vols[midVol - 1] + recent10Vols[midVol]) / 2
+				: recent10Vols[midVol];
+	// Median prevents a single shakeout spike bar inside the base from masking volume dry-up.
+	const volumeDryUp = volume50 > 0 ? median10Vol / volume50 : null;
+	const breakoutVolume = volume50 > 0 ? today.volume / volume50 : null;
 	const valid =
 		!!last &&
 		!!prior &&
@@ -557,6 +568,8 @@ export function evaluateIdxResearch(
 		item.trendLeader =
 			item.criteria.liquidity === "pass" &&
 			item.percentile != null &&
+			item.criteria.above150And200 === "pass" &&
+			item.criteria.sma200Rising === "pass" &&
 			trendChecks.filter((key) => item.criteria[key] === "pass").length >= 6;
 		item.criteria.contraction = item.pivot == null ? "fail" : "pass";
 		item.criteria.volumeDryUp =

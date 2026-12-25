@@ -216,7 +216,7 @@ export async function runCryptoScan(
 		}
 	}
 
-	const btcBars = await fetchBinanceVisionKlines("BTC", 260, false);
+	const btcBars = await fetchBinanceVisionKlines("BTC", 260, forceRefresh);
 	const barsBySymbol = new Map<string, CryptoDailyBar[]>();
 	if (btcBars.length > 0) barsBySymbol.set("BTC", btcBars);
 
@@ -226,7 +226,7 @@ export async function runCryptoScan(
 		const batch = remaining.slice(i, i + batchSize);
 		await Promise.all(
 			batch.map(async (sym) => {
-				const klines = await fetchBinanceVisionKlines(sym, 260, false);
+				const klines = await fetchBinanceVisionKlines(sym, 260, forceRefresh);
 				if (klines.length > 0) {
 					barsBySymbol.set(sym, klines);
 				}

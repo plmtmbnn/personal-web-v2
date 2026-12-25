@@ -52,10 +52,10 @@ function applyTradingPolicy(
 			: "New swing entries paused",
 		reason:
 			global.state === "stress"
-				? "Confirmed global stress blocks new swing entries. Exits and risk reduction remain available."
+				? "Global liquidity stress blocks new swing entries. Exits and risk reduction remain available."
 				: active
-					? "Trend gate permits eligible setups. Verify the traded instrument's own trend and entry checks."
-					: "Trend or evidence restrictions block new swing entries. Exits and risk reduction remain available.",
+					? "The trend gate permits eligible setups. Confirm the stock or coin passes its own entry checks."
+					: "Trend or data limits block new swing entries. Exits and risk reduction remain available.",
 	};
 	permissions.scalp = {
 		...permissions.swing,
@@ -68,7 +68,7 @@ function applyTradingPolicy(
 		permissions.scalp.label = "New scalp entries paused";
 		if (active)
 			permissions.scalp.reason =
-				"Crypto scalping is unavailable in selective conditions. Swing setups require their own entry checks.";
+				"Crypto scalping stays off in selective conditions. Swing setups still need their own entry checks.";
 	}
 	permissions.riskPerTrade = `${mandate.maxRiskPerTradePct}% of the allocated trading bucket per setup`;
 	permissions.maxExposure = `${mandate.maxPortfolioExposurePct}% of total investable equity (tactical cap)`;
@@ -97,6 +97,10 @@ export function derivePermissions(
 			oilBrentChangePct?: number | null;
 			goldChangePct?: number | null;
 			copperChangePct?: number | null;
+		};
+		safeBucketCarry?: {
+			netCarryPct?: number | null;
+			carrySource?: string | null;
 		};
 	},
 ): PermissionsMatrixData {
@@ -754,6 +758,8 @@ export function derivePermissions(
 		ihsgPerms.mandate &&
 		!ihsgPerms.mandate.isTradingLocked &&
 		ihsgPerms.mandate.state === "risk_on" &&
+		ihsgRegime.dualAxis?.valuationState !== "distribution" &&
+		ihsgPerms.dca.status !== "paused" &&
 		(ihsgRegime.dualAxis?.trendScore ?? ihsgRegime.score) >= 75 &&
 		options?.ihsgDrawdownPct != null &&
 		options.ihsgDrawdownPct >= -3.5
@@ -815,14 +821,33 @@ export function derivePermissions(
 
 	if (altcoinPerms.mandate) altcoinPerms.mandate.dcaPace = "paused";
 	const corrIhsgBtc = options?.correlation30d?.ihsgBtc ?? null;
+	const corrBtcSpx = options?.correlation30d?.btcSpx ?? null;
 	const highMeasuredCorr = corrIhsgBtc != null && corrIhsgBtc >= 0.45;
 	const correlationWarning =
 		ihsgPerms.mandate?.state === "risk_on" &&
 		cryptoPerms.mandate?.state === "risk_on"
-			? `Both IHSG and Crypto are Risk-On${corrIhsgBtc != null ? ` (30D correlation ${corrIhsgBtc.toFixed(2)})` : ""}. Because both share global dollar liquidity risk, keep combined tactical swing exposure within 15-20% of total equity.`
+			? `Both IHSG and Crypto are Risk-On${corrIhsgBtc != null ? ` (30D IHSG/BTC ${corrIhsgBtc.toFixed(2)}` : ""}${corrIhsgBtc != null && corrBtcSpx != null ? `, BTC/SPX ${corrBtcSpx.toFixed(2)})` : corrIhsgBtc != null ? ")" : ""}. Because both share global dollar liquidity risk, keep combined tactical swing exposure within 15-20% of total equity.`
 			: highMeasuredCorr
 				? `Elevated 30D IHSG/BTC return correlation (${corrIhsgBtc.toFixed(2)}). Avoid sizing correlated swings as independent bets.`
-				: null;
+				: corrBtcSpx != null && corrBtcSpx >= 0.55
+					? `Elevated 30D BTC/SPX return correlation (${corrBtcSpx.toFixed(2)}). Treat crypto swings as equity-beta risk.`
+					: null;
+
+	const safeTargetPct = Math.max(
+		ihsgPerms.mandate?.cashTargetPct ?? 40,
+		cryptoPerms.mandate?.cashTargetPct ?? 40,
+	);
+	const safeBucket = {
+		targetPct: safeTargetPct,
+		postureLabel:
+			safeTargetPct >= 65
+				? "Maximum Defense"
+				: safeTargetPct >= 50
+					? "Elevated Dry Powder"
+					: "Baseline Anchor",
+		netCarryPct: options?.safeBucketCarry?.netCarryPct ?? null,
+		carrySource: options?.safeBucketCarry?.carrySource ?? null,
+	};
 
 	return {
 		ihsg: ihsgPerms,
@@ -832,6 +857,7 @@ export function derivePermissions(
 		globalStressActive,
 		correlationWarning,
 		correlation30d: options?.correlation30d,
+		safeBucket,
 		summaryNotes,
 	};
 }

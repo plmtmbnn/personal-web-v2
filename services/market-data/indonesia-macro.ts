@@ -99,7 +99,9 @@ export function parseBisPolicy(
 
 export async function fetchIndonesiaMacro(
 	policy: FetchPolicy,
+	asOf?: string,
 ): Promise<Record<string, MacroSeries>> {
+	const refIso = asOf ?? new Date().toISOString();
 	const result: Record<string, MacroSeries> = {};
 	await Promise.all(
 		DOMESTIC_SERIES.map(async (id) => {
@@ -113,7 +115,8 @@ export async function fetchIndonesiaMacro(
 						"User-Agent": BROWSER_USER_AGENT,
 					}),
 				);
-				if (response.ok) rows = parseBiObservations(await response.text());
+				if (response.ok)
+					rows = parseBiObservations(await response.text(), refIso);
 			} catch (error) {
 				console.warn(
 					`[Indonesia macro] ${id} fetch failed`,
@@ -135,23 +138,18 @@ export async function fetchIndonesiaMacro(
 					: undefined;
 			if (
 				id === "BI_POLICY_RATE" &&
-				marketEvidence(
-					provider,
-					"live",
-					rows.at(-1)?.date,
-					new Date().toISOString(),
-					75,
-				).status !== "current"
+				marketEvidence(provider, "live", rows.at(-1)?.date, refIso, 75)
+					.status !== "current"
 			)
 				rows = [];
 			if (!rows.length && id === "BI_POLICY_RATE") {
 				try {
-					const start = `${new Date().getUTCFullYear() - 1}-01-01`;
+					const start = `${new Date(refIso).getUTCFullYear() - 1}-01-01`;
 					const response = await fetch(
 						`https://stats.bis.org/api/v1/data/WS_CBPOL/D.ID?startPeriod=${start}&format=csv`,
 						buildFetchInit(policy, { Accept: "text/csv" }),
 					);
-					if (response.ok) rows = parseBisPolicy(await response.text());
+					if (response.ok) rows = parseBisPolicy(await response.text(), refIso);
 					provider = "BIS";
 				} catch (error) {
 					console.warn(

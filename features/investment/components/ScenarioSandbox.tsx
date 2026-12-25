@@ -320,7 +320,33 @@ export default function ScenarioSandbox({
 			},
 		};
 
-		return computeCompass(simulatedData);
+		const simulatedKeys = new Set<string>();
+		if (dxy !== defaultDxy) {
+			simulatedKeys.add("quote:DXY");
+			simulatedKeys.add("history:DX-Y.NYB");
+		}
+		if (usdIdr !== defaultUsdIdr) {
+			simulatedKeys.add("quote:USDIDR");
+			simulatedKeys.add(`history:${idrKey}`);
+		}
+		if (btcPrice !== defaultBtcPrice) {
+			simulatedKeys.add("quote:BTC");
+			simulatedKeys.add("history:BTC-USD");
+		}
+		if (ihsgPrice !== defaultIhsgPrice) {
+			simulatedKeys.add("quote:JKSE");
+			simulatedKeys.add("quote:IHSG");
+			simulatedKeys.add(`history:${jkseKey}`);
+			if (simEido != null) {
+				simulatedKeys.add("quote:EIDO");
+				simulatedKeys.add("history:EIDO");
+			}
+		}
+		if (vix !== defaultVix) simulatedKeys.add("quote:VIX");
+		if (hySpread !== defaultHySpread) simulatedKeys.add("macro:BAMLH0A0HYM2");
+		if (realYield !== defaultRealYield) simulatedKeys.add("macro:DFII10");
+
+		return computeCompass(simulatedData, undefined, { simulatedKeys });
 	}, [
 		data,
 		dxy,
@@ -367,7 +393,7 @@ export default function ScenarioSandbox({
 				<div className="min-w-0">
 					<div className="flex flex-wrap items-center gap-2">
 						<h2 className="text-xl font-bold text-slate-900 tracking-tight">
-							05 / Scenario test
+							Scenario test
 						</h2>
 						{isModified ? (
 							<span className="px-2.5 py-0.5 rounded-lg text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200/80">

@@ -47,7 +47,7 @@ export function deriveAlerts(
 		alerts.push({
 			id: "ihsg-selloff",
 			title: "IHSG Domestic Sell-off",
-			message: `Indonesia Composite dropped ${ihsgQuote.changePct!.toFixed(2)}% in the latest session. Emerging market risk-off pressure.`,
+			message: `IHSG fell ${ihsgQuote.changePct!.toFixed(2)}% in the latest session, signaling domestic risk-off pressure.`,
 			type: "danger",
 			asOf: ihsgQuote.lastTime ?? undefined,
 		});
@@ -65,7 +65,7 @@ export function deriveAlerts(
 		alerts.push({
 			id: "usdidr-spike",
 			title: "Rupiah Rapid Depreciation",
-			message: `USD/IDR jumped +${usdIdrQuote.changePct!.toFixed(2)}% to Rp ${Math.round(usdIdrQuote.last ?? 0).toLocaleString("id-ID")}. Domestic liquidity headwind.`,
+			message: `USD/IDR rose +${usdIdrQuote.changePct!.toFixed(2)}% to Rp ${Math.round(usdIdrQuote.last ?? 0).toLocaleString("id-ID")}, adding pressure on foreign equity flows.`,
 			type: "danger",
 			asOf: usdIdrQuote.lastTime ?? undefined,
 		});
@@ -82,7 +82,7 @@ export function deriveAlerts(
 		alerts.push({
 			id: "vix-panic",
 			title: "VIX panic threshold reached",
-			message: `VIX is ${vixQuote.last.toFixed(1)} (>= ${thresholds.vix.panic}). High systemic volatility; verify entry restrictions in Trading limits.`,
+			message: `VIX reached ${vixQuote.last.toFixed(1)} (>= ${thresholds.vix.panic}). Risk repricing is wide; check Trading limits before taking entries.`,
 			type: "danger",
 			asOf: vixQuote.lastTime ?? undefined,
 		});
@@ -136,7 +136,7 @@ export function deriveAlerts(
 		alerts.push({
 			id: "dxy-rally",
 			title: "US Dollar Surge",
-			message: `US Dollar Index (DXY) rallied +${dxyQuote.changePct!.toFixed(2)}%. High cross-border liquidity pressure on Crypto and IDX.`,
+			message: `DXY rallied +${dxyQuote.changePct!.toFixed(2)}%, tightening offshore dollar liquidity for IDX and crypto.`,
 			type: "warning",
 			asOf: dxyQuote.lastTime ?? undefined,
 		});
@@ -189,7 +189,7 @@ export function deriveAlerts(
 		alerts.push({
 			id: "systemic-contagion",
 			title: "Systemic Contagion Alert",
-			message: `Broad regional & global sell-off detected across ${details}. Elevated spillover pressure on IHSG and Crypto liquidity. Tighten stop-losses and avoid aggressive opening bids.`,
+			message: `Broad selling hit ${details}, raising spillover risk into IDX and crypto opens.`,
 			type: "danger",
 		});
 	} else {
@@ -219,7 +219,7 @@ export function deriveAlerts(
 		alerts.push({
 			id: "oil-surge",
 			title: "Crude Oil Price Surge",
-			message: `Brent Crude spiked +${oilQuote.changePct.toFixed(1)}% to $${oilQuote.last?.toFixed(2)}. Rising imported inflation & energy subsidy risks for Indonesia.`,
+			message: `Brent rose +${oilQuote.changePct.toFixed(1)}% to $${oilQuote.last?.toFixed(2)}, raising imported inflation and fuel subsidy pressure for Indonesia.`,
 			type: "warning",
 			asOf: oilQuote.lastTime ?? undefined,
 		});
@@ -235,7 +235,7 @@ export function deriveAlerts(
 		alerts.push({
 			id: "usdjpy-unwind",
 			title: "Yen Carry-Trade Unwind Warning",
-			message: `USD/JPY dropped ${usdJpyQuote.changePct.toFixed(2)}% to ${usdJpyQuote.last?.toFixed(2)}. Rapid Yen appreciation signals global carry-trade deleveraging across Asian equities and Crypto.`,
+			message: `USD/JPY dropped ${usdJpyQuote.changePct.toFixed(2)}% to ${usdJpyQuote.last?.toFixed(2)}. A sharp yen rally often triggers carry-trade unwinding across Asian stocks and crypto.`,
 			type: "warning",
 			asOf: usdJpyQuote.lastTime ?? undefined,
 		});

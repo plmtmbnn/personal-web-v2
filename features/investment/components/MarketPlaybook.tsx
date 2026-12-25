@@ -86,14 +86,6 @@ export default function MarketPlaybook({
 						{script.headline}
 					</p>
 
-					{script.liveSummary && (
-						<div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-							<p className="text-xs font-bold text-slate-700 leading-relaxed">
-								{script.liveSummary}
-							</p>
-						</div>
-					)}
-
 					{script.volatilityNotice && (
 						<div className="px-3.5 py-2.5 rounded-xl bg-white border border-amber-200/90 border-l-4 border-l-amber-500">
 							<p className="text-xs font-semibold text-amber-900 leading-relaxed">

@@ -219,7 +219,7 @@ describe("ScenarioSandbox Component", () => {
 			/>,
 		);
 
-		expect(container.textContent).toContain("05 / Scenario test");
+		expect(container.textContent).toContain("Scenario test");
 		expect(container.textContent).toContain("US Dollar Index (DXY)");
 		expect(container.textContent).toContain("USD / IDR FX Rate");
 		expect(container.textContent).toContain("Bitcoin Price (BTC)");

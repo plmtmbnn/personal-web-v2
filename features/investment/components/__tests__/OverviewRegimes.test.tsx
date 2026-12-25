@@ -197,7 +197,7 @@ describe("OverviewRegimes Component", () => {
 				cryptoRegime={mockCryptoRegime}
 			/>,
 		);
-		expect(container.textContent).toContain("01 / Macro tide");
+		expect(container.textContent).toContain("Macro & economy");
 		expect(queryByRole("heading", { name: "IHSG" })).toBeNull();
 
 		const { container: marketsContainer } = render(
@@ -211,7 +211,7 @@ describe("OverviewRegimes Component", () => {
 				cryptoRegime={mockCryptoRegime}
 			/>,
 		);
-		expect(marketsContainer.textContent).toContain("02 / Market regimes");
+		expect(marketsContainer.textContent).toContain("Market regimes");
 		expect(marketsContainer.textContent).toContain(
 			"Tight global liquidity caps IHSG.",
 		);

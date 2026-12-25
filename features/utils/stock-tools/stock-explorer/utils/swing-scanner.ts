@@ -13,7 +13,7 @@ export const SWING_TURNOVER_SESSIONS = 20;
 const MIN_TURNOVER_SESSIONS = 15;
 const MIN_MEDIAN_TURNOVER = 5_000_000_000;
 const MIN_PRICE_IDR = 100;
-const MAX_STOP_LOSS_PCT = 0.12;
+const MAX_STOP_LOSS_PCT = 0.1;
 const RESISTANCE_SESSIONS = 252;
 
 export function swingTradability(row: IDXStock | undefined) {
@@ -55,6 +55,8 @@ function computeQualityScore(input: {
 	foreignNet1d: number | null;
 	foreignNet5d: number | null;
 	sectorBreadthPct: number | null;
+	negoRatio?: number;
+	sma50ExtensionPct?: number | null;
 }) {
 	const rsPts =
 		input.percentile != null
@@ -90,8 +92,21 @@ function computeQualityScore(input: {
 		input.sectorBreadthPct != null
 			? Math.min(10, Math.max(0, (input.sectorBreadthPct / 100) * 10))
 			: 5;
-	return Math.round(
-		rsPts + volPts + rangePts + dryUpPts + foreignPts + sectorPts,
+	const negoPenalty = (input.negoRatio ?? 0) >= 25 ? 10 : 0;
+	const extensionPenalty =
+		input.sma50ExtensionPct != null && input.sma50ExtensionPct > 20 ? 8 : 0;
+	return Math.max(
+		0,
+		Math.round(
+			rsPts +
+				volPts +
+				rangePts +
+				dryUpPts +
+				foreignPts +
+				sectorPts -
+				negoPenalty -
+				extensionPenalty,
+		),
 	);
 }
 
@@ -126,7 +141,7 @@ export function buildSwingScan(
 			signal.atr14 != null
 				? Math.max(
 						0.08,
-						Math.min(MAX_STOP_LOSS_PCT, (2.5 * signal.atr14) / close),
+						Math.min(MAX_STOP_LOSS_PCT, (2.2 * signal.atr14) / close),
 					)
 				: MAX_STOP_LOSS_PCT;
 		if (isConfirmed) {
@@ -236,6 +251,10 @@ export function buildSwingScan(
 			totalRegNego > 0 && row?.NonRegularValue
 				? Math.round((row.NonRegularValue / totalRegNego) * 100)
 				: 0;
+		const sma50ExtensionPct =
+			signal.sma50 != null && signal.sma50 > 0
+				? ((close - signal.sma50) / signal.sma50) * 100
+				: null;
 		const qualityScore = computeQualityScore({
 			percentile: signal.percentile ?? null,
 			breakoutVolume: breakoutVolume!,
@@ -244,6 +263,8 @@ export function buildSwingScan(
 			foreignNet1d: signal.foreignNet1d ?? null,
 			foreignNet5d: signal.foreignNet5d ?? null,
 			sectorBreadthPct,
+			negoRatio,
+			sma50ExtensionPct,
 		});
 		const chartStart = Math.max(0, series.length - 60);
 		const chart = series.slice(chartStart).map((point, offset) => {
@@ -263,38 +284,42 @@ export function buildSwingScan(
 				: 0;
 		const nearAraWarning = araPrice > 0 && close >= araPrice * 0.985;
 
-		for (; entryHigh >= close; entryHigh = roundToIdxTick(entryHigh - 1)) {
+		for (; entryHigh >= close; ) {
 			const netRAtCap = netTradeRisk(entryHigh, stop, target)?.ratio;
-			if (netRAtCap == null || netRAtCap < MIN_NET_RR) continue;
-			candidates.push({
-				symbol,
-				sector: signal.sector,
-				close,
-				pivot,
-				entryLow,
-				entryHigh,
-				stop,
-				target,
-				resistance: resistancePrice,
-				resistanceSession,
-				breakoutVolume: breakoutVolume!,
-				medianTurnover,
-				netRAtClose,
-				netRAtCap,
-				qualityScore,
-				relativeStrength: signal.relativeStrength ?? null,
-				percentile: signal.percentile ?? null,
-				volumeDryUp: signal.volumeDryUp ?? null,
-				closeRangePct: signal.closeRangePct ?? null,
-				foreignNet1d: signal.foreignNet1d ?? null,
-				foreignNet5d: signal.foreignNet5d ?? null,
-				negoRatio,
-				isBlueSky,
-				nearAraWarning,
-				sectorBreadthPct,
-				chart,
-			});
-			break;
+			if (netRAtCap != null && netRAtCap >= MIN_NET_RR) {
+				candidates.push({
+					symbol,
+					sector: signal.sector,
+					close,
+					pivot,
+					entryLow,
+					entryHigh,
+					stop,
+					target,
+					resistance: resistancePrice,
+					resistanceSession,
+					breakoutVolume: breakoutVolume!,
+					medianTurnover,
+					netRAtClose,
+					netRAtCap,
+					qualityScore,
+					relativeStrength: signal.relativeStrength ?? null,
+					percentile: signal.percentile ?? null,
+					volumeDryUp: signal.volumeDryUp ?? null,
+					closeRangePct: signal.closeRangePct ?? null,
+					foreignNet1d: signal.foreignNet1d ?? null,
+					foreignNet5d: signal.foreignNet5d ?? null,
+					negoRatio,
+					isBlueSky,
+					nearAraWarning,
+					sectorBreadthPct,
+					chart,
+				});
+				break;
+			}
+			const nextEntryHigh = roundToIdxTick(entryHigh - 1);
+			if (nextEntryHigh >= entryHigh) break;
+			entryHigh = nextEntryHigh;
 		}
 	}
 	return {

@@ -288,7 +288,7 @@ describe("MarketDataHub Component", () => {
 		const data = createMockData();
 		const { container, getByRole } = render(<MarketDataHub data={data} />);
 
-		expect(container.textContent).toContain("04 / Market data");
+		expect(container.textContent).toContain("Market data");
 		expect(container.textContent).toContain("Global");
 		expect(container.textContent).toContain("Indonesia");
 		expect(container.textContent).toContain("Crypto");

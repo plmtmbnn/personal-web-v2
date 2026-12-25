@@ -1,7 +1,13 @@
-# Investment Compass source reliability, model 5.2.0
+# Investment Compass source reliability, model 5.3.0
 
-Model `5.2.0` retains `5.1.0` orthogonal 100-point factor budgets before checking data availability
-and adds an advisory `LeadingPulse` inflection layer (`leading.ts`) across Global, IHSG, and Crypto.
+Model `5.3.0` retains the orthogonal 100-point factor budgets before checking data availability,
+preserves the advisory `LeadingPulse` inflection layer (`leading.ts`) across Global, IHSG, and Crypto,
+fixes DCA distribution override precedence (`permissions.ts`), enables Crypto `+2` upgrade hysteresis
+with raw prior-state tracking (`regimesRaw`), recalibrates neutral `btc_derivatives` scoring (`55`),
+smooths `bi_carry` with a 90-day rate-change window, adds `^GSPC`/commodity/FX history for `btcSpx`
+correlation and 50D trend context, and registers fail-closed `MOVE` and `ID10Y` quotes alongside
+`T10Y3M` and `T10YIE`. When hosted on Vercel (`VERCEL=1`), raw `NFCI` numeric values are redacted
+across both `MacroResearchPanel` and `MacroLens` / `global.ts` / `leading.ts` labels.
 `LeadingPulse` is strictly advisory (surfaces `Early recovery watch` and `Early inflection warning`
 callouts and alerts) and never overrides Decision Engine trading permissions or risk sizing limits.
 Missing factors do not redistribute weight into surviving factors. Carry coverage reflects
@@ -44,8 +50,8 @@ market at Selective. Existing stricter stress and defensive restrictions apply.
 ## Deployment and verification
 
 No database migration, paid subscription, or new credential is required. Macro
-and crypto-flow caches use `:v5` keys (alongside the 14D BTC open interest ring buffer `compass:crypto:oi:v5`), and the aggregate Next cache uses `investment-compass-data-v5.2`. Historical snapshots are retained; score comparisons require matching
-model versions. Run the external snapshot cron after deployment so Stock Explorer paper gating observes `MODEL_VERSION = "5.2.0"`.
+and crypto-flow caches use `:v5` keys (alongside the 14D BTC open interest ring buffer `compass:crypto:oi:v5`), and the aggregate Next cache uses `investment-compass-data-v5.3`. Historical snapshots are retained; score comparisons require matching
+model versions. Run the external snapshot cron after deployment so Stock Explorer paper gating observes `MODEL_VERSION = "5.3.0"`.
 
 Before production rollout, check BI, BIS, DefiLlama, and the IDX endpoint from
 the hosting region. BI pages are public HTML and their markup can change; the
@@ -66,7 +72,7 @@ entries, missing evidence, partial refreshes, IDX session rollover, coverage
 boundaries, and permission restrictions. Local live adapter checks on
 2026-11-18 confirmed BI policy rate, CPI, and stablecoin observations.
 
-## Decision rules, model 5.2.0
+## Decision rules, model 5.3.0
 
 Model `5.2.0` adds an orthogonal `LeadingPulse` layer (`leading.ts`) feeding off `DGS2 - FEDFUNDS`,
 `ICSA` 4W claims, `Net Liquidity` 4W velocity, `HY OAS` 20D velocity, `NFCI` 4W delta, IDX breadth thrust
@@ -74,15 +80,15 @@ Model `5.2.0` adds an orthogonal `LeadingPulse` layer (`leading.ts`) feeding off
 stablecoin issuance, perpetual funding/OI crowding, `BTC` 20D reclaim, and `ETH/BTC` 20D rotation.
 Missing optional leading feeds never reduce core coverage or trigger false `insufficient` locks.
 
-New paper entries and exposure increases require model `5.2.0`, an assessment no
+New paper entries and exposure increases require model `5.3.0`, an assessment no
 older than 24 hours and current matching IDX session evidence. Missing data,
 closed permissions, invalid stops, risk excess and capacity excess cannot be
 overridden. Existing documented paper exceptions remain available for liquidity
 and net reward-to-risk. New version 2 decision records include their model,
 capital base and risk budget; version 1 records remain readable.
 
-Calendar version `2026-12-01` uses the Federal Reserve's published 2026 and 2027
-rate-decision schedule. Only explicitly listed meetings are included; future
+Calendar version `2026-12-25` uses the Federal Reserve's published 2026 and 2027
+rate-decision schedule (including December 8, 2027). Only explicitly listed meetings are included; future
 dates remain subject to revision. Recurrences for other releases are labeled
 estimates and cannot create critical pre-alerts or notification catalysts.
 The December 2026 decision is December 9 at 19:00 UTC, December 10 at 02:00 WIB.

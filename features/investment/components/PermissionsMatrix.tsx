@@ -117,7 +117,7 @@ export default function PermissionsMatrix({
 		<div className="space-y-4">
 			<div>
 				<h2 className="text-xl font-bold tracking-tight text-slate-900">
-					03 / Risk budget and trade plans
+					Trading limits
 				</h2>
 				<p className="text-xs sm:text-sm font-medium text-slate-500 mt-0.5">
 					Allowed actions and exposure caps derived from global and local trend
@@ -393,6 +393,43 @@ export default function PermissionsMatrix({
 						);
 					})}
 				</div>
+
+				{/* Safe Yield Anchor & Measured Correlations */}
+				{(permissions.safeBucket ||
+					permissions.correlation30d?.ihsgBtc != null ||
+					permissions.correlation30d?.btcSpx != null) && (
+					<div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+						{permissions.safeBucket && (
+							<div className="space-y-0.5">
+								<span className="font-bold text-slate-900">
+									Safe yield anchor: {permissions.safeBucket.targetPct}% target
+									({permissions.safeBucket.postureLabel})
+								</span>
+								<p className="text-slate-600 font-medium">
+									Retail SBN, liquid deposits, or physical gold.
+									{permissions.safeBucket.netCarryPct != null
+										? ` Benchmark net carry ~${permissions.safeBucket.netCarryPct.toFixed(2)}% (${permissions.safeBucket.carrySource}).`
+										: ""}
+								</p>
+							</div>
+						)}
+						{(permissions.correlation30d?.ihsgBtc != null ||
+							permissions.correlation30d?.btcSpx != null) && (
+							<div className="flex flex-wrap items-center gap-2 shrink-0 tabular-nums">
+								{permissions.correlation30d?.ihsgBtc != null && (
+									<span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 font-bold text-slate-700">
+										30D IHSG/BTC {permissions.correlation30d.ihsgBtc.toFixed(2)}
+									</span>
+								)}
+								{permissions.correlation30d?.btcSpx != null && (
+									<span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 font-bold text-slate-700">
+										30D BTC/SPX {permissions.correlation30d.btcSpx.toFixed(2)}
+									</span>
+								)}
+							</div>
+						)}
+					</div>
+				)}
 			</div>
 		</div>
 	);

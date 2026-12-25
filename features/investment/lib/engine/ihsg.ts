@@ -104,7 +104,10 @@ export function scoreIhsg(
 			((jkseTrend.dist50 > 1.0 && eidoTrend.dist50 < -1.0) ||
 				(jkseTrend.dist50 < -1.0 && eidoTrend.dist50 > 1.0))
 		) {
-			contextFlags.push("Conglomerate Divergence (^JKSE vs EIDO)");
+			const gapPp = jkseTrend.dist50 - eidoTrend.dist50;
+			contextFlags.push(
+				`Conglomerate Divergence (^JKSE vs EIDO ${gapPp >= 0 ? "+" : ""}${gapPp.toFixed(1)} pp vs 50D)`,
+			);
 		}
 
 		factors.push({
@@ -123,10 +126,12 @@ export function scoreIhsg(
 			direction: dir,
 			note:
 				dir === "bullish"
-					? `Primary trend intact above 200D MA (${jkseTrend.ma200.toLocaleString("en-US", { maximumFractionDigits: 0 })})${eidoTrend ? " with EIDO institutional confirmation." : "."}`
+					? eidoTrend
+						? "The index holds above its 200-day average with offshore EIDO confirming the trend."
+						: "The index holds above its 200-day average, keeping the primary trend intact."
 					: dir === "bearish"
-						? "Index trading below 200D baseline; rallies face overhead supply."
-						: "Index consolidating near intermediate moving averages.",
+						? "Trading below the 200-day average leaves rallies running into overhead supply."
+						: "Price sits near key moving averages without clear trend conviction.",
 			asOf: ihsgQuote?.lastTime ?? undefined,
 		});
 	}
@@ -257,10 +262,10 @@ export function scoreIhsg(
 			direction: dir,
 			note:
 				dir === "bullish"
-					? "Broad banking and sector participation confirms healthy institutional accumulation."
+					? "Banks and broader sectors are participating together, supporting the move."
 					: dir === "bearish"
-						? "Narrow breadth warning: Big-4 banks or broad sectors lag below 50D MA."
-						: "Mixed rotation across banking and sector bellwethers.",
+						? "Big-4 banks or wider sectors lag their 50-day averages, leaving index moves fragile."
+						: "Leadership is split across banks and sectors, favoring rotation over broad beta.",
 		});
 	}
 
@@ -269,6 +274,9 @@ export function scoreIhsg(
 	const net5d = ihsgFlows?.netBuySell5dIdr ?? null;
 	const net10d = ihsgFlows?.netBuySell10dIdr ?? null;
 	const streak = ihsgFlows?.streakDays ?? null;
+	if (ihsgFlows?.crossingDistortionNote) {
+		contextFlags.push(ihsgFlows.crossingDistortionNote);
+	}
 
 	if (net5d != null || streak != null) {
 		let score = 50;
@@ -318,10 +326,10 @@ export function scoreIhsg(
 			direction: dir,
 			note:
 				dir === "bullish"
-					? "Sustained 5-day net foreign buying provides institutional demand floor."
+					? "Sustained net foreign buying gives large-cap IDX leaders a demand floor."
 					: dir === "bearish"
-						? "Heavy 5-day net foreign selling creates supply overhead on blue-chips."
-						: "Foreign capital flows are balanced without directional conviction.",
+						? "Heavy net foreign selling creates supply overhead across blue chips."
+						: "Foreign flows are balanced without clear directional conviction.",
 			asOf: ihsgFlows?.asOf,
 		});
 	}
@@ -378,10 +386,10 @@ export function scoreIhsg(
 			direction: dir,
 			note:
 				dir === "bearish"
-					? "Rupiah weakening above its 50-day average pressures foreign equity appetite."
+					? "A weaker rupiah above its 50-day average weighs on foreign appetite for IDX equities."
 					: dir === "bullish"
-						? "Rupiah strengthening below its 50-day average supports domestic liquidity."
-						: "USD/IDR trading within normal trend bands around its 50-day average.",
+						? "A stronger rupiah below its 50-day average eases FX pressure on foreign flows."
+						: "USD/IDR is trading near its 50-day average without sharp FX stress.",
 			asOf: usdIdrQuote?.lastTime ?? undefined,
 		});
 	}
@@ -401,25 +409,40 @@ export function scoreIhsg(
 
 	if (biRateSeries && biRateSeries.length > 0) {
 		const latestBi = biRateSeries[biRateSeries.length - 1];
-		const prevBi =
-			biRateSeries.length > 1 ? biRateSeries[biRateSeries.length - 2] : null;
+		const priorDistinct = [...biRateSeries]
+			.reverse()
+			.find((row) => row.value !== latestBi.value);
 		const rate = latestBi.value;
 		const realBiRate = latestIdCpi != null ? rate - latestIdCpi : null;
 		const policySpread = latestFedFunds != null ? rate - latestFedFunds : null;
-		const isCutting = prevBi ? rate < prevBi.value : false;
-		const isHiking = prevBi ? rate > prevBi.value : false;
+		const refMs = Date.parse(data.fetchedAt);
+		const changeAgeDays =
+			priorDistinct && Number.isFinite(refMs)
+				? (refMs - Date.parse(latestBi.date)) / 86_400_000
+				: Infinity;
+		const recentChange =
+			priorDistinct != null &&
+			Number.isFinite(changeAgeDays) &&
+			changeAgeDays >= 0 &&
+			changeAgeDays <= 90;
+		const isCutting = recentChange && rate < priorDistinct.value;
+		const isHiking = recentChange && rate > priorDistinct.value;
 
-		let score = isCutting ? 80 : isHiking ? 25 : 55;
-		if (!isCutting && !isHiking) {
-			if (rate <= thresholds.macro.biRate.neutral) score = 70;
-			else if (rate >= thresholds.macro.biRate.restrictive) score = 40;
-		}
+		let score = linearRamp(
+			rate,
+			thresholds.macro.biRate.neutral,
+			68,
+			thresholds.macro.biRate.restrictive,
+			40,
+		);
+		if (isCutting) score += 12;
+		else if (isHiking) score -= 18;
 
 		if (latestIdCpi != null && realBiRate != null) {
-			if (latestIdCpi > 3.5) {
+			if (latestIdCpi > thresholds.macro.cpiYoY.sticky) {
 				score -= 10;
 				contextFlags.push(
-					`Elevated Domestic CPI (${latestIdCpi.toFixed(2)}% > 3.5% Target)`,
+					`Elevated Domestic CPI (${latestIdCpi.toFixed(2)}% > ${thresholds.macro.cpiYoY.sticky.toFixed(1)}% Target)`,
 				);
 			} else if (latestIdCpi >= 1.5 && realBiRate >= 2.0) {
 				score += 5;
@@ -428,11 +451,25 @@ export function scoreIhsg(
 
 		if (policySpread != null) {
 			const spreadBps = Math.round(policySpread * 100);
+			score += linearRamp(spreadBps, 50, -15, 200, 10);
 			if (spreadBps < 100) {
-				score -= 15;
 				contextFlags.push(`Compressed BI-Fed Policy Spread (${spreadBps} bps)`);
-			} else if (spreadBps >= 175) {
-				score += 10;
+			}
+		}
+
+		const id10yVal = data.markets.quotes.ID10Y?.last ?? null;
+		const us10yVal =
+			data.markets.macro?.DGS10?.data?.at(-1)?.value ??
+			data.markets.quotes.US10Y?.last ??
+			null;
+		if (id10yVal != null && us10yVal != null) {
+			const bondSpreadBps = Math.round((id10yVal - us10yVal) * 100);
+			if (bondSpreadBps < 200) {
+				contextFlags.push(
+					`Narrow ID10Y-US10Y Spread (${bondSpreadBps} bps): Bond Outflow Risk`,
+				);
+			} else if (bondSpreadBps >= 275) {
+				contextFlags.push(`Healthy ID10Y-US10Y Spread (${bondSpreadBps} bps)`);
 			}
 		}
 
@@ -456,7 +493,7 @@ export function scoreIhsg(
 			score,
 			weight: wBi,
 			direction: dir,
-			note: `${isCutting ? "BI cutting cycle supports domestic credit." : isHiking ? "BI hiking to defend Rupiah tightens liquidity." : "BI policy rate held steady."} ${realNote}. ${spreadNote}.`,
+			note: `${isCutting ? "BI cutting cycle supports domestic credit." : isHiking ? "BI hiking to defend the rupiah tightens domestic liquidity." : "BI policy rate sits steady."} ${realNote}. ${spreadNote}.`,
 			asOf: latestBi.date,
 		});
 	}
@@ -503,22 +540,74 @@ export function scoreIhsg(
 		priorState,
 	);
 
-	let headline = "IHSG consolidating in mixed regime";
+	const IHSG_DRIVER_NAMES: Record<
+		string,
+		{ bullish: string; bearish: string }
+	> = {
+		ihsg_trend: {
+			bullish: "a primary uptrend",
+			bearish: "a downtrend below long-term averages",
+		},
+		ihsg_breadth: {
+			bullish: "broad bank and sector participation",
+			bearish: "narrow market breadth",
+		},
+		ihsg_foreign_flow: {
+			bullish: "steady foreign inflows",
+			bearish: "net foreign outflows",
+		},
+		usdidr_trend: {
+			bullish: "a firmer rupiah",
+			bearish: "rupiah weakness",
+		},
+		bi_carry: {
+			bullish: "supportive BI policy carry",
+			bearish: "tight BI rate carry",
+		},
+		global_liquidity_carry: {
+			bullish: "expanding global liquidity",
+			bearish: "tight global liquidity",
+		},
+	};
+	const ihsgBull = factors
+		.filter((f) => f.direction === "bullish")
+		.sort((a, b) => b.score * b.weight - a.score * a.weight)
+		.slice(0, 2)
+		.map((f) => IHSG_DRIVER_NAMES[f.key]?.bullish ?? f.label.toLowerCase());
+	const ihsgBear = factors
+		.filter((f) => f.direction === "bearish")
+		.sort((a, b) => (100 - b.score) * b.weight - (100 - a.score) * a.weight)
+		.slice(0, 2)
+		.map((f) => IHSG_DRIVER_NAMES[f.key]?.bearish ?? f.label.toLowerCase());
+	const joinIhsg = (items: string[]) =>
+		items.length === 2 ? `${items[0]} and ${items[1]}` : (items[0] ?? "");
+	const capIhsg = (text: string) =>
+		text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+
+	let headline = "IHSG is consolidating";
 	let diagnosis =
-		"Index range-bound. Focus on liquid blue-chips near support with defined stops.";
+		ihsgBull.length > 0 && ihsgBear.length > 0
+			? `${capIhsg(joinIhsg(ihsgBull))} offset ${joinIhsg(ihsgBear)}, keeping index direction range-bound.`
+			: "Local trend, foreign flows, and currency signals are mixed, keeping follow-through uneven.";
 
 	if (state === "risk_on") {
-		headline = "IHSG trend and breadth aligned";
+		headline = "IHSG trend and breadth align";
 		diagnosis =
-			"Index above key moving averages with supportive foreign inflows and banking breadth.";
+			ihsgBull.length > 0
+				? `${capIhsg(joinIhsg(ihsgBull))} back the move${ihsgBear.length > 0 ? `, outweighing ${ihsgBear[0]}` : ""}, giving liquid leaders healthy follow-through.`
+				: "Primary trend, foreign inflows, and banking breadth point higher together.";
 	} else if (state === "defensive") {
-		headline = "IHSG defensive regime";
+		headline = "IHSG is under pressure";
 		diagnosis =
-			"Trend breakdown, foreign outflows, or Rupiah weakness. Close active swings; hold cash or SBN.";
+			ihsgBear.length > 0
+				? `${capIhsg(joinIhsg(ihsgBear))} leave rallies prone to fading and raise the hurdle for fresh demand.`
+				: "Weakening trend, outflows, or rupiah pressure weigh on domestic blue chips.";
 	} else if (state === "stress") {
-		headline = "IHSG under broad selling pressure";
+		headline = "IHSG selling pressure is broad";
 		diagnosis =
-			"Structural breakdown below 200D MA with heavy outflows. Pause swing entries until stabilization.";
+			ihsgBear.length > 0
+				? `${capIhsg(joinIhsg(ihsgBear))} confirm wide risk-off selling across the index.`
+				: "A break below long-term support and steady outflows point to broad selling.";
 	}
 
 	// Institutional Capital Flow Extremes (5D magnitude + streak)
@@ -593,12 +682,12 @@ export function scoreIhsg(
 
 	const causalSummary =
 		globalRegime.state === "stress"
-			? "Global liquidity stress overrides local setups and locks IHSG swing entries."
+			? "Global liquidity stress sets a hard ceiling on local risk even if individual stocks bounce."
 			: globalRegime.state === "defensive"
-				? "Tight global liquidity caps IHSG swing risk at selective even if local breadth improves."
+				? "Tight global liquidity limits how far foreign capital chases IDX rallies."
 				: globalRegime.state === "risk_on"
-					? "Expanding global liquidity gives foreign capital room to rotate into Big-4 banks and LQ45."
-					: "Neutral global dollar conditions leave IHSG driven by foreign flow and USD/IDR stability.";
+					? "Expanding global liquidity gives foreign capital room to rotate into liquid IDX leaders."
+					: "Neutral dollar liquidity leaves IHSG driven mainly by foreign flows and rupiah stability.";
 
 	return {
 		id: "ihsg",
@@ -620,7 +709,7 @@ export function scoreIhsg(
 			trendScore,
 			valuationScore,
 			valuationAvailable: dd != null,
-			valuationLabel: "Drawdown zone",
+			valuationLabel: "52W drawdown band",
 		},
 	};
 }

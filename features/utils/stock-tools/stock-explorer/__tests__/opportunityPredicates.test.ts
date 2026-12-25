@@ -336,6 +336,15 @@ describe("Opportunity Predicates Engine", () => {
 			});
 			expect(isValue(valueStock)).toBe(true);
 			expect(matchesOpportunity(valueStock, "Value")).toBe(true);
+
+			const illiquidPenny = createMockStock({
+				Close: 50,
+				High: 50,
+				ChangePct: 4.0,
+				Volume: 15_000_000,
+				Value: 750_000_000,
+			});
+			expect(isBreakout(illiquidPenny)).toBe(false);
 		});
 
 		it("detects multi-day Foreign Stealth Accumulation and generates BEI tick-valid TradePlan", () => {

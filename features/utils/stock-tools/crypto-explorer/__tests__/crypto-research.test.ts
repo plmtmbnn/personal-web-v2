@@ -369,4 +369,78 @@ describe("Dual-Playbook Veteran Crypto Research Engine", () => {
 		expect(summary.windowDays).toBe(14);
 		expect(summary.totalSignals).toBeGreaterThanOrEqual(0);
 	});
+
+	it("returns zero size when maxExposurePct is 0 and trims Hyperliquid k-prefix symbols", () => {
+		const zeroCap = sizeCryptoPositionByRisk({
+			accountEquityUsd: 10_000,
+			riskPerTradePct: 1.0,
+			maxExposurePct: 0,
+			entryPrice: 100,
+			stopPrice: 95,
+		});
+		expect(zeroCap.quantityUnits).toBe(0);
+		expect(zeroCap.notionalUsd).toBe(0);
+
+		const pepe = normalizeHyperliquidPerpRow(" kPEPE ", {
+			funding: "0.00001",
+			openInterest: "1000",
+			markPx: "0.01",
+			oraclePx: "0.01",
+			premium: "0",
+		});
+		expect(pepe?.symbol).toBe("PEPE");
+	});
+
+	it("targets nearest confirmed swing resistance instead of 180D peak and vetoes perp basis overheat", () => {
+		const btcBars = makeSyntheticBars(220, { dailyDrift: 0.001 });
+		const resistanceBars = makeSyntheticBars(220, {
+			startPrice: 120,
+			dailyDrift: 0.0025,
+			customMutator: (bars) => {
+				// Distant 180D spike at 320 and closer supply shelf pivot at 235
+				bars[bars.length - 120].high = 320;
+				bars[bars.length - 60].high = 235;
+				for (let i = bars.length - 21; i < bars.length - 1; i++) {
+					bars[i].high = 210;
+					bars[i].close = 206;
+					bars[i].open = 205;
+					bars[i].low = 202;
+				}
+				const last = bars[bars.length - 1];
+				last.open = 208;
+				last.low = 207.5;
+				last.high = 214;
+				last.close = 213.2;
+				last.quoteVolumeUsd = 75_000_000;
+				last.takerBuySharePct = 55;
+			},
+		});
+
+		const res = evaluateCryptoResearch({
+			symbol: "SOL",
+			category: "Layer 1",
+			bars: resistanceBars,
+			btcBars,
+			vwap24h: 211,
+		});
+		expect(res.target).toBe(235);
+		expect(res.isBlueSky).toBe(false);
+
+		const overheated = evaluateCryptoResearch({
+			symbol: "SOL",
+			category: "Layer 1",
+			bars: resistanceBars,
+			btcBars,
+			vwap24h: 211,
+			perp: {
+				symbol: "SOL",
+				fundingRate8hPct: 0.01,
+				openInterestUsd: 500_000_000,
+				markOracleBasisPct: 0.72,
+				provider: "Hyperliquid",
+			},
+		});
+		expect(overheated.state).toBe("vetoed");
+		expect(overheated.reason).toContain("basis overheat");
+	});
 });

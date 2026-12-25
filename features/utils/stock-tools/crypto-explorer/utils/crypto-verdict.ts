@@ -7,7 +7,7 @@ import type {
 	CryptoTradePlan,
 } from "../types";
 import { DILUTION_OVERHANG_RATIO } from "./crypto-research";
-import { netCryptoTradeRisk } from "./crypto-risk";
+import { MIN_CRYPTO_NET_RR, netCryptoTradeRisk } from "./crypto-risk";
 import { roundCryptoPrice } from "./formatters";
 
 export function resolveCryptoAnalystVerdict(input: {
@@ -38,6 +38,21 @@ export function resolveCryptoAnalystVerdict(input: {
 		warnings.push(
 			`Wide L1 orderbook spread (${asset.spreadBps.toFixed(1)} bps)`,
 		);
+	}
+	if (asset.markOracleBasisPct != null && asset.markOracleBasisPct >= 0.25) {
+		warnings.push(
+			`Elevated perp basis (+${asset.markOracleBasisPct.toFixed(2)}%)`,
+		);
+	}
+	if (asset.return30dPct != null && asset.return30dPct >= 45) {
+		warnings.push(`Extended 30D run (+${asset.return30dPct.toFixed(1)}%)`);
+	}
+	if (
+		asset.symbol !== "BTC" &&
+		asset.rsVsBtc30dPct != null &&
+		asset.rsVsBtc30dPct < 0
+	) {
+		warnings.push(`Lagging BTC 30D RS (${asset.rsVsBtc30dPct.toFixed(1)}%)`);
 	}
 
 	const defaultStop = roundCryptoPrice(research?.stop ?? asset.low24h * 0.97);
@@ -132,14 +147,48 @@ export function resolveCryptoAnalystVerdict(input: {
 	) {
 		const atr = research.atr14 ?? asset.price * 0.03;
 		const entryLow = roundCryptoPrice(research.pivot);
-		const entryHigh = roundCryptoPrice(
+		let entryHigh = roundCryptoPrice(
 			Math.max(entryLow, Math.min(asset.price * 1.01, entryLow + 0.8 * atr)),
 		);
-		const risk = netCryptoTradeRisk({
+		let risk = netCryptoTradeRisk({
 			entry: entryHigh,
 			stop: research.stop,
 			target: research.target,
 		});
+		if (risk.netRr == null || risk.netRr < MIN_CRYPTO_NET_RR) {
+			const lowRisk = netCryptoTradeRisk({
+				entry: entryLow,
+				stop: research.stop,
+				target: research.target,
+			});
+			if (lowRisk.netRr != null && lowRisk.netRr >= MIN_CRYPTO_NET_RR) {
+				entryHigh = entryLow;
+				risk = lowRisk;
+			} else {
+				const reason = `Fee-adjusted Net R:R (${risk.netRr ?? 0}R) is below ${MIN_CRYPTO_NET_RR}R after 0.30% spot friction.`;
+				return {
+					posture: "no_entry",
+					playbook: research.playbook,
+					badgeLabel: "Insufficient Net R:R",
+					headline: "Reward-to-risk below 2.0R threshold",
+					reason,
+					qualityScore: research.pillars.total,
+					pillars: research.pillars,
+					entryLabel: null,
+					entryLow: null,
+					entryHigh: null,
+					stopPrice: null,
+					stopPct: null,
+					targetPrice: null,
+					targetPct: null,
+					netRr: risk.netRr,
+					isBlueSky: research.isBlueSky,
+					warnings,
+					referenceLevels,
+					simulatorPlan: { ...fallbackSimulatorPlan, note: reason },
+				};
+			}
+		}
 		const label =
 			research.playbook === "vcp_breakout" ? "VCP Breakout" : "Support Reclaim";
 

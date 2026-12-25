@@ -145,7 +145,8 @@ export function isBreakout(stock: ProcessedStock): boolean {
 	return (
 		(isAtDayHigh || is10dBreakout) &&
 		stock.ChangePct >= 2.0 &&
-		((stock.Volume || 0) >= 10_000_000 || (stock.Value || 0) >= 5_000_000_000)
+		(stock.Value || 0) >= 5_000_000_000 &&
+		((stock.Close || 0) >= 100 || (stock.Volume || 0) >= 10_000_000)
 	);
 }
 
@@ -437,8 +438,12 @@ export function calculateStockTradePlan(stock: ProcessedStock): StockTradePlan {
 		target2 = Math.min(target2, stock.ARALimitPrice);
 	}
 
-	if (target1 <= entryHigh)
+	if (target1 <= entryHigh) {
 		target1 = roundToIdxTick(entryHigh + tick * 2, "up");
+		if (stock.ARALimitPrice && stock.ARALimitPrice > entryHigh) {
+			target1 = Math.min(target1, stock.ARALimitPrice);
+		}
+	}
 	if (!isScalp && target2 <= target1)
 		target2 = roundToIdxTick(target1 + tick * 2, "up");
 

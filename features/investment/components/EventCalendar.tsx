@@ -281,7 +281,7 @@ export default function EventCalendar({
 												</span>
 											) : (
 												<span className="shrink-0 text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200/80 px-2 py-0.5 rounded-lg">
-													{ev.verified ? ev.impact : "Estimated"}
+													{ev.verified ? `Verified ${ev.impact}` : "Estimated"}
 												</span>
 											)}
 										</div>

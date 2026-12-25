@@ -35,11 +35,49 @@ import {
 export function computeCompass(
 	input: InvestmentCompassData,
 	thresholds: InvestmentThresholds = DEFAULT_THRESHOLDS,
+	options?: {
+		/** Quote, macro, or history keys overridden by ScenarioSandbox; bypasses stale stripping. */
+		simulatedKeys?: Set<string>;
+	},
 ): CompassOutput {
 	const asOf = new Date(input.fetchedAt);
 	if (!Number.isFinite(asOf.getTime()))
 		throw new Error("Compass assessment time is invalid");
-	const data = currentMarketInputs(input);
+	const filtered = currentMarketInputs(input);
+	const simKeys = options?.simulatedKeys;
+	const data: InvestmentCompassData =
+		simKeys && simKeys.size > 0
+			? {
+					...filtered,
+					markets: {
+						...filtered.markets,
+						quotes: {
+							...filtered.markets.quotes,
+							...Object.fromEntries(
+								Object.entries(input.markets.quotes).filter(([k]) =>
+									simKeys.has(`quote:${k}`),
+								),
+							),
+						},
+						macro: {
+							...filtered.markets.macro,
+							...Object.fromEntries(
+								Object.entries(input.markets.macro).filter(([k]) =>
+									simKeys.has(`macro:${k}`),
+								),
+							),
+						},
+						history: {
+							...filtered.markets.history,
+							...Object.fromEntries(
+								Object.entries(input.markets.history ?? {}).filter(([k]) =>
+									simKeys.has(`history:${k}`),
+								),
+							),
+						},
+					},
+				}
+			: filtered;
 	const priorAgeMs = data.previousSnapshot?.asOf
 		? asOf.getTime() - Date.parse(data.previousSnapshot.asOf)
 		: Infinity;
@@ -48,17 +86,19 @@ export function computeCompass(
 		priorAgeMs >= 0 &&
 		priorAgeMs <= 48 * 3_600_000;
 	const priorIhsgState = hasFreshPrior
-		? data.previousSnapshot?.regime
+		? (data.previousSnapshot?.regimesRaw?.ihsg ?? data.previousSnapshot?.regime)
 		: undefined;
-	const priorGlobalScore = hasFreshPrior
-		? data.previousSnapshot?.scores?.global
+	const priorCryptoState = hasFreshPrior
+		? data.previousSnapshot?.regimesRaw?.crypto
 		: undefined;
-	const priorGlobalState =
-		priorGlobalScore != null
-			? priorGlobalScore >= thresholds.scoring.riskOnMin
-				? "risk_on"
-				: "selective"
-			: undefined;
+	const priorGlobalState = hasFreshPrior
+		? (data.previousSnapshot?.regimesRaw?.global ??
+			(data.previousSnapshot?.scores?.global != null
+				? data.previousSnapshot.scores.global >= thresholds.scoring.riskOnMin
+					? "risk_on"
+					: "selective"
+				: undefined))
+		: undefined;
 
 	// 1. Score Global Macro Liquidity
 	const globalRegime = enforceEvidence(
@@ -84,7 +124,7 @@ export function computeCompass(
 
 	// 3. Score Crypto (takes global score as carry-in weight)
 	const cryptoRegime = enforceEvidence(
-		scoreCrypto(data, thresholds, globalRegime),
+		scoreCrypto(data, thresholds, globalRegime, priorCryptoState),
 		thresholds,
 		globalRegime,
 	);
@@ -163,6 +203,22 @@ export function computeCompass(
 				: null,
 	};
 
+	const id10yQuote = data.markets.quotes.ID10Y?.last ?? null;
+	const biRateLatest =
+		data.markets.macro?.BI_POLICY_RATE?.data?.at(-1)?.value ?? null;
+	const safeBucketCarry =
+		id10yQuote != null
+			? {
+					netCarryPct: Number((id10yQuote * 0.9).toFixed(2)),
+					carrySource: `ID10Y ${id10yQuote.toFixed(2)}% net 10% tax`,
+				}
+			: biRateLatest != null
+				? {
+						netCarryPct: Number((biRateLatest * 0.9).toFixed(2)),
+						carrySource: `BI Rate ${biRateLatest.toFixed(2)}% net 10% tax`,
+					}
+				: undefined;
+
 	// 5. Derive Centralized Permissions Matrix
 	const permissions = derivePermissions(
 		globalRegime,
@@ -184,6 +240,7 @@ export function computeCompass(
 				goldChangePct: data.markets.quotes.GOLD?.changePct ?? null,
 				copperChangePct: data.markets.quotes.COPPER?.changePct ?? null,
 			},
+			safeBucketCarry,
 		},
 	);
 	for (const regime of [globalRegime, ihsgRegime, cryptoRegime]) {

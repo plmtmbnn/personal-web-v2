@@ -63,11 +63,8 @@ export default async function MacroResearchPanel() {
 		({
 			GDPC1: [assessment.gdp, "% quarter over quarter"],
 			INDPRO: [assessment.industry, "% over 3 months"],
-			UNRATE: [
-				assessment.unemploymentChange,
-				" percentage points between 3-month averages",
-			],
-			PCEPILFE: [assessment.inflation, "% year over year"],
+			UNRATE: [assessment.unemploymentChange, " pp (3M vs prior 3M)"],
+			PCEPILFE: [assessment.inflation, "% YoY (computed from index level)"],
 			FEDFUNDS: [assessment.fedFundsChange, " percentage points over 3 months"],
 			NFCI: [
 				assessment.financialConditionsChange,
@@ -160,6 +157,12 @@ export default async function MacroResearchPanel() {
 										)}
 										{status === "Current" && change == null && (
 											<p>Comparison unavailable.</p>
+										)}
+										{id === "UNRATE" && assessment.sahmSpread != null && (
+											<p>
+												Sahm Rule spread: {signed.format(assessment.sahmSpread)}{" "}
+												pp vs prior 12M low (trigger at +0.50 pp).
+											</p>
 										)}
 										{id === "NFCI" && change != null && (
 											<p>

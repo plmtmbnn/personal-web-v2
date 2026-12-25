@@ -9,20 +9,30 @@ export interface InvestmentThresholds {
 		strong: number;
 		neutral: number;
 		weak: number;
+		fallbackWeak: number;
+		fallbackStrong: number;
 		overnightRallyPct: number;
 	};
 	us10y: {
 		stress: number;
 		neutral: number;
 	};
+	realYield: {
+		benign: number;
+		restrictive: number;
+	};
 	hySpread: {
 		healthy: number;
 		stress: number;
+		rampLow: number;
+		rampHigh: number;
 	};
 	vix: {
 		calm: number;
 		elevated: number;
 		panic: number;
+		rampLow: number;
+		rampHigh: number;
 	};
 
 	// Indonesia / IHSG
@@ -48,6 +58,7 @@ export interface InvestmentThresholds {
 		overnightShockPct: number;
 		fundingOverheated: number;
 		fundingHeavilyNegative: number;
+		fundingNeutralScore: number;
 		stablecoinExpansionPct: number;
 		stablecoinContractionPct: number;
 		altcoinBtcDominanceMax: number;
@@ -99,20 +110,30 @@ export const DEFAULT_THRESHOLDS: InvestmentThresholds = {
 		strong: 104.5,
 		neutral: 101.5,
 		weak: 100.0,
+		fallbackWeak: 98.0,
+		fallbackStrong: 107.0,
 		overnightRallyPct: 0.7,
 	},
 	us10y: {
 		stress: 4.5,
 		neutral: 3.8,
 	},
+	realYield: {
+		benign: 0.5,
+		restrictive: 2.4,
+	},
 	hySpread: {
 		healthy: 3.8,
 		stress: 5.0,
+		rampLow: 3.2,
+		rampHigh: 5.5,
 	},
 	vix: {
 		calm: 16.0,
 		elevated: 22.0,
 		panic: 28.0,
+		rampLow: 14.0,
+		rampHigh: 30.0,
 	},
 	macro: {
 		m2YoY: {
@@ -148,6 +169,7 @@ export const DEFAULT_THRESHOLDS: InvestmentThresholds = {
 		overnightShockPct: 5.0,
 		fundingOverheated: 0.035, // 0.035% per 8h (7D rolling avg)
 		fundingHeavilyNegative: -0.015,
+		fundingNeutralScore: 55,
 		stablecoinExpansionPct: 2.0,
 		stablecoinContractionPct: -1.5,
 		altcoinBtcDominanceMax: 59.0,

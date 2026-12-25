@@ -7,6 +7,7 @@ import {
 	replaySwingOpening,
 	summarizeOpeningReplay,
 } from "../utils/swing-replay";
+import { resolveAnalystVerdict } from "../utils/analyst-verdict";
 import { buildSwingScan } from "../utils/swing-scanner";
 
 const dates = Array.from({ length: 263 }, (_, index) =>
@@ -275,5 +276,61 @@ describe("IDX opening replay", () => {
 				{ state: "unverified" },
 			]),
 		).toMatchObject({ evaluated: 3, unverified: 1, fills: 2, fillRate: 2 / 3 });
+	});
+
+	it("penalizes heavy Nego crossing and caps stop width at 10%", () => {
+		const clean = scan().candidates[0];
+		const crossing = scan(history, {
+			...stock,
+			Value: 6_000_000_000,
+			NonRegularValue: 4_000_000_000,
+		}).candidates[0];
+		expect(clean.qualityScore).toBeGreaterThan(crossing.qualityScore ?? 0);
+
+		const wideStop = scan(history, stock, { ...signal, stop: 895 }).candidates;
+		expect(wideStop).toEqual([]);
+	});
+
+	it("blocks extended full-universe confirmed setups and marks over-wide developing stops untradable", () => {
+		const extendedVerdict = resolveAnalystVerdict({
+			stock: {
+				...stock,
+				Close: 1080,
+				High: 1080,
+				Low: 1000,
+				Previous: 1000,
+				NegoRatio: 0,
+				ARARisk: "Normal",
+			} as Parameters<typeof resolveAnalystVerdict>[0]["stock"],
+			research: {
+				...signal,
+				close: 1080,
+				pivot: 1000,
+				stop: 960,
+				atr14: 20,
+			},
+		});
+		expect(extendedVerdict.posture).toBe("no_entry");
+
+		const wideDeveloping = resolveAnalystVerdict({
+			stock: {
+				...stock,
+				Close: 990,
+				High: 1000,
+				Low: 980,
+				Previous: 980,
+				NegoRatio: 0,
+				ARARisk: "Normal",
+			} as Parameters<typeof resolveAnalystVerdict>[0]["stock"],
+			research: {
+				...signal,
+				state: "developing",
+				close: 990,
+				pivot: 1000,
+				stop: 880,
+			},
+		});
+		expect(wideDeveloping.posture).toBe("developing");
+		expect(wideDeveloping.simulatorPlan.isTradableSetup).toBe(false);
 	});
 });

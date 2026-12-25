@@ -5,14 +5,18 @@ import type {
 	LeadingSignalItem,
 	RegimeState,
 } from "../../types";
+import { DEFAULT_THRESHOLDS } from "../../config/thresholds";
 import {
 	distancePct,
 	linearRamp,
 	maSlopePct,
 	seriesDelta,
+	seriesDeltaByDays,
 	sma,
 } from "../indicators";
 import { buildNetLiquiditySeries } from "./global";
+
+const redactHostedNfci = () => process.env.VERCEL === "1";
 
 interface ScoredLeadingSignal extends LeadingSignalItem {
 	score: number;
@@ -48,28 +52,28 @@ function classifyLeadingPulse(
 
 	let bias: LeadingBias = "mixed";
 	let label = "Mixed leads";
-	let summary = `${marketLabel} leading signals are split. Wait for clearer alignment.`;
+	let summary = `Leading indicators for ${marketLabel} point in different directions. Wait for clearer alignment.`;
 
 	if (scoredSignals.length >= 2 && coreState !== "insufficient") {
 		if (coreState === "defensive" || coreState === "stress") {
 			if (score >= 60 && bullCount >= 2) {
 				bias = "early_recovery";
 				label = "Early recovery watch";
-				summary = `${bullCount} leading signals turned constructive while ${marketLabel} remains ${coreState}. Prepare watchlist and limit tranches while respecting active risk gates.`;
+				summary = `${bullCount} leading signals turned up while ${marketLabel} stays ${coreState}. Build a watchlist, but wait for active risk gates to open.`;
 			} else if (score <= 40 && bearCount >= 2) {
 				bias = "headwind";
 				label = "Continued headwind";
-				summary = `${bearCount} leading gauges remain weak, reinforcing capital preservation.`;
+				summary = `${bearCount} leading signals remain weak, confirming ongoing pressure.`;
 			}
 		} else {
 			if (score <= 40 && bearCount >= 2) {
 				bias = "early_warning";
 				label = "Early inflection warning";
-				summary = `${bearCount} leading signals weakened while ${marketLabel} stays ${coreState.replace("_", " ")}. Tighten trailing stops and avoid chasing extended breakouts.`;
+				summary = `${bearCount} leading signals softened while ${marketLabel} remains ${coreState.replace("_", " ")}. Treat extended breakouts carefully and watch trailing stops.`;
 			} else if (score >= 60 && bullCount >= 2) {
 				bias = "tailwind";
 				label = "Leading tailwind";
-				summary = `${bullCount} leading gauges confirm forward momentum and liquidity support.`;
+				summary = `${bullCount} leading signals confirm liquidity and momentum support.`;
 			}
 		}
 	}
@@ -101,7 +105,8 @@ export function computeGlobalLeading(
 	const fedLatest = fedFundsRows?.[fedFundsRows.length - 1];
 	if (dgs2Latest != null && fedLatest != null) {
 		const spread = dgs2Latest.value - fedLatest.value;
-		const dgs2Delta20 = seriesDelta(dgs2Rows, 20);
+		const dgs2Delta20 =
+			seriesDeltaByDays(dgs2Rows, 28, 14) ?? seriesDelta(dgs2Rows, 20);
 		const spreadScore = linearRamp(spread, -0.75, 85, 0.25, 15);
 		const deltaAdj = dgs2Delta20
 			? linearRamp(dgs2Delta20.delta, -0.25, 10, 0.3, -15)
@@ -119,10 +124,10 @@ export function computeGlobalLeading(
 			direction: dir,
 			note:
 				dir === "bullish"
-					? "2Y yield pricing Fed easing ahead of policy rate cuts."
+					? "The 2Y yield sits below Fed Funds, pricing rate cuts ahead."
 					: dir === "bearish"
-						? "2Y yield trading firm or rising faster than policy rate."
-						: "Short-end Treasury yield aligned with current Fed Funds.",
+						? "The 2Y yield trades firm above policy expectations, keeping rate pressure alive."
+						: "Short-end Treasury pricing matches the current policy rate.",
 			asOf: dgs2Latest.date,
 		});
 	}
@@ -158,10 +163,10 @@ export function computeGlobalLeading(
 			direction: dir,
 			note:
 				dir === "bullish"
-					? "Falling claims confirm resilient hiring before monthly payroll releases."
+					? "Falling jobless claims point to resilient hiring ahead of monthly payrolls."
 					: dir === "bearish"
-						? "Rising claims warn of labor cooling ahead of the Sahm threshold."
-						: "Weekly claims steady within non-recessionary bounds.",
+						? "Rising jobless claims warn that hiring is cooling ahead of the Sahm trigger."
+						: "Weekly jobless claims sit steady inside normal bounds.",
 			asOf: latestDate,
 		});
 	}
@@ -181,16 +186,18 @@ export function computeGlobalLeading(
 			direction: dir,
 			note:
 				dir === "bullish"
-					? "Short-term dollar liquidity accelerating via TGA drawdown or RRP drain."
+					? "Short-term dollar liquidity is expanding as Treasury cash or RRP drains back into markets."
 					: dir === "bearish"
-						? "4-week net liquidity drain warns of tightening reserve supply."
-						: "Short-term Fed net liquidity impulse is flat.",
+						? "A four-week net liquidity drain points to tighter dollar reserves."
+						: "Short-term net liquidity momentum is flat.",
 			asOf: netLiq4w.date,
 		});
 	}
 
 	// 4. High-Yield OAS 20D Velocity
-	const hyDelta20 = seriesDelta(macro.BAMLH0A0HYM2?.data, 20);
+	const hyDelta20 =
+		seriesDeltaByDays(macro.BAMLH0A0HYM2?.data, 28, 14) ??
+		seriesDelta(macro.BAMLH0A0HYM2?.data, 20);
 	if (hyDelta20) {
 		const score = Math.round(linearRamp(hyDelta20.delta, -0.35, 85, 0.4, 15));
 		const dir = directionOf(score);
@@ -203,23 +210,32 @@ export function computeGlobalLeading(
 			direction: dir,
 			note:
 				dir === "bullish"
-					? "Credit spreads tightening rapidly, signaling improving risk appetite."
+					? "Credit spreads are tightening quickly, showing firmer risk appetite."
 					: dir === "bearish"
-						? "Widening credit spreads lead equity and crypto drawdowns."
-						: "Credit spread velocity is stable.",
+						? "Widening credit spreads often show up before equity and crypto pullbacks."
+						: "Credit spread momentum is flat.",
 			asOf: hyDelta20.date,
 		});
 	}
 
 	// 5. Chicago Fed NFCI 4W Delta
-	const nfciDelta4w = seriesDelta(macro.NFCI?.data, 4);
+	const nfciDelta4w =
+		seriesDeltaByDays(macro.NFCI?.data, 28, 14) ??
+		seriesDelta(macro.NFCI?.data, 4);
 	if (nfciDelta4w) {
 		const score = Math.round(linearRamp(nfciDelta4w.delta, -0.08, 85, 0.1, 15));
 		const dir = directionOf(score);
+		const hideNfciValue = redactHostedNfci();
 		signals.push({
 			key: "nfci_4w",
 			label: "Financial Conditions (4W Delta)",
-			valueStr: `${nfciDelta4w.delta >= 0 ? "+" : ""}${nfciDelta4w.delta.toFixed(2)}`,
+			valueStr: hideNfciValue
+				? nfciDelta4w.delta < 0
+					? "Easing"
+					: nfciDelta4w.delta > 0
+						? "Tightening"
+						: "Steady"
+				: `${nfciDelta4w.delta >= 0 ? "+" : ""}${nfciDelta4w.delta.toFixed(2)}`,
 			score,
 			direction: dir,
 			note:
@@ -416,7 +432,15 @@ export function computeCryptoLeading(
 	// 1. Stablecoin 30D Net Issuance Velocity
 	const stable30d = flows?.stablecoin30dChangePct ?? null;
 	if (stable30d != null) {
-		const score = Math.round(linearRamp(stable30d, -1.5, 15, 2.0, 85));
+		const score = Math.round(
+			linearRamp(
+				stable30d,
+				DEFAULT_THRESHOLDS.crypto.stablecoinContractionPct,
+				15,
+				DEFAULT_THRESHOLDS.crypto.stablecoinExpansionPct,
+				85,
+			),
+		);
 		const dir = directionOf(score);
 		signals.push({
 			key: "stablecoin_30d",
@@ -446,12 +470,16 @@ export function computeCryptoLeading(
 		flows?.btcFundingRate7dAvg8hPct ?? flows?.btcFundingRate8hPct ?? null;
 	const oiDelta14d = flows?.btcOi14dChangePct ?? null;
 	if (funding != null) {
-		let score = 55;
+		let score = DEFAULT_THRESHOLDS.crypto.fundingNeutralScore;
 		let note = "Balanced perpetual positioning with low liquidation risk.";
-		if (funding >= 0.035 && oiDelta14d != null && oiDelta14d >= 15) {
+		if (
+			funding >= DEFAULT_THRESHOLDS.crypto.fundingOverheated &&
+			oiDelta14d != null &&
+			oiDelta14d >= 15
+		) {
 			score = 15;
 			note = "Crowded leverage and rising OI heighten long-flush risk.";
-		} else if (funding >= 0.035) {
+		} else if (funding >= DEFAULT_THRESHOLDS.crypto.fundingOverheated) {
 			score = 30;
 			note = "Elevated perpetual funding warns of long crowding.";
 		} else if (funding <= -0.01 && (stable30d ?? 0) >= -0.5) {
@@ -541,7 +569,13 @@ export function computeCryptoLeading(
 					? (rawDom * totalMcap) / (totalMcap - stableSupply)
 					: null;
 			const domAdj =
-				adjDom == null ? 0 : adjDom >= 63 ? -10 : adjDom < 60 ? 5 : 0;
+				adjDom == null
+					? 0
+					: adjDom >= DEFAULT_THRESHOLDS.crypto.altcoinAdjustedBtcDominanceMax
+						? -10
+						: adjDom < DEFAULT_THRESHOLDS.crypto.altcoinBtcDominanceMax
+							? 5
+							: 0;
 			const score = Math.round(
 				Math.min(90, Math.max(10, linearRamp(dist20, -3, 20, 3, 80) + domAdj)),
 			);

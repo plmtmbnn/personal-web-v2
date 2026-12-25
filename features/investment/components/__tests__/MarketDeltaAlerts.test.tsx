@@ -206,9 +206,7 @@ describe("MarketDeltaAlerts Component", () => {
 
 		const { container } = render(<MarketDeltaAlerts data={data} />);
 		expect(container.textContent).toContain("Systemic Contagion Alert");
-		expect(container.textContent).toContain(
-			"Broad regional & global sell-off detected",
-		);
+		expect(container.textContent).toContain("Broad selling hit");
 	});
 
 	it("renders US and Domestic selloff alerts when equity indices breach thresholds", () => {
@@ -220,9 +218,7 @@ describe("MarketDeltaAlerts Component", () => {
 		expect(container.textContent).toContain("US Equities Sell-Off");
 		expect(container.textContent).toContain("S&P 500 dropped -2.35%");
 		expect(container.textContent).toContain("IHSG Domestic Sell-off");
-		expect(container.textContent).toContain(
-			"Indonesia Composite dropped -1.85%",
-		);
+		expect(container.textContent).toContain("IHSG fell -1.85%");
 	});
 
 	it("renders Dollar Rally warning when DXY surges >= 0.8%", () => {
@@ -231,11 +227,9 @@ describe("MarketDeltaAlerts Component", () => {
 
 		const { container } = render(<MarketDeltaAlerts data={data} />);
 		expect(container.textContent).toContain("US Dollar Surge");
+		expect(container.textContent).toContain("DXY rallied +0.95%");
 		expect(container.textContent).toContain(
-			"US Dollar Index (DXY) rallied +0.95%",
-		);
-		expect(container.textContent).toContain(
-			"liquidity pressure on Crypto and IDX",
+			"tightening offshore dollar liquidity for IDX and crypto",
 		);
 	});
 

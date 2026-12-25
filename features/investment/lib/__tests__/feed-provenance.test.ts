@@ -163,5 +163,20 @@ describe("Expected market evidence", () => {
 		expect(
 			currentMarketInputs(staleData).markets.idxResearchBreadth,
 		).toBeNull();
+
+		const mismatchedData = fixture();
+		mismatchedData.markets.ihsgFlows = {
+			asOf: "2026-11-18",
+			origin: "live",
+			retrievedAt: now,
+		};
+		mismatchedData.markets.idxResearchBreadth = {
+			...breadth,
+			session: "2026-11-16",
+		};
+		applyMarketProvenance(mismatchedData);
+		expect(
+			currentMarketInputs(mismatchedData).markets.idxResearchBreadth,
+		).toBeNull();
 	});
 });

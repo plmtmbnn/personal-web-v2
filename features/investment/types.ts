@@ -145,6 +145,7 @@ export interface IhsgForeignFlowSnapshot extends RetrievedMarketData {
 	decliners?: number;
 	unchanged?: number;
 	liquidAdvancersPct?: number;
+	crossingDistortionNote?: string | null;
 	topAlphaPicks?: IhsgAlphaCandidate[];
 }
 
@@ -214,6 +215,11 @@ export interface InvestmentCompassData {
 			global: number;
 			ihsg: number;
 			crypto: number;
+		};
+		regimesRaw?: {
+			global: RegimeState;
+			ihsg: RegimeState;
+			crypto: RegimeState;
 		};
 		scores5dAgo?: {
 			global: number;
@@ -328,6 +334,12 @@ export interface PermissionsMatrixData {
 	correlation30d?: {
 		ihsgBtc: number | null;
 		btcSpx: number | null;
+	};
+	safeBucket?: {
+		targetPct: number;
+		postureLabel: string;
+		netCarryPct?: number | null;
+		carrySource?: string | null;
 	};
 	summaryNotes: string[];
 }

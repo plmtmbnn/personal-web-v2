@@ -47,6 +47,7 @@ export default async function InvestmentPage() {
 			/>
 			<InvestmentCompassView
 				initialData={initialData}
+				redactNfci={process.env.VERCEL === "1"}
 				macroPanel={
 					showMacroResearch ? (
 						<Suspense fallback={<MacroResearchLoading />}>

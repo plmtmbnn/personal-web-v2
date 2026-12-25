@@ -223,7 +223,9 @@ describe("StockDetailDrawer", () => {
 					entryHigh: 6100,
 					stopLoss: 5900,
 					target1: 6700,
-					isTradableSetup: true,
+					// Gross 3.0R shrinks to 1.91R net after 1-tick slippage per leg + 0.40% IDX fees.
+					isTradableSetup: false,
+					avoidReason: "Projected fee-adjusted Net R is below 2.0R.",
 				}),
 			}),
 		);

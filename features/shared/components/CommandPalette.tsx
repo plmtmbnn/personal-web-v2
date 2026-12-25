@@ -28,6 +28,7 @@ import {
 	ShieldCheck,
 	Trophy,
 	Layers,
+	Coins,
 } from "lucide-react";
 
 export default function CommandPalette() {
@@ -262,6 +263,11 @@ export default function CommandPalette() {
 												name: "Stock Explorer (IDX Portal)",
 												slug: "stock-explorer",
 												icon: TableIcon,
+											},
+											{
+												name: "Crypto Explorer (Spot & Cycles)",
+												slug: "crypto-explorer",
+												icon: Coins,
 											},
 											{
 												name: "Mock API Engine",

@@ -13,6 +13,8 @@ import {
 	weeklySma,
 	returnZScore,
 	seriesDelta,
+	seriesDeltaByDays,
+	resolveAlignedRealizedPrice,
 	trailingHigh,
 	rollingCorrelation,
 } from "../indicators";
@@ -166,5 +168,26 @@ describe("Investment Indicators", () => {
 		expect(
 			rollingCorrelation(ptsA.slice(0, 5), ptsB.slice(0, 5), 30),
 		).toBeNull();
+	});
+
+	it("anchors seriesDeltaByDays by calendar days across gaps", () => {
+		const rows = [
+			{ date: "2026-09-01", value: 4.0 },
+			{ date: "2026-09-20", value: 4.2 },
+			{ date: "2026-09-29", value: 4.5 },
+		];
+		const res = seriesDeltaByDays(rows, 28, 10);
+		expect(res?.prior).toBe(4.0);
+		expect(res?.delta).toBeCloseTo(0.5);
+	});
+
+	it("aligns BTC implied realized price to the MVRV observation date", () => {
+		const btcPts = [
+			{ t: Date.parse("2026-10-01T00:00:00Z") / 1000, c: 80000 },
+			{ t: Date.parse("2026-10-04T00:00:00Z") / 1000, c: 100000 },
+		];
+		expect(
+			resolveAlignedRealizedPrice(100000, btcPts, 2.0, "2026-10-01T00:00:00Z"),
+		).toBe(40000);
 	});
 });

@@ -12,6 +12,7 @@ import {
 import {
 	checkVolatilityExpansion,
 	distancePct,
+	resolveAlignedRealizedPrice,
 	sma,
 	trailingHigh,
 	weeklySma,
@@ -51,7 +52,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 			market: "IHSG",
 			state: "risk_on",
 			posture: "Aggressive Participation",
-			headline: "Domestic liquidity expansion powering broad index gains.",
+			headline: "Broad participation is supporting the index uptrend.",
 			dos: [
 				"Ride momentum leaders above 20-day and 50-day moving averages.",
 				"Trail stops behind the previous session low or swing structure.",
@@ -75,7 +76,8 @@ export const PLAYBOOK_SCRIPTS: Record<
 			market: "IHSG",
 			state: "selective",
 			posture: "Selective Range-Trading",
-			headline: "Mixed macro currents; index consolidates near key averages.",
+			headline:
+				"Mixed signals keep the index moving sideways around key averages.",
 			dos: [
 				"Wait for re-tests of confirmed 50-day MA or key horizontal support.",
 				"Focus strictly on high-dividend blue-chips and cash-flow positive leaders.",
@@ -100,7 +102,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 			state: "defensive",
 			posture: "Capital Preservation & Cash Accumulation",
 			headline:
-				"Rupiah depreciation and foreign capital outflows pressure valuations.",
+				"A softer rupiah and foreign outflows weigh on index valuations.",
 			dos: [
 				"Close or tighten stops on all active swing trades.",
 				"Build safe cash reserves in Retail SBN or liquid bank deposits.",
@@ -126,7 +128,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 			state: "stress",
 			posture: "Severe Market Stress: Maximum Defense",
 			headline:
-				"Systemic sell-off and illiquidity; supports failing across sectors.",
+				"Selling is wide and support levels are failing across sectors.",
 			dos: [
 				"Preserve mental and financial capital. Cash is king.",
 				"Monitor historical valuation floors (P/E < 12x, P/B < 1.8x).",
@@ -166,7 +168,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 			state: "risk_on",
 			posture: "Trend Participation & Major Strength",
 			headline:
-				"Global liquidity tailwinds and stablecoin inflows driving crypto trend.",
+				"Expanding liquidity and stablecoin inflows support the crypto uptrend.",
 			dos: [
 				"Ride Bitcoin and Ethereum spot momentum above the 200-day MA.",
 				"Keep trailing stop-loss orders active below 4-hour market structure.",
@@ -186,7 +188,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 			market: "Crypto",
 			state: "selective",
 			posture: "Consolidation & Range Defense",
-			headline: "Bitcoin consolidating within high-timeframe trading range.",
+			headline: "Bitcoin is moving inside a wide consolidation range.",
 			dos: [
 				"Hold spot BTC/ETH majors.",
 				"Focus dollar-cost averaging only near major technical range support.",
@@ -206,7 +208,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 			state: "defensive",
 			posture: "Risk Off & Capital Preservation",
 			headline:
-				"Macro liquidity tightening or BTC losing 200-day moving average.",
+				"Tight liquidity or a break below the 200-day average keeps crypto risk-off.",
 			dos: [
 				"Hold stablecoin dry powder (USDC/USDT) in cold storage.",
 				"Set disciplined accumulation orders only at deep cycle support levels.",
@@ -228,7 +230,7 @@ export const PLAYBOOK_SCRIPTS: Record<
 			state: "stress",
 			posture: "Cascading Liquidations: Maximum Shelter",
 			headline:
-				"Massive deleveraging, stablecoin outflows, and macro liquidity drain.",
+				"Heavy deleveraging and shrinking liquidity are pressuring spot bids.",
 			dos: [
 				"Protect principal. Move 80%+ of crypto allocation to stablecoins or cash.",
 				"Watch the 200-week moving average for cyclical bottoming signs.",
@@ -301,9 +303,14 @@ export function buildDynamicPlaybooks(
 		biRateSeries && biRateSeries.length > 0
 			? biRateSeries[biRateSeries.length - 1].value
 			: null;
+	const id10yYield = data.markets.quotes.ID10Y?.last ?? null;
 	const ihsgSafeCarryNote =
-		(permissions.ihsg.mandate?.cashTargetPct ?? 0) >= 45 && latestBiRate != null
-			? `Safe bucket benchmark: BI policy rate ${latestBiRate.toFixed(2)}% (~${(latestBiRate * 0.9).toFixed(2)}% net after 10% SBN tax). Cash earns carry while waiting for high-conviction setups.`
+		(permissions.ihsg.mandate?.cashTargetPct ?? 0) >= 45
+			? id10yYield != null
+				? `Safe bucket benchmark: ID10Y sovereign yield ${id10yYield.toFixed(2)}% (~${(id10yYield * 0.9).toFixed(2)}% net after 10% SBN tax). Cash earns carry while waiting for high-conviction setups.`
+				: latestBiRate != null
+					? `Safe bucket benchmark: BI policy rate ${latestBiRate.toFixed(2)}% (~${(latestBiRate * 0.9).toFixed(2)}% net after 10% SBN tax). Cash earns carry while waiting for high-conviction setups.`
+					: undefined
 			: undefined;
 	const ihsgMa50 = sma(ihsgHistory, 50);
 	const ihsgMa200 = sma(ihsgHistory, 200);
@@ -462,10 +469,12 @@ export function buildDynamicPlaybooks(
 		mvrvInput != null && Number.isFinite(mvrvInput) && mvrvInput > 0
 			? mvrvInput
 			: null;
-	const impliedRealizedPrice =
-		btcPrice != null && mvrvVal != null && mvrvVal > 0
-			? btcPrice / mvrvVal
-			: null;
+	const impliedRealizedPrice = resolveAlignedRealizedPrice(
+		btcPrice,
+		btcHistory,
+		mvrvVal,
+		data.markets.cryptoOnChain?.asOf,
+	);
 	const realizedFloor =
 		impliedRealizedPrice != null
 			? Math.round(impliedRealizedPrice * thresholds.crypto.mvrv.accumulation)

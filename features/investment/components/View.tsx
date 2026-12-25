@@ -16,7 +16,7 @@ import Link from "next/link";
 import { refreshInvestmentCompass } from "@/features/investment/server-actions";
 import type { InvestmentCompassData } from "@/features/investment/types";
 import { computeCompass } from "../lib/engine/index";
-import { sma } from "../lib/indicators";
+import { distancePct, sma } from "../lib/indicators";
 import styles from "./InvestmentCompass.module.css";
 
 import OverviewRegimes from "./OverviewRegimes";
@@ -31,9 +31,11 @@ import MarketDeltaAlerts from "./MarketDeltaAlerts";
 export default function InvestmentCompassView({
 	initialData,
 	macroPanel,
+	redactNfci = false,
 }: {
 	initialData?: InvestmentCompassData;
 	macroPanel?: React.ReactNode;
+	redactNfci?: boolean;
 }) {
 	const [data, setData] = useState<InvestmentCompassData | null>(
 		initialData || null,
@@ -112,6 +114,44 @@ export default function InvestmentCompassView({
 	const ihsgAbove200 =
 		ihsgQuote?.last && ihsgMa200 ? ihsgQuote.last >= ihsgMa200 : null;
 
+	const usdIdrHistory = data?.markets.history?.["IDR=X"]?.points ?? [];
+	const usdIdrMa50 = sma(usdIdrHistory, 50);
+	const usdIdrVs50 =
+		usdIdrQuote?.last != null && usdIdrMa50 != null
+			? distancePct(usdIdrQuote.last, usdIdrMa50)
+			: null;
+	const biRateLatest =
+		data?.markets.macro?.BI_POLICY_RATE?.data?.at(-1)?.value ?? null;
+	const fedFundsLatest =
+		data?.markets.macro?.FEDFUNDS?.data?.at(-1)?.value ?? null;
+	const id10yQuote = data?.markets.quotes.ID10Y;
+	const us10yLatest =
+		data?.markets.macro?.DGS10?.data?.at(-1)?.value ??
+		data?.markets.quotes.US10Y?.last ??
+		null;
+	const carryBadge =
+		id10yQuote?.last != null && us10yLatest != null
+			? `ID10Y-US10Y ${Math.round((id10yQuote.last - us10yLatest) * 100)} bps`
+			: biRateLatest != null && fedFundsLatest != null
+				? `BI-Fed ${Math.round((biRateLatest - fedFundsLatest) * 100)} bps`
+				: null;
+	const realYieldLatest =
+		data?.markets.macro?.DFII10?.data?.at(-1)?.value ?? null;
+	const ihsgEffectiveState =
+		engineOutput?.permissions.ihsg.mandate?.state ??
+		engineOutput?.regimes.ihsg.state ??
+		null;
+	const ihsgEffRisk =
+		engineOutput?.permissions.ihsg.mandate?.effectiveRiskPerTradePct ??
+		engineOutput?.permissions.ihsg.mandate?.maxRiskPerTradePct ??
+		null;
+	const cryptoEffectiveState =
+		engineOutput?.permissions.crypto.mandate?.state ??
+		engineOutput?.regimes.crypto.state ??
+		null;
+	const altcoinsLocked =
+		engineOutput?.permissions.altcoins.swing.status === "not_allowed";
+
 	const btcHistory = data?.markets.history?.["BTC-USD"]?.points ?? [];
 	const btcMa200 = sma(btcHistory, 200);
 	const btcAbove200 =
@@ -182,6 +222,14 @@ export default function InvestmentCompassView({
 							>
 								<BarChart3 className="w-4 h-4 text-slate-600 group-hover:scale-105 transition-transform" />
 								<span>Find stocks</span>
+							</Link>
+							<Link
+								href="/utils/crypto-explorer"
+								aria-label="Open Crypto Explorer"
+								className="inline-flex min-h-11 items-center gap-1.5 px-3.5 sm:px-4 py-2 bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 text-slate-700 hover:text-slate-950 font-semibold text-xs rounded-xl shadow-2xs transition-colors active:scale-95 cursor-pointer !no-underline group"
+							>
+								<Coins className="w-4 h-4 text-slate-600 group-hover:scale-105 transition-transform" />
+								<span>Find crypto</span>
 							</Link>
 
 							<div className="flex items-center gap-2">
@@ -406,9 +454,10 @@ export default function InvestmentCompassView({
 								</div>
 								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed tabular-nums">
 									DXY{" "}
-									{dxyQuote?.last != null ? dxyQuote.last.toFixed(1) : "---"} |
-									VIX{" "}
-									{vixQuote?.last != null ? vixQuote.last.toFixed(1) : "---"}
+									{dxyQuote?.last != null ? dxyQuote.last.toFixed(1) : "---"} |{" "}
+									{realYieldLatest != null
+										? `Real ${realYieldLatest.toFixed(2)}%`
+										: `VIX ${vixQuote?.last != null ? vixQuote.last.toFixed(1) : "---"}`}
 								</p>
 							</div>
 						</div>
@@ -417,7 +466,7 @@ export default function InvestmentCompassView({
 						<div className="h-full bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 shadow-xs flex flex-col justify-between gap-2">
 							<div className="flex items-center justify-between gap-1.5">
 								<span className="text-xs font-bold text-slate-500 truncate">
-									USD / IDR
+									Rates &amp; USD / IDR
 								</span>
 								<DollarSign className="w-4 h-4 text-emerald-700 shrink-0" />
 							</div>
@@ -441,12 +490,15 @@ export default function InvestmentCompassView({
 										</span>
 									)}
 								</div>
-								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed">
-									{usdIdrQuote?.changePct != null
-										? usdIdrQuote.changePct > 0
-											? "Rupiah weakening"
-											: "Rupiah strengthening"
-										: "FX liquidity transmission"}
+								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed tabular-nums">
+									{usdIdrVs50 != null
+										? `${usdIdrVs50 >= 0 ? "+" : ""}${usdIdrVs50.toFixed(1)}% vs 50D`
+										: usdIdrQuote?.changePct != null
+											? usdIdrQuote.changePct > 0
+												? "Rupiah weakening"
+												: "Rupiah strengthening"
+											: "FX liquidity transmission"}
+									{carryBadge ? ` | ${carryBadge}` : ""}
 								</p>
 							</div>
 						</div>
@@ -488,12 +540,14 @@ export default function InvestmentCompassView({
 										</span>
 									)}
 								</div>
-								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed">
-									{ihsgAbove200 != null
-										? ihsgAbove200
-											? "Above 200-day average"
-											: "Below 200-day average"
-										: "IDX Composite Index"}
+								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed tabular-nums">
+									{ihsgEffectiveState
+										? `${ihsgEffectiveState.replace("_", " ")} | ${ihsgEffRisk && ihsgEffRisk > 0 ? `Max ${ihsgEffRisk}% risk` : "Swings paused"}`
+										: ihsgAbove200 != null
+											? ihsgAbove200
+												? "Above 200-day average"
+												: "Below 200-day average"
+											: "IDX Composite Index"}
 								</p>
 							</div>
 						</div>
@@ -527,56 +581,17 @@ export default function InvestmentCompassView({
 									)}
 								</div>
 								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed">
-									{btcAbove200 != null
-										? btcAbove200
-											? "Above 200-day average"
-											: "Below 200-day average"
-										: "Digital Reserve Asset"}
+									{cryptoEffectiveState
+										? `${cryptoEffectiveState.replace("_", " ")} | Altcoins ${altcoinsLocked ? "locked" : "selective"}`
+										: btcAbove200 != null
+											? btcAbove200
+												? "Above 200-day average"
+												: "Below 200-day average"
+											: "Digital Reserve Asset"}
 								</p>
 							</div>
 						</div>
 					</div>
-				)}
-
-				{/* 3-Line Top-Down Daily Brief */}
-				{!isLoading && engineOutput?.dailyBrief && (
-					<section
-						aria-label="Daily market brief"
-						className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-6 space-y-2.5"
-					>
-						<div className="flex flex-wrap items-center justify-between gap-2">
-							<h2 className="text-sm font-bold text-slate-900">Daily brief</h2>
-							<span className="text-xs font-semibold text-slate-500">
-								Top-down synthesis
-							</span>
-						</div>
-						<div className="divide-y divide-slate-100 text-xs sm:text-sm">
-							<div className="py-2 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3">
-								<span className="font-bold text-slate-500 w-20 shrink-0">
-									Macro
-								</span>
-								<span className="font-medium text-slate-800">
-									{engineOutput.dailyBrief.global}
-								</span>
-							</div>
-							<div className="py-2 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3">
-								<span className="font-bold text-slate-500 w-20 shrink-0">
-									IHSG
-								</span>
-								<span className="font-medium text-slate-800">
-									{engineOutput.dailyBrief.ihsg}
-								</span>
-							</div>
-							<div className="pt-2 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3">
-								<span className="font-bold text-slate-500 w-20 shrink-0">
-									Crypto
-								</span>
-								<span className="font-medium text-slate-800">
-									{engineOutput.dailyBrief.crypto}
-								</span>
-							</div>
-						</div>
-					</section>
 				)}
 
 				{!isLoading && data && (
@@ -585,11 +600,13 @@ export default function InvestmentCompassView({
 						className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden touch-pan-x"
 					>
 						{[
-							["macro-tide", "01 Macro tide"],
-							["regimes", "02 Regimes"],
-							["permissions", "03 Limits & plans"],
-							["market-data", "04 Market data"],
-							["scenarios", "05 Stress & calendar"],
+							["macro-tide", "Macro & economy"],
+							["regimes", "Market regimes"],
+							["permissions", "Trading limits"],
+							["plans", "Trade plans"],
+							["market-data", "Market data"],
+							["scenarios", "Scenario test"],
+							["calendar", "Calendar"],
 						].map(([id, label]) => (
 							<a
 								key={id}
@@ -607,12 +624,12 @@ export default function InvestmentCompassView({
 					<MarketDeltaAlerts data={data} alerts={engineOutput?.alerts} />
 				)}
 
-				{/* 01 / Macro Tide (Global Liquidity Anchor + Optional Macro Research) */}
+				{/* Macro & Real Economy Anchor */}
 				{!isLoading && engineOutput && (
 					<section
 						id="macro-tide"
-						aria-label="Macro tide"
-						className="scroll-mt-24"
+						aria-label="Macro and economy"
+						className="scroll-mt-24 space-y-5"
 					>
 						<OverviewRegimes
 							section="global"
@@ -624,10 +641,9 @@ export default function InvestmentCompassView({
 							previous={data?.previousSnapshot}
 							linkedSnapshot={linkedSnapshot}
 						/>
+						{macroPanel}
 					</section>
 				)}
-
-				{macroPanel}
 
 				{/* 02 / Local Market Regimes (IHSG & Crypto) */}
 				{!isLoading && engineOutput && (
@@ -681,7 +697,7 @@ export default function InvestmentCompassView({
 						aria-label="Market data"
 						className="scroll-mt-24"
 					>
-						<MarketDataHub data={data} />
+						<MarketDataHub data={data} redactNfci={redactNfci} />
 					</section>
 				)}
 

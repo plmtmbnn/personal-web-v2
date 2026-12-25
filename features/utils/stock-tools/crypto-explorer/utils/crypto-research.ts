@@ -12,13 +12,18 @@ import type {
 	CryptoSwingCandidate,
 	CryptoTokenomicsMeta,
 } from "../types";
-import { MIN_CRYPTO_NET_RR, netCryptoTradeRisk } from "./crypto-risk";
+import {
+	CRYPTO_SPOT_FEES,
+	MIN_CRYPTO_NET_RR,
+	netCryptoTradeRisk,
+} from "./crypto-risk";
 import { roundCryptoPrice } from "./formatters";
 
-export const CRYPTO_RESEARCH_VERSION = "crypto-dual-v1";
+export const CRYPTO_RESEARCH_VERSION = "crypto-dual-v2";
 export const LEVERAGE_TRAP_FUNDING_8H_PCT = 0.045;
 export const LEVERAGE_TRAP_TAKER_BUY_MAX_PCT = 49.0;
 export const DILUTION_OVERHANG_RATIO = 0.35;
+export const PERP_OVERHEAT_BASIS_PCT = 0.5;
 
 function sma(values: number[], period: number): number | null {
 	if (values.length < period || period <= 0) return null;
@@ -78,20 +83,63 @@ function median(values: number[]): number | null {
 }
 
 function computeContractions(bars: CryptoDailyBar[]): number[] {
-	const slice = bars.slice(-45);
-	if (slice.length < 15) return [];
-	const segments = 3;
-	const segLen = Math.floor(slice.length / segments);
+	const window = bars.slice(-90, -1);
+	if (window.length < 15) return [];
 	const depths: number[] = [];
-	for (let s = 0; s < segments; s++) {
+	let peak = 0;
+	let trough = 0;
+	for (let i = 1; i < window.length; i++) {
+		if (window[i].low <= (window[trough]?.low ?? Infinity)) trough = i;
+		const high = window[peak].high;
+		const low = window[trough].low;
+		if (
+			high > 0 &&
+			trough > peak &&
+			trough - peak >= 3 &&
+			i > trough &&
+			window[i].close >= low + (high - low) * 0.5
+		) {
+			depths.push(Number((((high - low) / high) * 100).toFixed(1)));
+			peak = i;
+			trough = i;
+		} else if (window[i].high >= high && i !== trough) {
+			peak = i;
+			trough = i;
+		}
+	}
+	if (depths.length >= 2) return depths.slice(-3);
+	const slice = bars.slice(-45);
+	const segLen = Math.floor(slice.length / 3);
+	const fallback: number[] = [];
+	for (let s = 0; s < 3; s++) {
 		const chunk = slice.slice(s * segLen, (s + 1) * segLen);
 		const hi = Math.max(...chunk.map((b) => b.high));
 		const lo = Math.min(...chunk.map((b) => b.low));
-		if (hi > 0) {
-			depths.push(Number((((hi - lo) / hi) * 100).toFixed(1)));
+		if (hi > 0) fallback.push(Number((((hi - lo) / hi) * 100).toFixed(1)));
+	}
+	return fallback;
+}
+
+function findNearestResistance(
+	bars: CryptoDailyBar[],
+	minPrice: number,
+): number | null {
+	const history = bars.slice(-181, -1);
+	let nearest: number | null = null;
+	for (let i = 2; i < history.length - 2; i++) {
+		const high = history[i].high;
+		if (high <= minPrice) continue;
+		if (nearest != null && high >= nearest) continue;
+		if (
+			history[i - 2].high < high &&
+			history[i - 1].high < high &&
+			history[i + 1].high < high &&
+			history[i + 2].high < high
+		) {
+			nearest = high;
 		}
 	}
-	return depths;
+	return nearest;
 }
 
 export function detectLeverageTrap(input: {
@@ -238,14 +286,18 @@ export function evaluateCryptoResearch(
 		btcReturn30dPct = return30dPct;
 		altBtcAboveSma20 = true;
 	} else if (btcBars.length >= 31) {
-		const btcLatest = btcBars[btcBars.length - 1].close;
-		const btc30d = btcBars[btcBars.length - 31].close;
+		const btcByDate = new Map(btcBars.map((b) => [b.session, b.close]));
+		const refSession = bars[bars.length - 31]?.session;
+		const btcLatest =
+			btcByDate.get(latest.session) ?? btcBars[btcBars.length - 1].close;
+		const btc30d =
+			(refSession ? btcByDate.get(refSession) : undefined) ??
+			btcBars[btcBars.length - 31].close;
 		if (btc30d > 0) {
 			btcReturn30dPct = Number(
 				(((btcLatest - btc30d) / btc30d) * 100).toFixed(2),
 			);
 		}
-		const btcByDate = new Map(btcBars.map((b) => [b.session, b.close]));
 		const ratios: number[] = [];
 		for (const b of bars.slice(-25)) {
 			const btcPx = btcByDate.get(b.session);
@@ -300,7 +352,7 @@ export function evaluateCryptoResearch(
 		sma50 != null &&
 		close > ema21 &&
 		ema21 >= sma50 * 0.99 &&
-		(sma200 == null || (close > sma200 && (slope200Pct ?? 0) >= -0.5));
+		(sma200 == null || (close > sma200 && (slope200Pct ?? 0) >= -0.1));
 
 	const nearCycleHigh = high180 > 0 && close >= high180 * 0.72;
 	const offCycleLow = low180 > 0 && close >= low180 * 1.3;
@@ -322,6 +374,9 @@ export function evaluateCryptoResearch(
 		spotTakerBuyPct: latest.takerBuySharePct,
 	});
 
+	const perpOverheated =
+		perp?.markOracleBasisPct != null &&
+		perp.markOracleBasisPct > PERP_OVERHEAT_BASIS_PCT;
 	const fundingHealthy =
 		perp?.fundingRate8hPct == null ||
 		perp.fundingRate8hPct <= LEVERAGE_TRAP_FUNDING_8H_PCT;
@@ -339,6 +394,7 @@ export function evaluateCryptoResearch(
 		(rvol30d ?? 0) >= 1.5;
 
 	// Playbook B evaluation: HTF Support Deviation & Reclaim
+	const prevClose = bars[bars.length - 2]?.close ?? close;
 	const macroIntactForReclaim = sma200 == null || close >= sma200 * 0.92;
 	const sweptSupport =
 		supportFloor != null &&
@@ -351,6 +407,7 @@ export function evaluateCryptoResearch(
 		supportFloor != null &&
 		atr14 != null &&
 		macroIntactForReclaim &&
+		close > prevClose &&
 		close >= supportFloor + 0.1 * atr14 &&
 		close <= supportFloor + 1.5 * atr14 &&
 		strongClose &&
@@ -396,6 +453,17 @@ export function evaluateCryptoResearch(
 		else if (perp.fundingRate8hPct <= LEVERAGE_TRAP_FUNDING_8H_PCT)
 			perpPositioning = 5;
 		else perpPositioning = 0;
+	}
+	if (perp?.markOracleBasisPct != null && perp.markOracleBasisPct > 0.25) {
+		perpPositioning = Math.max(0, perpPositioning - 4);
+	}
+	if (
+		perp?.openInterestUsd != null &&
+		medianVol30d > 0 &&
+		perp.openInterestUsd / medianVol30d > 3.0 &&
+		(perp.fundingRate8hPct ?? 0) > 0.02
+	) {
+		perpPositioning = Math.max(0, perpPositioning - 3);
 	}
 
 	let tokenomicsAndLiquidity = 0;
@@ -480,6 +548,9 @@ export function evaluateCryptoResearch(
 	if (leverageTrap) {
 		state = "vetoed";
 		reason = `Perp-led leverage trap: 8h funding is overcrowded (+${perp?.fundingRate8hPct?.toFixed(3)}%) while spot taker buy share is weak (${latest.takerBuySharePct.toFixed(1)}%).`;
+	} else if (perpOverheated) {
+		state = "vetoed";
+		reason = `Perp basis overheat: mark trades +${perp?.markOracleBasisPct?.toFixed(2)}% above oracle (exceeds ${PERP_OVERHEAT_BASIS_PCT}% cap).`;
 	} else if (!liquidSpot) {
 		state = "vetoed";
 		reason =
@@ -510,11 +581,9 @@ export function evaluateCryptoResearch(
 			);
 			const structuralRisk = Math.max(0.00000001, entryRef - stop);
 
-			const priorHighsAbove = prior35
-				.map((b) => b.high)
-				.filter((h) => h > close * 1.03);
-			if (priorHighsAbove.length > 0 && high180 > close * 1.03) {
-				target = roundCryptoPrice(Math.max(...priorHighsAbove, high180));
+			const nearestResistance = findNearestResistance(bars, close * 1.03);
+			if (nearestResistance != null) {
+				target = roundCryptoPrice(nearestResistance);
 				isBlueSky = false;
 			} else {
 				target = roundCryptoPrice(
@@ -810,12 +879,22 @@ export function replayCryptoSignals(
 		if (forward.length < 3) continue;
 
 		const entryPrice = forward[0].open;
+		const maxEntryCap =
+			res.pivot != null
+				? res.pivot + 1.25 * (res.atr14 ?? entryPrice * 0.05)
+				: Infinity;
+		if (entryPrice <= res.stop || entryPrice > maxEntryCap) continue;
 		const riskCheck = netCryptoTradeRisk({
 			entry: entryPrice,
 			stop: res.stop,
 			target: res.target,
 		});
 		if (riskCheck.netRiskPerUnit <= 0) continue;
+
+		const buyMult =
+			1 + CRYPTO_SPOT_FEES.buyFeePct + CRYPTO_SPOT_FEES.slippagePct / 2;
+		const sellMult =
+			1 - CRYPTO_SPOT_FEES.sellFeePct - CRYPTO_SPOT_FEES.slippagePct / 2;
 
 		let exitOutcome: CryptoReplayOutcome["exitOutcome"] = "time";
 		let exitPrice = forward[forward.length - 1].close;
@@ -827,7 +906,7 @@ export function replayCryptoSignals(
 			minLow = Math.min(minLow, fBar.low);
 			if (fBar.low <= res.stop) {
 				exitOutcome = "stop";
-				exitPrice = res.stop;
+				exitPrice = Math.min(fBar.open, res.stop);
 				break;
 			}
 			if (fBar.high >= res.target) {
@@ -837,17 +916,17 @@ export function replayCryptoSignals(
 			}
 		}
 
-		const netDelta = exitPrice * 0.9985 - entryPrice * 1.0015;
+		const netDelta = exitPrice * sellMult - entryPrice * buyMult;
 		const netR = Number((netDelta / riskCheck.netRiskPerUnit).toFixed(2));
 		const mfeR = Number(
 			(
-				Math.max(0, maxHigh * 0.9985 - entryPrice * 1.0015) /
+				Math.max(0, maxHigh * sellMult - entryPrice * buyMult) /
 				riskCheck.netRiskPerUnit
 			).toFixed(2),
 		);
 		const maeR = Number(
 			(
-				Math.min(0, minLow * 0.9985 - entryPrice * 1.0015) /
+				Math.min(0, minLow * sellMult - entryPrice * buyMult) /
 				riskCheck.netRiskPerUnit
 			).toFixed(2),
 		);

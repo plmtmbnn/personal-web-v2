@@ -194,4 +194,72 @@ describe("IDX research history", () => {
 			),
 		).toMatchObject({ forward5: null, forward20: null, replayNetR: null });
 	});
+
+	it("uses median dry-up so one spike bar does not mask contraction volume and rejects falling 200D SMA", () => {
+		const dates = sessions.slice(0, 260);
+		const base = [
+			1000, 980, 960, 925, 890, 885, 895, 945, 970, 960, 950, 940, 927, 920,
+			930, 955, 955, 965, 990,
+		];
+		const rising = dates.map((date, i) =>
+			row(
+				date,
+				i < 260 - base.length ? 300 + i * 2.6 : base[i - (260 - base.length)],
+			),
+		);
+		// One huge spike inside the last 10 sessions would distort mean, not median
+		rising[255].volume = 500;
+		rising[259].volume = 200;
+		const benchmark = Object.fromEntries(dates.map((date) => [date, 1000]));
+		const res = evaluateIdxResearch(
+			[
+				{
+					symbol: "BBCA",
+					sector: "Banking",
+					close: 990,
+					change: 25,
+					turnover: 2e9,
+				},
+				{
+					symbol: "BBRI",
+					sector: "Banking",
+					close: 1000,
+					change: 0,
+					turnover: 2e9,
+				},
+			],
+			{ BBCA: rising, BBRI: dates.map((date) => row(date)) },
+			benchmark,
+			dates[259],
+		).results.BBCA;
+		expect(res.volumeDryUp).toBeLessThan(1.0);
+		expect(res.state).toBe("confirmed");
+
+		// Falling 200D SMA: high early prices then slight recovery still below declining 200D slope
+		const falling200 = dates.map((date, i) =>
+			row(date, i < 120 ? 1500 - i * 4 : 950 + (i - 120) * 0.6),
+		);
+		const fallRes = evaluateIdxResearch(
+			[
+				{
+					symbol: "BBCA",
+					sector: "Banking",
+					close: falling200.at(-1)!.close,
+					change: 5,
+					turnover: 2e9,
+				},
+				{
+					symbol: "BBRI",
+					sector: "Banking",
+					close: 1000,
+					change: 0,
+					turnover: 2e9,
+				},
+			],
+			{ BBCA: falling200, BBRI: dates.map((date) => row(date)) },
+			benchmark,
+			dates[259],
+		).results.BBCA;
+		expect(fallRes.trendLeader).toBe(false);
+	});
 });

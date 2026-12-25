@@ -208,6 +208,11 @@ export function currentMarketInputs(
 	const current = (source: string, item: string) =>
 		data.sources[source]?.evidence?.[item]?.status === "current";
 	const { markets, sentiment } = data;
+	const idxResearchMatchingSession =
+		markets.idxResearchBreadth &&
+		(current("idxFlows", "session") || !data.sources.idxFlows?.evidence) &&
+		(!markets.ihsgFlows?.asOf ||
+			markets.idxResearchBreadth.session === markets.ihsgFlows.asOf);
 	return {
 		...data,
 		sentiment: {
@@ -266,16 +271,11 @@ export function currentMarketInputs(
 				? markets.cryptoOnChain
 				: null,
 			ihsgFlows: current("idxFlows", "session") ? markets.ihsgFlows : null,
-			idxResearchBreadth:
-				markets.idxResearchBreadth &&
-				(current("idxFlows", "session") || !data.sources.idxFlows?.evidence)
-					? markets.idxResearchBreadth
-					: null,
-			idxSwingPicks:
-				markets.idxSwingPicks &&
-				(current("idxFlows", "session") || !data.sources.idxFlows?.evidence)
-					? markets.idxSwingPicks
-					: null,
+			idxResearchBreadth: idxResearchMatchingSession
+				? markets.idxResearchBreadth
+				: null,
+			idxSwingPicks: idxResearchMatchingSession ? markets.idxSwingPicks : null,
+			idxReplayStats: markets.idxReplayStats,
 		},
 	};
 }

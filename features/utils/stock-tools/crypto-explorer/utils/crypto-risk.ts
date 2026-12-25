@@ -89,6 +89,7 @@ export function sizeCryptoPositionByRisk(input: {
 	if (
 		accountEquityUsd <= 0 ||
 		riskPerTradePct <= 0 ||
+		maxExposurePct <= 0 ||
 		entryPrice <= 0 ||
 		stopPrice <= 0 ||
 		stopPrice >= entryPrice
@@ -120,7 +121,7 @@ export function sizeCryptoPositionByRisk(input: {
 	let notionalUsd = units * entryPrice;
 	let cappedByExposure = false;
 
-	const maxNotionalUsd = accountEquityUsd * (Math.max(1, maxExposurePct) / 100);
+	const maxNotionalUsd = accountEquityUsd * (maxExposurePct / 100);
 	if (notionalUsd > maxNotionalUsd) {
 		notionalUsd = maxNotionalUsd;
 		units = notionalUsd / entryPrice;
@@ -151,8 +152,10 @@ export function calculateCryptoPickMetrics(
 			? (pick.closedPrice ?? pick.buyPrice)
 			: (liveAsset?.price ?? pick.buyPrice);
 
-	const buyFeeMultiplier = 1 + CRYPTO_SPOT_FEES.buyFeePct;
-	const sellFeeMultiplier = 1 - CRYPTO_SPOT_FEES.sellFeePct;
+	const buyFeeMultiplier =
+		1 + CRYPTO_SPOT_FEES.buyFeePct + CRYPTO_SPOT_FEES.slippagePct / 2;
+	const sellFeeMultiplier =
+		1 - CRYPTO_SPOT_FEES.sellFeePct - CRYPTO_SPOT_FEES.slippagePct / 2;
 	const costUsd = pick.buyPrice * pick.quantityUnits * buyFeeMultiplier;
 	const grossProceedsUsd =
 		currentPrice * pick.quantityUnits * sellFeeMultiplier;

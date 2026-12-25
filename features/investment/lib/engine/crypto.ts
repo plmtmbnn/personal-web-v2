@@ -10,6 +10,7 @@ import {
 	getHalvingCyclePhase,
 	linearRamp,
 	maSlopePct,
+	resolveAlignedRealizedPrice,
 	sma,
 } from "../indicators";
 
@@ -37,7 +38,7 @@ export function scoreCrypto(
 	const btcDaily = data.markets.history?.["BTC-USD"]?.points ?? [];
 	const hysteresis = thresholds.technical?.cryptoMaHysteresisPct ?? 3.0;
 
-	// 1. BTC Structural Trend (200D MA w/ +/-3% hysteresis + 50D MA & Slope) - Weight 30
+	// 1. BTC Structural Trend (200D MA w/ +/-3% hysteresis + 50D MA & Slope) - Weight 35
 	const ma200 = sma(btcDaily, 200);
 	const ma50 = sma(btcDaily, 50);
 	const slope50 = maSlopePct(btcDaily, 50, 10);
@@ -73,15 +74,15 @@ export function scoreCrypto(
 			direction: dir,
 			note:
 				dir === "bullish"
-					? `BTC holds above 200D MA ($${Math.round(ma200).toLocaleString("en-US")}) with supportive intermediate trend.`
+					? "BTC holds above its 200-day average with steady intermediate momentum."
 					: dir === "bearish"
-						? `BTC trades below 200D MA ($${Math.round(ma200).toLocaleString("en-US")}) beyond -${hysteresis}% buffer.`
-						: `BTC consolidating within ±${hysteresis}% of the 200D MA ($${Math.round(ma200).toLocaleString("en-US")}).`,
+						? "BTC trades below its 200-day average past the buffer zone, keeping trend risk tilted lower."
+						: "BTC sits inside the buffer band around its 200-day average without a clean break.",
 			asOf: btcQuote?.lastTime ?? undefined,
 		});
 	}
 
-	// 2. Stablecoin 30D Net Issuance - Weight 20
+	// 2. Stablecoin 30D Net Issuance - Weight 25
 	const flows = data.markets.cryptoFlows;
 	if (flows?.stablecoin30dChangePct != null) {
 		const change = flows.stablecoin30dChangePct;
@@ -111,12 +112,15 @@ export function scoreCrypto(
 			direction: dir,
 			note:
 				change > 0
-					? `Net fiat liquidity entering crypto (${supplyStr} circulating supply).`
-					: "Stablecoin redemptions drain spot buying power.",
+					? "Net stablecoin issuance is bringing fresh fiat liquidity onto crypto rails."
+					: "Stablecoin redemptions are draining spot buying power from crypto markets.",
 		});
 	}
 
-	// 3. Derivatives Positioning (7D Avg Funding + 14D OI Change) - Weight 15
+	// 3. Derivatives Positioning (7D Avg Funding + 14D OI Change) - Weight 20
+	const usedSinglePrintFallback =
+		flows?.btcFundingRate7dAvg8hPct == null &&
+		flows?.btcFundingRate8hPct != null;
 	const funding =
 		flows?.btcFundingRate7dAvg8hPct ?? flows?.btcFundingRate8hPct ?? null;
 	const oiUsd = flows?.btcOpenInterestUsd ?? null;
@@ -124,8 +128,8 @@ export function scoreCrypto(
 
 	if (funding != null) {
 		const btcAbove200 = dist200 != null && dist200 >= 0;
-		let score = 75;
-		let dir: "bullish" | "bearish" | "neutral" = "bullish";
+		let score = thresholds.crypto.fundingNeutralScore;
+		let dir: "bullish" | "bearish" | "neutral" = "neutral";
 		let note = "Neutral perpetual leverage; spot demand leads price action.";
 
 		if (funding >= thresholds.crypto.fundingOverheated) {
@@ -146,10 +150,15 @@ export function scoreCrypto(
 					"Negative funding below 200D MA reflects heavy short crowding and high volatility.";
 			}
 		} else if (oiDelta14d != null && oiDelta14d > 25) {
-			score = 62;
-			dir = "bullish";
+			score = 48;
+			dir = "neutral";
 			note =
-				"Funding remains orderly, though 14D open interest expansion warrants tighter trailing stops.";
+				"Funding remains orderly, though rapid 14D open interest expansion warrants tighter trailing stops.";
+		}
+
+		if (usedSinglePrintFallback) {
+			score = Math.max(10, score - 5);
+			note += " Single-print fallback used (7D average unavailable).";
 		}
 
 		const oiPart =
@@ -159,7 +168,9 @@ export function scoreCrypto(
 
 		factors.push({
 			key: "btc_derivatives",
-			label: "BTC 7D Avg Funding & OI",
+			label: usedSinglePrintFallback
+				? "BTC Spot Funding & OI (Fallback)"
+				: "BTC 7D Avg Funding & OI",
 			valueStr: `${funding >= 0 ? "+" : ""}${funding.toFixed(3)}%${oiPart}`,
 			score,
 			weight: wDerivatives,
@@ -168,7 +179,7 @@ export function scoreCrypto(
 		});
 	}
 
-	// 4. On-Chain Valuation (MVRV Ratio w/ Observation-Aligned Realized Price) - Weight 15
+	// 4. On-Chain Valuation (MVRV Ratio w/ Observation-Aligned Realized Price) - Weight 0 (Context)
 	const mvrvInput =
 		data.markets.cryptoOnChain?.mvrvRatio ??
 		data.markets.cryptoOnChain?.mvrvZScore;
@@ -177,32 +188,13 @@ export function scoreCrypto(
 			? mvrvInput
 			: null;
 
-	let mvrvSpotRef = btcPrice;
 	const mvrvAsOf = data.markets.cryptoOnChain?.asOf;
-	if (mvrvAsOf && btcDaily.length > 0) {
-		const targetMs = Date.parse(mvrvAsOf);
-		if (Number.isFinite(targetMs)) {
-			let bestPt = btcDaily[btcDaily.length - 1];
-			let bestDiff = Infinity;
-			for (const pt of btcDaily) {
-				if (pt.t == null) continue;
-				const ptMs = pt.t < 1e11 ? pt.t * 1000 : pt.t;
-				const diff = Math.abs(ptMs - targetMs);
-				if (diff < bestDiff) {
-					bestDiff = diff;
-					bestPt = pt;
-				}
-			}
-			if (bestDiff <= 7 * 86_400_000 && bestPt.c > 0) {
-				mvrvSpotRef = bestPt.c;
-			}
-		}
-	}
-
-	const impliedRealizedPrice =
-		mvrvSpotRef != null && mvrvVal != null && mvrvVal > 0
-			? mvrvSpotRef / mvrvVal
-			: null;
+	const impliedRealizedPrice = resolveAlignedRealizedPrice(
+		btcPrice,
+		btcDaily,
+		mvrvVal,
+		mvrvAsOf,
+	);
 
 	if (mvrvVal != null) {
 		const score = Math.round(
@@ -356,22 +348,66 @@ export function scoreCrypto(
 		priorState,
 	);
 
-	let headline = "Crypto markets consolidating";
+	const CRYPTO_DRIVER_NAMES: Record<
+		string,
+		{ bullish: string; bearish: string }
+	> = {
+		btc_trend: {
+			bullish: "BTC holding its primary uptrend",
+			bearish: "BTC trading below its 200-day trend",
+		},
+		stablecoin_supply: {
+			bullish: "fresh stablecoin inflows",
+			bearish: "stablecoin redemptions",
+		},
+		btc_derivatives: {
+			bullish: "short-squeeze positioning",
+			bearish: "crowded leveraged longs",
+		},
+		crypto_macro_carry: {
+			bullish: "expanding global liquidity",
+			bearish: "tight global liquidity",
+		},
+	};
+	const cryptoBull = factors
+		.filter((f) => f.direction === "bullish")
+		.sort((a, b) => b.score * b.weight - a.score * a.weight)
+		.slice(0, 2)
+		.map((f) => CRYPTO_DRIVER_NAMES[f.key]?.bullish ?? f.label.toLowerCase());
+	const cryptoBear = factors
+		.filter((f) => f.direction === "bearish")
+		.sort((a, b) => (100 - b.score) * b.weight - (100 - a.score) * a.weight)
+		.slice(0, 2)
+		.map((f) => CRYPTO_DRIVER_NAMES[f.key]?.bearish ?? f.label.toLowerCase());
+	const joinCrypto = (items: string[]) =>
+		items.length === 2 ? `${items[0]} and ${items[1]}` : (items[0] ?? "");
+	const capCrypto = (text: string) =>
+		text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+
+	let headline = "Crypto is consolidating";
 	let diagnosis =
-		"BTC range-bound. Spot accumulation allowed near confirmed support with zero leverage.";
+		cryptoBull.length > 0 && cryptoBear.length > 0
+			? `${capCrypto(joinCrypto(cryptoBull))} offset ${joinCrypto(cryptoBear)}, keeping price action choppy and range-bound.`
+			: "Trend, stablecoin flows, and derivatives are pulling apart, leaving momentum muted.";
 
 	if (state === "risk_on") {
-		headline = "Crypto expansion regime";
+		headline = "Crypto is in expansion";
 		diagnosis =
-			"BTC trending above 200D MA with expanding stablecoin liquidity and supportive macro tide.";
+			cryptoBull.length > 0
+				? `${capCrypto(joinCrypto(cryptoBull))}${cryptoBear.length > 0 ? ` outweigh ${cryptoBear[0]}` : " align together"}, supporting sustained spot demand.`
+				: "BTC holds above its long-term average with growing stablecoin liquidity and macro support.";
 	} else if (state === "defensive") {
-		headline = "Crypto risk-off regime";
+		headline = "Crypto is risk-off";
 		diagnosis =
-			"BTC below key trend baselines or liquidity contracting. Hold USDC/USDT and pause altcoins.";
+			cryptoBear.length > 0
+				? `${capCrypto(joinCrypto(cryptoBear))} leave bounces vulnerable to fading and keep upside follow-through weak.`
+				: "Trend weakness or contracting liquidity keeps risk tilted to the downside.";
 	} else if (state === "stress") {
-		headline = "Crypto deleveraging stress";
+		headline = "Crypto is deleveraging";
 		diagnosis =
-			"Structural trend breakdown and macro tightening. Preserve capital in stablecoins or cash.";
+			cryptoBear.length > 0
+				? `${capCrypto(joinCrypto(cryptoBear))} signal broad forced selling and thinning spot bids.`
+				: "Trend breakdown and tightening global liquidity point to heavy deleveraging.";
 	}
 
 	let asymmetryZone: MarketRegimeScore["asymmetryZone"] = null;
@@ -441,12 +477,12 @@ export function scoreCrypto(
 
 	const causalSummary =
 		globalRegime.state === "stress"
-			? "Global liquidity stress locks all new crypto swings and altcoins."
+			? "Global liquidity stress weighs heavily on high-beta crypto even when on-chain metrics stabilize."
 			: globalRegime.state === "defensive"
-				? "Tight global liquidity caps BTC swing risk at selective and limits altcoin beta."
+				? "Tight global liquidity puts a drag on BTC breakouts and leaves altcoins vulnerable."
 				: globalRegime.state === "risk_on"
-					? "Expanding global liquidity tailwinds support BTC trend continuation and spot inflows."
-					: "Neutral global liquidity leaves crypto driven by stablecoin issuance and derivatives positioning.";
+					? "Expanding global liquidity supports spot BTC inflows and broader trend continuation."
+					: "Neutral dollar liquidity leaves crypto driven by stablecoin flows and perpetual positioning.";
 
 	return {
 		id: "crypto",

@@ -20,11 +20,11 @@ export function normalizeHyperliquidPerpRow(
 	rawSymbol: string,
 	ctx: HyperliquidAssetCtx,
 ): CryptoPerpSnapshot | null {
-	const symbol = rawSymbol
-		.trim()
+	const trimmed = rawSymbol.trim();
+	const symbol = trimmed
 		.toUpperCase()
 		.replace(/^K/, (m) =>
-			/^k(PEPE|BONK|SHIB|FLOKI|LUNC)$/i.test(rawSymbol) ? "" : m,
+			/^k(PEPE|BONK|SHIB|FLOKI|LUNC)$/i.test(trimmed) ? "" : m,
 		);
 	if (!symbol) return null;
 

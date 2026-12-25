@@ -310,6 +310,7 @@ async function getCryptoGlobalData(
 async function getMacroData(
 	forceRefresh: boolean,
 	failures: Record<string, string> = {},
+	asOf?: string,
 ): Promise<{ data: Record<string, MacroSeries>; sourceOk: boolean }> {
 	const cacheKey = `${CACHE_KEYS.MACRO_FRED}:v5`;
 	const backupKey = `${CACHE_KEYS.MACRO_FRED_BACKUP}:v5`;
@@ -375,13 +376,16 @@ async function getMacroData(
 		}
 		Object.assign(
 			macroData,
-			await fetchIndonesiaMacro({
-				revalidate: 3600,
-				fresh: forceRefresh,
-				onError: (reason) => {
-					failures.indonesiaMacro = reason;
+			await fetchIndonesiaMacro(
+				{
+					revalidate: 3600,
+					fresh: forceRefresh,
+					onError: (reason) => {
+						failures.indonesiaMacro = reason;
+					},
 				},
-			}),
+				asOf,
+			),
 		);
 
 		let existingBackup: Record<string, MacroSeries> = {};
@@ -471,7 +475,15 @@ async function getHistoryData(forceRefresh: boolean): Promise<{
 		{ symbol: "TLKM.JK", range: "6mo", interval: "1d" }, // Telco/Infra bellwether
 		{ symbol: "ASII.JK", range: "6mo", interval: "1d" }, // Industrial/Auto bellwether
 	];
-	const allItems = [...coreSymbols, ...sectorSymbols];
+	const contextHistorySymbols = [
+		{ symbol: "^GSPC", range: "1y", interval: "1d" },
+		{ symbol: "BZ=F", range: "6mo", interval: "1d" },
+		{ symbol: "GC=F", range: "6mo", interval: "1d" },
+		{ symbol: "HG=F", range: "6mo", interval: "1d" },
+		{ symbol: "JPY=X", range: "6mo", interval: "1d" },
+		{ symbol: "CNY=X", range: "6mo", interval: "1d" },
+	];
+	const allItems = [...coreSymbols, ...sectorSymbols, ...contextHistorySymbols];
 	const history: Record<string, PriceHistorySeries | null> = {};
 	let coreOk = true;
 
@@ -690,7 +702,7 @@ async function getCryptoOnChainData(forceRefresh: boolean): Promise<{
 				const asOfMs = parsed?.asOf ? Date.parse(parsed.asOf) : NaN;
 				if (
 					parsed &&
-					typeof parsed.mvrvZScore === "number" &&
+					typeof (parsed.mvrvRatio ?? parsed.mvrvZScore) === "number" &&
 					Number.isFinite(asOfMs) &&
 					Date.now() - asOfMs <= 4 * 86_400_000
 				) {
@@ -711,7 +723,6 @@ async function getCryptoOnChainData(forceRefresh: boolean): Promise<{
 		if (mvrv != null) {
 			const snapshot: CryptoOnChainSnapshot = {
 				provider: mvrv.provider,
-				mvrvZScore: mvrv.value,
 				mvrvRatio: mvrv.value,
 				asOf: mvrv.asOf ? new Date(mvrv.asOf * 1000).toISOString() : undefined,
 				updatedAt: Math.floor(Date.now() / 1000),
@@ -731,7 +742,10 @@ async function getCryptoOnChainData(forceRefresh: boolean): Promise<{
 		const backup = await redis.get<CryptoOnChainSnapshot | string>(backupKey);
 		if (backup) {
 			const parsed = typeof backup === "string" ? JSON.parse(backup) : backup;
-			if (parsed && typeof parsed.mvrvZScore === "number") {
+			if (
+				parsed &&
+				typeof (parsed.mvrvRatio ?? parsed.mvrvZScore) === "number"
+			) {
 				return { data: { ...parsed, origin: "backup" }, sourceOk: false };
 			}
 		}
@@ -782,6 +796,7 @@ export async function getInvestmentCompass(
 	}
 
 	const fetchFailures: Record<string, string> = {};
+	const evaluatedAt = new Date().toISOString();
 	const [
 		cryptoFngResult,
 		quotesResult,
@@ -797,7 +812,7 @@ export async function getInvestmentCompass(
 		getCryptoFearAndGreedData(),
 		getMarketQuotes(forceRefresh, fetchFailures),
 		getCryptoGlobalData(forceRefresh),
-		getMacroData(forceRefresh, fetchFailures),
+		getMacroData(forceRefresh, fetchFailures, evaluatedAt),
 		getHistoryData(forceRefresh),
 		getCryptoFlowsData(forceRefresh, fetchFailures),
 		getCryptoOnChainData(forceRefresh),
@@ -945,7 +960,7 @@ export async function getInvestmentCompass(
 				stale: !ihsgFlowData.sourceOk,
 			},
 		},
-		fetchedAt: new Date().toISOString(),
+		fetchedAt: evaluatedAt,
 	};
 
 	try {
@@ -1010,6 +1025,11 @@ export async function getInvestmentCompass(
 					ihsg: previous.engineOutput.regimes.ihsg.score,
 					crypto: previous.engineOutput.regimes.crypto.score,
 				},
+				regimesRaw: {
+					global: previous.engineOutput.regimes.global.state,
+					ihsg: previous.engineOutput.regimes.ihsg.state,
+					crypto: previous.engineOutput.regimes.crypto.state,
+				},
 				scores5dAgo,
 			};
 		}
@@ -1022,6 +1042,6 @@ export async function getInvestmentCompass(
 
 export const getCachedInvestmentCompass = unstable_cache(
 	async () => getInvestmentCompass(false),
-	["investment-compass-data-v5.2"],
+	["investment-compass-data-v5.3"],
 	{ revalidate: 60, tags: ["compass-data"] },
 );

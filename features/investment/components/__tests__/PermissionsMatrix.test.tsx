@@ -103,7 +103,7 @@ describe("PermissionsMatrix Component", () => {
 			<PermissionsMatrix permissions={mockPermissions} />,
 		);
 
-		expect(container.textContent).toContain("03 / Risk budget and trade plans");
+		expect(container.textContent).toContain("Trading limits");
 		expect(container.textContent).toContain("IHSG");
 		expect(container.textContent).toContain("Crypto");
 		expect(container.textContent).toContain("Altcoins");

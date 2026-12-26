@@ -13,6 +13,7 @@ import {
 	Building,
 } from "lucide-react";
 import type { CompassBridgeSummary } from "@/features/utils/stock-tools/stock-explorer/types";
+import { getStateBadge, getStateShortLabel } from "../lib/engine/states";
 import type {
 	InvestmentCompassData,
 	LeadingPulse,
@@ -57,21 +58,6 @@ export default function OverviewRegimes({
 	};
 	const clearFactor = (regimeId: MarketRegimeScore["id"]) => {
 		setActiveFactors((prev) => ({ ...prev, [regimeId]: undefined }));
-	};
-
-	const getStateBadge = (state: string) => {
-		switch (state) {
-			case "risk_on":
-				return "bg-emerald-50 text-emerald-800 border-emerald-200/80";
-			case "selective":
-				return "bg-amber-50 text-amber-800 border-amber-200/80";
-			case "defensive":
-				return "bg-rose-50 text-rose-800 border-rose-200/80";
-			case "stress":
-				return "bg-rose-100 text-rose-900 border-rose-300";
-			default:
-				return "bg-slate-100 text-slate-800 border-slate-200";
-		}
 	};
 
 	const getScoreBarColor = (score: number) => {
@@ -204,7 +190,7 @@ export default function OverviewRegimes({
 						<span
 							className={`px-2.5 py-1 rounded-lg text-xs font-bold border shrink-0 ${getStateBadge(effectiveState)}`}
 						>
-							{effectiveState.replace("_", " ")}
+							{getStateShortLabel(effectiveState)}
 						</span>
 					</div>
 
@@ -279,7 +265,7 @@ export default function OverviewRegimes({
 											regime.dualAxis.trendState,
 										)}`}
 									>
-										{regime.dualAxis.trendState.replace("_", " ")}
+										{getStateShortLabel(regime.dualAxis.trendState)}
 									</span>
 									<span className="text-xs font-bold text-slate-500 tabular-nums">
 										{regime.dualAxis.trendScore}
@@ -316,9 +302,9 @@ export default function OverviewRegimes({
 
 					{/* Diagnosis Narrative */}
 					<div className="space-y-1.5 mb-5">
-						<h4 className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
+						<p className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
 							{regime.headline}
-						</h4>
+						</p>
 						<p className="text-xs font-medium text-slate-500 leading-relaxed">
 							{regime.diagnosis}
 						</p>
@@ -334,7 +320,7 @@ export default function OverviewRegimes({
 							<details className="mb-4 space-y-1 border-b border-slate-200 pb-3 text-sm text-slate-700">
 								<summary className="min-h-11 cursor-pointer py-3 font-semibold text-slate-900 focus-visible:outline-2">
 									Trading posture:{" "}
-									{ihsgPosture.effectiveState.replace("_", " ")}
+									{getStateShortLabel(ihsgPosture.effectiveState)}
 								</summary>
 								<p>{ihsgPosture.permissions?.swing.reason}</p>
 								{ihsgPosture.session && (
@@ -345,21 +331,24 @@ export default function OverviewRegimes({
 								{previous && scoreChange != null && (
 									<p>
 										Previous snapshot {previous.asOf.slice(0, 10)}:{" "}
-										{previous.regime.replace("_", " ")}, {previous.score}/100.{" "}
+										{getStateShortLabel(previous.regime)}, {previous.score}/100.{" "}
 										Score change {scoreChange > 0 ? "+" : ""}
 										{scoreChange}.
 									</p>
 								)}
 							</details>
 							{linkedSnapshot && linkedSnapshot !== ihsgPosture.snapshotId && (
-								<p className="text-amber-800">
+								<div
+									role="status"
+									className="mb-4 rounded-2xl bg-white border border-amber-200/90 border-l-4 border-l-amber-500 p-3.5 text-xs font-medium text-amber-900"
+								>
 									Explorer used a different snapshot. This view was computed{" "}
-									{new Date(ihsgPosture.computedAt ?? "").toLocaleString(
-										"en-GB",
-										{ timeZone: "Asia/Jakarta" },
-									)}{" "}
-									WIB.
-								</p>
+									{ihsgPosture.computedAt &&
+									Number.isFinite(Date.parse(ihsgPosture.computedAt))
+										? `${new Date(ihsgPosture.computedAt).toLocaleString("en-GB", { timeZone: "Asia/Jakarta" })} WIB`
+										: "earlier"}
+									.
+								</div>
 							)}
 						</>
 					)}
@@ -467,7 +456,7 @@ export default function OverviewRegimes({
 								<section
 									id={`factor-detail-${regime.id}`}
 									aria-label="Factor breakdown detail"
-									className="mt-3 bg-white text-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs border border-slate-200/90 space-y-1.5 motion-safe:animate-in fade-in slide-in-from-top-2 duration-200"
+									className="mt-3 bg-white text-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs border border-slate-200/90 space-y-1.5"
 								>
 									<div className="flex items-center justify-between gap-2">
 										<div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center">
@@ -534,7 +523,7 @@ export default function OverviewRegimes({
 					<span
 						className={`px-2.5 py-0.5 rounded-lg text-xs font-bold border ${getStateBadge(globalRegime.state)}`}
 					>
-						{globalRegime.state.replace("_", " ")}
+						{getStateShortLabel(globalRegime.state)}
 					</span>
 					<div className="flex items-baseline gap-1 text-xs font-bold text-slate-800 px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-lg tabular-nums">
 						<span>{globalRegime.score}</span>
@@ -561,9 +550,9 @@ export default function OverviewRegimes({
 			</div>
 
 			<div className="space-y-1 pt-3">
-				<h4 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
+				<p className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
 					{globalRegime.headline}
-				</h4>
+				</p>
 				<p className="text-xs sm:text-sm font-medium text-slate-600 leading-relaxed">
 					{globalRegime.diagnosis}
 				</p>

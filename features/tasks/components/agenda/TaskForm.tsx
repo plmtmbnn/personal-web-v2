@@ -115,8 +115,9 @@ export default function TaskForm({ isOpen, onClose }: TaskFormProps) {
 		startDate || startTime || dueTime ? 1 : 0,
 	].reduce((a, b) => a + b, 0);
 
-	// Restore draft on mount
+	// Restore draft on mount (only when active/visible)
 	useEffect(() => {
+		if (onClose && !isOpen) return;
 		try {
 			const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
 			if (!raw) return;
@@ -180,11 +181,11 @@ export default function TaskForm({ isOpen, onClose }: TaskFormProps) {
 			console.error("Failed to restore draft:", error);
 			localStorage.removeItem(DRAFT_STORAGE_KEY);
 		}
-	}, [setTags]);
+	}, [setTags, onClose, isOpen]);
 
 	// Persist draft on change
 	useEffect(() => {
-		if (isSubmitting || submitSuccess) return;
+		if ((onClose && !isOpen) || isSubmitting || submitSuccess) return;
 		const timer = setTimeout(() => {
 			if (!title && !category && !description) {
 				localStorage.removeItem(DRAFT_STORAGE_KEY);
@@ -223,7 +224,18 @@ export default function TaskForm({ isOpen, onClose }: TaskFormProps) {
 		startDate,
 		startTime,
 		dueTime,
+		onClose,
+		isOpen,
 	]);
+
+	useEffect(() => {
+		if (!onClose || !isOpen) return;
+		const handleEscape = (e: KeyboardEvent) => {
+			if (e.key === "Escape") onClose();
+		};
+		window.addEventListener("keydown", handleEscape);
+		return () => window.removeEventListener("keydown", handleEscape);
+	}, [onClose, isOpen]);
 
 	// Auto-expand textarea
 	useEffect(() => {
@@ -397,6 +409,9 @@ export default function TaskForm({ isOpen, onClose }: TaskFormProps) {
 					)}
 
 					<motion.div
+						role={onClose ? "dialog" : undefined}
+						aria-modal={onClose ? "true" : undefined}
+						aria-label={onClose ? "New objective" : undefined}
 						initial={
 							reduceMotion
 								? false
@@ -405,8 +420,18 @@ export default function TaskForm({ isOpen, onClose }: TaskFormProps) {
 									: { scale: 0.98, opacity: 0 }
 						}
 						animate={onClose ? { y: 0 } : { scale: 1, opacity: 1 }}
-						exit={onClose ? { y: "100%" } : { scale: 0.98, opacity: 0 }}
-						transition={{ type: "spring", damping: 26, stiffness: 220 }}
+						exit={
+							reduceMotion
+								? { opacity: 0 }
+								: onClose
+									? { y: "100%" }
+									: { scale: 0.98, opacity: 0 }
+						}
+						transition={
+							reduceMotion
+								? { duration: 0 }
+								: { type: "spring", damping: 26, stiffness: 220 }
+						}
 						className={`${
 							onClose
 								? "fixed bottom-0 left-0 right-0 z-[60] lg:relative lg:z-0 lg:bottom-auto"
@@ -492,7 +517,7 @@ export default function TaskForm({ isOpen, onClose }: TaskFormProps) {
 												}
 											>
 												<Layers className="w-3 h-3" />
-												<span className="hidden sm:inline">Batch Protocol</span>
+												<span className="hidden sm:inline">Batch Mode</span>
 											</button>
 										)}
 
@@ -501,19 +526,22 @@ export default function TaskForm({ isOpen, onClose }: TaskFormProps) {
 											type="button"
 											onClick={() => setIsNotesOpen((v) => !v)}
 											aria-pressed={isNotesOpen}
-											className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl border text-[9px] font-black uppercase tracking-wider transition-all ${
+											className={`min-h-11 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold uppercase tracking-wider transition-colors ${
 												isNotesOpen || description
 													? "bg-slate-900 border-slate-900 text-white shadow-2xs"
 													: "bg-slate-50 border-slate-200/70 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
 											}`}
 											title="Toggle notes & checklist"
 										>
-											<FileText className="w-3 h-3" />
+											<FileText className="w-3.5 h-3.5" aria-hidden="true" />
 											<span>Notes</span>
 											{isNotesOpen ? (
-												<ChevronUp className="w-3 h-3" />
+												<ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
 											) : (
-												<ChevronDown className="w-3 h-3" />
+												<ChevronDown
+													className="w-3.5 h-3.5"
+													aria-hidden="true"
+												/>
 											)}
 										</button>
 
@@ -522,11 +550,11 @@ export default function TaskForm({ isOpen, onClose }: TaskFormProps) {
 											<button
 												type="button"
 												onClick={resetForm}
-												className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+												className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-lg text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition-colors"
 												title="Clear form"
 												aria-label="Clear form"
 											>
-												<X className="w-4 h-4" />
+												<X className="w-4 h-4" aria-hidden="true" />
 											</button>
 										)}
 
@@ -535,11 +563,11 @@ export default function TaskForm({ isOpen, onClose }: TaskFormProps) {
 											<button
 												type="button"
 												onClick={onClose}
-												className="lg:hidden p-1 rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors ml-0.5"
+												className="lg:hidden min-w-11 min-h-11 inline-flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors ml-0.5"
 												title="Close dialog"
 												aria-label="Close dialog"
 											>
-												<ChevronDown className="w-5 h-5" />
+												<ChevronDown className="w-5 h-5" aria-hidden="true" />
 											</button>
 										)}
 									</div>

@@ -55,7 +55,9 @@ export async function POST() {
 		}
 
 		revalidateTag("strava-runs", { expire: 0 });
+		revalidateTag("strava-stats", { expire: 0 });
 		revalidatePath("/adventures/running");
+		revalidatePath("/");
 		return NextResponse.json({
 			success: true,
 			message: "Strava activities live synced successfully.",

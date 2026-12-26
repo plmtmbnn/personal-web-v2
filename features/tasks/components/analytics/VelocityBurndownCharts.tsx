@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useTransition } from "react";
-import { BarChart3, TrendingDown, Loader2 } from "lucide-react";
+import { BarChart3, TrendingDown } from "lucide-react";
 import { getVelocityAndBurndownData } from "../../actions/analytics";
 
 interface VelocityBurndownChartsProps {
@@ -40,17 +40,15 @@ export default function VelocityBurndownCharts({
 
 	if (!Recharts) {
 		return (
-			<div className="flex items-center justify-center h-64">
-				<Loader2 className="w-8 h-8 animate-spin text-slate-400" />
-			</div>
+			<div className="h-64 rounded-2xl border border-slate-100 bg-slate-100/70 animate-pulse" />
 		);
 	}
 
 	const CustomTooltip = ({ active, payload, label }: any) => {
 		if (active && payload?.length) {
 			return (
-				<div className="bg-slate-900 border border-slate-800 p-3 rounded-xl shadow-xl text-white text-[10px] space-y-1.5 font-sans">
-					<p className="font-black text-slate-400 uppercase tracking-widest">
+				<div className="bg-slate-900 border border-slate-800 p-3 rounded-xl shadow-xl text-white text-xs space-y-1.5 font-sans">
+					<p className="font-bold text-slate-300 uppercase tracking-wider">
 						{label}
 					</p>
 					{payload.map((pld: any) => (
@@ -59,8 +57,8 @@ export default function VelocityBurndownCharts({
 								className="w-1.5 h-1.5 rounded-full"
 								style={{ backgroundColor: pld.color }}
 							/>
-							<span className="font-bold text-slate-300">{pld.name}:</span>
-							<span className="font-black tabular-nums">{pld.value}</span>
+							<span className="font-semibold text-slate-200">{pld.name}:</span>
+							<span className="font-bold tabular-nums">{pld.value}</span>
 						</div>
 					))}
 				</div>
@@ -74,12 +72,12 @@ export default function VelocityBurndownCharts({
 			{/* Header with Control */}
 			<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
 				<div>
-					<h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-900 flex items-center gap-2">
+					<h3 className="text-sm font-bold uppercase tracking-wider text-slate-900 flex items-center gap-2">
 						<BarChart3 className="w-4 h-4 text-indigo-600" />
-						Execution Velocity & Burndown
+						Velocity & Burndown
 					</h3>
-					<p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider mt-0.5">
-						Neutralization velocity vs. ideal trajectory
+					<p className="text-[11px] text-slate-600 font-semibold uppercase tracking-wider mt-0.5">
+						Completion pace vs. target scope
 					</p>
 				</div>
 
@@ -90,7 +88,8 @@ export default function VelocityBurndownCharts({
 								key={p}
 								type="button"
 								onClick={() => setLocalPeriod(p)}
-								className={`px-3 py-1.5 rounded-xl text-[9.5px] font-extrabold uppercase tracking-wider transition-all cursor-pointer ${
+								aria-pressed={period === p}
+								className={`min-h-11 px-3 py-1.5 rounded-xl text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
 									period === p
 										? "bg-white text-slate-900 shadow-xs border border-slate-200/80"
 										: "text-slate-600 hover:text-slate-950 hover:bg-slate-50"
@@ -104,12 +103,7 @@ export default function VelocityBurndownCharts({
 			</div>
 
 			{isPending || !data ? (
-				<div className="h-64 flex flex-col items-center justify-center gap-3 bg-slate-50/50 rounded-2xl border border-slate-100">
-					<Loader2 className="w-6 h-6 animate-spin text-slate-400" />
-					<p className="text-[9.5px] font-bold text-slate-500 uppercase tracking-wider animate-pulse">
-						Loading telemetry logs...
-					</p>
-				</div>
+				<div className="h-64 rounded-2xl border border-slate-100 bg-slate-100/70 animate-pulse" />
 			) : (
 				<div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
 					{/* Velocity Chart */}

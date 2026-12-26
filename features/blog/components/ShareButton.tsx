@@ -73,8 +73,9 @@ export default function ShareButton({ title, url }: ShareButtonProps) {
 		<div className="flex flex-col items-center gap-4 w-full">
 			{/* Primary share / copy button */}
 			<button
+				type="button"
 				onClick={handleNativeShare}
-				className="flex items-center gap-3 px-6 py-3.5 bg-slate-950 text-white rounded-2xl font-bold text-xs hover:bg-slate-800 transition-[background-color] shadow-lg shadow-slate-200 active:scale-95 w-full justify-center"
+				className="min-h-11 flex items-center gap-3 px-6 py-3 bg-slate-900 text-white rounded-2xl font-bold text-xs hover:bg-slate-800 transition-[background-color] shadow-xs active:scale-95 w-full justify-center cursor-pointer"
 			>
 				<AnimatePresence mode="wait" initial={false}>
 					{copied ? (
@@ -85,7 +86,7 @@ export default function ShareButton({ title, url }: ShareButtonProps) {
 							exit={{ opacity: 0, y: -8 }}
 							className="flex items-center gap-2 text-emerald-400"
 						>
-							<Check className="w-4 h-4" /> Link Copied!
+							<Check className="w-4 h-4" /> Link Copied
 						</motion.span>
 					) : (
 						<motion.span
@@ -104,7 +105,7 @@ export default function ShareButton({ title, url }: ShareButtonProps) {
 			{/* Divider */}
 			<div className="flex items-center gap-3 w-full">
 				<div className="flex-1 h-px bg-slate-100" />
-				<span className="text-[9px] font-black uppercase tracking-[0.3em] text-slate-400">
+				<span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
 					Or share via
 				</span>
 				<div className="flex-1 h-px bg-slate-100" />
@@ -118,7 +119,7 @@ export default function ShareButton({ title, url }: ShareButtonProps) {
 						href={href}
 						target="_blank"
 						rel="noopener noreferrer"
-						className={`flex items-center gap-2 px-4 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 transition-[background-color,border-color,color] duration-200 bg-white ${color} active:scale-95 shadow-sm`}
+						className={`min-h-11 flex items-center gap-2 px-4 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 transition-[background-color,border-color,color] duration-200 bg-white ${color} active:scale-95 shadow-2xs`}
 					>
 						<Icon className="w-3.5 h-3.5" />
 						{label}
@@ -127,11 +128,12 @@ export default function ShareButton({ title, url }: ShareButtonProps) {
 
 				{/* Copy link button */}
 				<button
+					type="button"
 					onClick={handleCopy}
-					className="flex items-center gap-2 px-4 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-900 hover:text-white hover:border-slate-900 transition-[background-color,border-color,color] duration-200 bg-white active:scale-95 shadow-sm"
+					className="min-h-11 flex items-center gap-2 px-4 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-900 hover:text-white hover:border-slate-900 transition-[background-color,border-color,color] duration-200 bg-white active:scale-95 shadow-2xs cursor-pointer"
 				>
 					<Link2 className="w-3.5 h-3.5" />
-					{copied ? "Copied!" : "Copy Link"}
+					{copied ? "Copied" : "Copy Link"}
 				</button>
 			</div>
 		</div>

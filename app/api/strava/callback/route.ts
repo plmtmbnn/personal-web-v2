@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { checkAdmin } from "@/features/auth/actions";
 import { redis } from "@/lib/core/redis";
 import { ENV_GLOBAL } from "@/lib/core/env";
 import type { StravaTokenData } from "@/services/strava/service";
@@ -8,8 +10,15 @@ export async function GET(request: Request) {
 	const code = searchParams.get("code");
 	const error = searchParams.get("error");
 	const scope = searchParams.get("scope");
+	const state = searchParams.get("state");
 
 	const siteUrl = ENV_GLOBAL.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+
+	if (!(await checkAdmin())) {
+		return NextResponse.redirect(
+			new URL("/adventures/running?error=unauthorized", siteUrl),
+		);
+	}
 
 	if (error) {
 		console.error("Strava OAuth error callback:", error);
@@ -20,6 +29,15 @@ export async function GET(request: Request) {
 			),
 		);
 	}
+
+	const stateKey = state ? `strava:oauth:state:${state}` : null;
+	const validState = stateKey ? await redis.get(stateKey) : null;
+	if (!stateKey || !validState) {
+		return NextResponse.redirect(
+			new URL("/adventures/running?error=invalid_state", siteUrl),
+		);
+	}
+	await redis.del(stateKey);
 
 	if (!code) {
 		return NextResponse.redirect(
@@ -87,12 +105,11 @@ export async function GET(request: Request) {
 		// Invalidate cached data to pull immediately
 		await redis.del("strava:activities");
 		await redis.del("strava:stats");
+		revalidateTag("strava-runs", { expire: 0 });
+		revalidateTag("strava-stats", { expire: 0 });
+		revalidatePath("/adventures/running");
+		revalidatePath("/");
 
-		console.log("✅ Strava token exchange successfully stored in Redis.");
-		console.log(
-			"👉 New STRAVA_REFRESH_TOKEN for .env:",
-			tokenData.refresh_token,
-		);
 		return NextResponse.redirect(
 			new URL("/adventures/running?success=true", siteUrl),
 		);

@@ -38,21 +38,20 @@ export default function DestinationCard({
 			initial={reduceMotion ? false : { opacity: 0, y: 16 }}
 			animate={{ opacity: 1, y: 0 }}
 			transition={{ delay: index * 0.04, duration: 0.35 }}
-			className="group flex flex-col h-full cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 rounded-[2rem]"
-			onClick={handleClick}
-			onKeyDown={handleKeyDown}
-			role="button"
-			tabIndex={0}
 			whileHover={reduceMotion ? {} : { y: -4 }}
-			aria-label={`Open 3D postcard for ${destination.name}`}
+			className="group flex flex-col h-full rounded-[2rem]"
 		>
-			<div className="flex flex-col h-full bg-white rounded-[2rem] border border-slate-200/80 shadow-xs group-hover:border-slate-300 group-hover:shadow-md transition-[border-color,box-shadow] duration-300 overflow-hidden">
-				<div className="p-2.5 pb-0">
+			<button
+				type="button"
+				onClick={handleClick}
+				onKeyDown={handleKeyDown}
+				aria-label={`Open 3D postcard for ${destination.name}`}
+				className="flex flex-col h-full w-full text-left bg-white rounded-[2rem] border border-slate-200/80 shadow-xs group-hover:border-slate-300 group-hover:shadow-md transition-[border-color,box-shadow] duration-300 overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+			>
+				<div className="p-2.5 pb-0 w-full">
 					<div className="relative w-full aspect-4/3 overflow-hidden rounded-[1.4rem] bg-slate-100">
 						<Image
-							src={destination.imageUrl
-								.replace(/w=\d+/, "w=800")
-								.replace(/h=\d+/, "h=600")}
+							src={destination.imageUrl}
 							alt={`${destination.name}, ${destination.location}, ${destination.country}`}
 							fill
 							className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
@@ -70,6 +69,9 @@ export default function DestinationCard({
 										width={14}
 										height={10}
 										aria-hidden="true"
+										onError={(e) => {
+											e.currentTarget.style.display = "none";
+										}}
 										className="w-3.5 h-2.5 object-cover rounded-[2px] border border-slate-200/60"
 									/>
 								)}
@@ -89,13 +91,13 @@ export default function DestinationCard({
 					</div>
 				</div>
 
-				<div className="flex flex-col flex-1 p-5 sm:p-6 pt-4">
+				<div className="flex flex-col flex-1 w-full p-5 sm:p-6 pt-4">
 					<div className="flex-1">
 						<h2 className="text-lg font-bold tracking-tight text-slate-900 leading-snug line-clamp-1 group-hover:text-indigo-600 transition-colors duration-200">
 							{destination.name}
 						</h2>
-						<div className="flex items-center gap-1.5 mt-1 text-xs text-slate-500 font-medium">
-							<MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+						<div className="flex items-center gap-1.5 mt-1 text-xs text-slate-600 font-medium">
+							<MapPin className="w-3.5 h-3.5 shrink-0 text-slate-500" />
 							<span className="truncate">{destination.location}</span>
 						</div>
 						{destination.description && (
@@ -117,7 +119,7 @@ export default function DestinationCard({
 						</div>
 					</div>
 				</div>
-			</div>
+			</button>
 		</motion.article>
 	);
 }

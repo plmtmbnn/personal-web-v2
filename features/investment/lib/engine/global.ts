@@ -66,6 +66,7 @@ export function buildNetLiquiditySeries(
 export function scoreGlobalLiquidity(
 	data: InvestmentCompassData,
 	thresholds: InvestmentThresholds,
+	options?: { redactNfci?: boolean },
 ): MarketRegimeScore {
 	const factors: RegimeFactor[] = [];
 	const contextFlags: string[] = [];
@@ -328,7 +329,7 @@ export function scoreGlobalLiquidity(
 				? Math.min(sahmScore, nfciScore)
 				: (nfciScore ?? sahmScore ?? 60);
 
-		const hideNfciValue = redactHostedNfci();
+		const hideNfciValue = options?.redactNfci ?? redactHostedNfci();
 		const labelValue =
 			sahm?.triggered ||
 			(sahmScore != null && (nfciScore == null || sahmScore < nfciScore))

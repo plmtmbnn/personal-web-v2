@@ -409,5 +409,27 @@ Repeat this 8-week cycle continuously:
 			expect(html).toContain("Mon");
 			expect(html).toContain("Tue");
 		});
+
+		it("preserves bold and links inside [!NOTE] alert callouts", () => {
+			const markdown =
+				"> [!NOTE]\n> Read the **architecture** guide at [docs](https://example.com).";
+			const html = renderToString(
+				React.createElement(BlogContent, { content: markdown }),
+			);
+
+			expect(html).toContain("<strong>architecture</strong>");
+			expect(html).toContain('href="https://example.com"');
+			expect(html).not.toContain("[!NOTE]");
+		});
+
+		it("renders multiline fenced code blocks without a language tag inside pre/code", () => {
+			const markdown = "```\nline one\nline two\n```";
+			const html = renderToString(
+				React.createElement(BlogContent, { content: markdown }),
+			);
+
+			expect(html).toContain("<pre");
+			expect(html).toContain("line one\nline two");
+		});
 	});
 });

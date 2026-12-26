@@ -50,3 +50,12 @@ export const destinations: Destination[] = [
 			"I finished my first half marathon in Bali, then explored Seminyak, Ubud, and Denpasar.",
 	},
 ];
+
+export function getTravelSummary() {
+	return {
+		totalDestinations: destinations.length,
+		totalCountries: new Set(destinations.map((d) => d.country)).size,
+		domesticCount: destinations.filter((d) => d.type === "domestic").length,
+		intlCount: destinations.filter((d) => d.type === "international").length,
+	};
+}

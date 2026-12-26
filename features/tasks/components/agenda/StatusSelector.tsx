@@ -9,7 +9,7 @@ import {
 	Ban,
 	XCircle,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import type { TaskStatus } from "@/features/tasks/types";
 import { TASK_STATUS_CONFIG } from "@/features/tasks/constants";
 
@@ -37,6 +37,7 @@ export function StatusSelector({
 }: StatusSelectorProps) {
 	const [isOpen, setIsOpen] = useState(false);
 	const [mounted, setMounted] = useState(false);
+	const reduceMotion = useReducedMotion();
 	const buttonRef = useRef<HTMLButtonElement>(null);
 	const dropdownRef = useRef<HTMLDivElement>(null);
 	const [dropdownPosition, setDropdownPosition] = useState({ top: 0, left: 0 });
@@ -95,6 +96,7 @@ export function StatusSelector({
 		const handleEscape = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
 				setIsOpen(false);
+				buttonRef.current?.focus();
 			}
 		};
 
@@ -116,6 +118,7 @@ export function StatusSelector({
 		e.stopPropagation();
 		onChange(status);
 		setIsOpen(false);
+		buttonRef.current?.focus();
 	};
 
 	const toggleOpen = (e: React.MouseEvent) => {
@@ -138,17 +141,21 @@ export function StatusSelector({
 				type="button"
 				onClick={toggleOpen}
 				disabled={disabled}
-				className={`flex items-center gap-1.5 border text-[9px] font-black uppercase tracking-wider rounded-xl pl-2.5 pr-2 py-1.5 focus:outline-none focus:ring-4 focus:ring-slate-100 transition-all mr-1 ${
+				aria-expanded={isOpen}
+				aria-haspopup="menu"
+				aria-label={`Status: ${currentConfig.label}`}
+				className={`min-h-11 inline-flex items-center gap-1.5 border text-[11px] font-bold uppercase tracking-wider rounded-xl px-2.5 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 transition-all mr-1 ${
 					disabled
 						? "opacity-50 cursor-not-allowed"
 						: "cursor-pointer hover:shadow-sm"
 				} ${currentConfig.color}`}
 				title="Change Task Status"
 			>
-				<CurrentIcon className="w-3.5 h-3.5 shrink-0" />
+				<CurrentIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
 				<span className="hidden sm:inline">{currentConfig.label}</span>
 				<ChevronDown
 					className={`w-3 h-3 shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`}
+					aria-hidden="true"
 				/>
 			</button>
 			{mounted &&
@@ -158,16 +165,28 @@ export function StatusSelector({
 							<motion.div
 								key="status-selector-dropdown"
 								ref={dropdownRef}
-								initial={{ opacity: 0, y: -8, scale: 0.95 }}
+								role="menu"
+								aria-label="Task status options"
+								initial={
+									reduceMotion ? false : { opacity: 0, y: -8, scale: 0.95 }
+								}
 								animate={{ opacity: 1, y: 0, scale: 1 }}
-								exit={{ opacity: 0, y: -8, scale: 0.95 }}
-								transition={{ duration: 0.15, ease: "easeOut" }}
+								exit={
+									reduceMotion
+										? { opacity: 0 }
+										: { opacity: 0, y: -8, scale: 0.95 }
+								}
+								transition={
+									reduceMotion
+										? { duration: 0 }
+										: { duration: 0.15, ease: "easeOut" }
+								}
 								style={{
 									position: "fixed",
 									top: `${dropdownPosition.top}px`,
 									left: `${dropdownPosition.left}px`,
 								}}
-								className="w-48 bg-white border-2 border-slate-200 rounded-2xl shadow-2xl z-[9999] overflow-hidden"
+								className="w-48 bg-white border border-slate-200 rounded-2xl shadow-2xl z-[9999] overflow-hidden"
 							>
 								<div className="py-1">
 									{(
@@ -182,8 +201,10 @@ export function StatusSelector({
 											<button
 												key={key}
 												type="button"
+												role="menuitemradio"
+												aria-checked={isSelected}
 												onClick={(e) => handleSelect(key, e)}
-												className={`w-full flex items-center gap-3 px-3 py-2.5 text-left transition-all cursor-pointer ${
+												className={`w-full min-h-11 flex items-center gap-3 px-3 py-2 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:bg-slate-100 ${
 													isSelected
 														? `${config.color} font-bold`
 														: "text-slate-700 hover:bg-slate-50"

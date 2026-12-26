@@ -1,20 +1,26 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { runTaskReminders } from "@/services/notifications/cron";
 
+function isAuthorized(authHeader: string | null, expectedSecret: string) {
+	if (!authHeader?.startsWith("Bearer ")) return false;
+	const token = authHeader.slice(7);
+	const provided = Buffer.from(token);
+	const expected = Buffer.from(expectedSecret);
+	return (
+		provided.length === expected.length && timingSafeEqual(provided, expected)
+	);
+}
+
 /**
  * API Route for triggering task reminders.
- * Secured via CRON_SECRET header if provided.
+ * Secured via Authorization: Bearer CRON_SECRET header.
  */
 export async function GET(request: Request) {
 	const authHeader = request.headers.get("Authorization");
-	const { searchParams } = new URL(request.url);
-	const secret =
-		searchParams.get("secret") || authHeader?.replace("Bearer ", "");
-
 	const CRON_SECRET = process.env.CRON_SECRET;
 
-	// Security check: Fail shut if CRON_SECRET is not configured or secret is invalid
-	if (!CRON_SECRET || secret !== CRON_SECRET) {
+	if (!CRON_SECRET || !isAuthorized(authHeader, CRON_SECRET)) {
 		console.warn("[API Cron] Unauthorized attempt blocked.");
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
@@ -25,8 +31,11 @@ export async function GET(request: Request) {
 			success: true,
 			message: "Reminders dispatched.",
 		});
-	} catch (error: any) {
+	} catch (error) {
 		console.error("[API Cron] Failure:", error);
-		return NextResponse.json({ error: error.message }, { status: 500 });
+		return NextResponse.json(
+			{ error: "Internal server error" },
+			{ status: 500 },
+		);
 	}
 }

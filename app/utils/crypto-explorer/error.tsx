@@ -1,0 +1,58 @@
+"use client";
+
+import * as Sentry from "@sentry/nextjs";
+import Link from "next/link";
+import { AlertTriangle, RefreshCw, ArrowLeft } from "lucide-react";
+import { useEffect } from "react";
+
+export default function CryptoExplorerError({
+	error,
+	reset,
+}: {
+	error: Error & { digest?: string };
+	reset: () => void;
+}) {
+	useEffect(() => {
+		if (process.env.NODE_ENV === "production") {
+			Sentry.captureException(error);
+		}
+	}, [error]);
+
+	return (
+		<main className="min-h-screen bg-slate-50/80 flex items-center justify-center p-4 pb-28 sm:pb-36">
+			<div className="max-w-md w-full">
+				<div className="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-xs sm:shadow-md space-y-6 text-center">
+					<div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-700 shadow-2xs">
+						<AlertTriangle className="w-6 h-6" aria-hidden="true" />
+					</div>
+					<div className="space-y-1.5">
+						<h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+							Failed to load Crypto Swing Explorer
+						</h1>
+						<p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+							Crypto spot and derivatives feeds could not be loaded right now.
+							Try refreshing the page.
+						</p>
+					</div>
+					<div className="flex flex-col sm:flex-row gap-3 justify-center">
+						<button
+							type="button"
+							onClick={reset}
+							className="min-h-11 inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-slate-900 text-white rounded-2xl text-xs font-bold hover:bg-slate-800 transition-colors shadow-xs cursor-pointer active:scale-95"
+						>
+							<RefreshCw className="w-4 h-4" aria-hidden="true" />
+							<span>Try again</span>
+						</button>
+						<Link
+							href="/utils"
+							className="min-h-11 inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-white border border-slate-200/80 text-slate-700 rounded-2xl text-xs font-bold hover:border-slate-300 transition-colors !no-underline"
+						>
+							<ArrowLeft className="w-4 h-4" aria-hidden="true" />
+							<span>All utilities</span>
+						</Link>
+					</div>
+				</div>
+			</div>
+		</main>
+	);
+}

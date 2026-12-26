@@ -445,12 +445,12 @@ export default function SwingShortlist({
 						<div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 							<div className="min-w-0">
 								<div className="flex flex-wrap items-center gap-2">
-									<p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-										01 / Market posture and edge
-									</p>
+									<h2 className="text-xs font-semibold text-slate-600">
+										Market posture and edge
+									</h2>
 									<Link
 										href="/investment"
-										className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
+										className="inline-flex min-h-11 items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
 									>
 										Open Compass
 										<ArrowUpRight aria-hidden="true" className="size-3" />
@@ -633,9 +633,6 @@ export default function SwingShortlist({
 				<div className="p-5 sm:px-6">
 					<div className="flex flex-wrap items-center justify-between gap-2">
 						<div>
-							<p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-								02 / Opening shortlist
-							</p>
 							<h2
 								id="swing-shortlist-title"
 								className="text-lg font-semibold text-slate-900"
@@ -764,9 +761,6 @@ export default function SwingShortlist({
 					aria-labelledby="developing-watchlist-title"
 					className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs sm:px-6"
 				>
-					<p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-						03 / Developing watchlist
-					</p>
 					<h2
 						id="developing-watchlist-title"
 						className="text-base font-semibold text-slate-900"
@@ -821,7 +815,7 @@ export default function SwingShortlist({
 									<button
 										type="button"
 										onClick={() => onInspectTicker(item.symbol)}
-										className="mt-2 inline-flex min-h-9 w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+										className="mt-2 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
 									>
 										Inspect
 									</button>

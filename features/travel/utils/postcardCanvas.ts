@@ -45,7 +45,7 @@ async function loadImage(url: string): Promise<HTMLImageElement | null> {
 		img.crossOrigin = "anonymous";
 		img.onload = () => resolve(img);
 		img.onerror = () => resolve(null);
-		img.src = url.replace(/w=\d+/, "w=1600").replace(/h=\d+/, "h=1000");
+		img.src = url;
 	});
 }
 
@@ -66,7 +66,10 @@ export function formatVisitDate(visitedDate: string | undefined): string {
 		"Nov",
 		"Dec",
 	];
-	return `${mn[parseInt(mo, 10) - 1]} ${yr}`;
+	const monthIndex = Number.parseInt(mo ?? "", 10) - 1;
+	const monthName = mn[monthIndex];
+	if (!yr || !monthName) return visitedDate;
+	return `${monthName} ${yr}`;
 }
 
 export function getCountryCode(country: string): string | null {
@@ -214,14 +217,14 @@ async function drawAirMailStamp(
 		}
 	} else {
 		ctx.fillStyle = "#334155";
-		ctx.font = "bold 14px 'Montserrat', sans-serif";
+		ctx.font = "bold 14px 'Varela Round', system-ui, sans-serif";
 		ctx.textAlign = "center";
 		ctx.textBaseline = "middle";
 		ctx.fillText("POST", 0, 0);
 	}
 
 	ctx.fillStyle = "#1E293B";
-	ctx.font = "bold 9px 'Montserrat', sans-serif";
+	ctx.font = "bold 9px 'Varela Round', system-ui, sans-serif";
 	ctx.textAlign = "left";
 	ctx.fillText(
 		country.substring(0, 3).toUpperCase(),
@@ -249,7 +252,7 @@ function drawPostmark(ctx: CanvasRenderingContext2D, x: number, y: number) {
 	ctx.stroke();
 
 	ctx.fillStyle = "rgba(51, 65, 85, 0.7)";
-	ctx.font = "bold 10px 'Montserrat', sans-serif";
+	ctx.font = "bold 10px 'Varela Round', system-ui, sans-serif";
 	ctx.textAlign = "center";
 	ctx.textBaseline = "middle";
 	ctx.fillText("POST OFF.", 0, -12);
@@ -287,7 +290,7 @@ export async function renderPostcardFrontToCanvas(
 
 	ctx.save();
 	ctx.fillStyle = "#64748B";
-	ctx.font = "bold 9px 'Montserrat', sans-serif";
+	ctx.font = "bold 9px 'Varela Round', system-ui, sans-serif";
 	ctx.textAlign = "left";
 	ctx.letterSpacing = "2px";
 	const routeTag = destination.type === "domestic" ? "DOMESTIC" : "INTL";
@@ -354,11 +357,11 @@ export async function renderPostcardBackToCanvas(
 	ctx.stroke();
 
 	ctx.fillStyle = "rgba(0,0,0,0.3)";
-	ctx.font = "8px 'Montserrat', sans-serif";
+	ctx.font = "8px 'Varela Round', system-ui, sans-serif";
 	ctx.textAlign = "center";
 	ctx.translate(midX - 10, CANVAS_H / 2);
 	ctx.rotate(-Math.PI / 2);
-	ctx.fillText("POLMA TAMBUNAN / FIELD DISPATCH", 0, 0);
+	ctx.fillText(`${AUTHOR.name.toUpperCase()} / FIELD DISPATCH`, 0, 0);
 	ctx.restore();
 
 	ctx.save();
@@ -379,7 +382,7 @@ export async function renderPostcardBackToCanvas(
 	for (let i = 0; i < lines.length; i++) {
 		ctx.save();
 		ctx.translate(leftPad, curY);
-		ctx.rotate(Math.random() * 0.02 - 0.01);
+		ctx.rotate((i % 2 === 0 ? 1 : -1) * 0.005);
 		ctx.fillText(lines[i], 0, 0);
 		ctx.restore();
 		curY += 42;

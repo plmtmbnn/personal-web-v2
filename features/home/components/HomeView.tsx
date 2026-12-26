@@ -1,5 +1,3 @@
-"use client";
-
 import {
 	AUTHOR,
 	AUTHOR_STATS,
@@ -14,15 +12,16 @@ import HomeBackground from "./HomeBackground";
 
 interface HomeProps {
 	initialRunningKm: number | null;
+	runningYear?: number;
 }
 
-export default function Home({ initialRunningKm }: HomeProps) {
-	const year = new Date().getFullYear();
+export default function Home({ initialRunningKm, runningYear }: HomeProps) {
+	const year = runningYear ?? new Date().getFullYear();
 
 	return (
 		<main
 			id="main-content"
-			className="relative isolate flex min-h-[100dvh] w-full flex-col justify-center overflow-x-clip px-5 pt-10 pb-36 -mb-28 text-slate-900 sm:px-8 sm:pt-14 sm:pb-40 sm:-mb-32 lg:h-[100dvh] lg:max-h-[100dvh] lg:overflow-hidden lg:py-0 lg:pb-20 lg:-mb-32"
+			className="relative isolate flex min-h-[100dvh] w-full flex-col justify-center overflow-x-clip px-5 pt-10 pb-36 -mb-28 text-slate-900 sm:px-8 sm:pt-14 sm:pb-40 sm:-mb-32 lg:min-h-[100dvh] lg:py-16 lg:pb-32 lg:-mb-32"
 		>
 			<HomeBackground />
 
@@ -38,7 +37,8 @@ export default function Home({ initialRunningKm }: HomeProps) {
 								alt={AUTHOR.name}
 								width={80}
 								height={80}
-								loading="eager"
+								sizes="64px"
+								priority
 								className="h-full w-full object-cover"
 							/>
 						</div>
@@ -54,7 +54,7 @@ export default function Home({ initialRunningKm }: HomeProps) {
 
 					<h1
 						id="home-heading"
-						className="max-w-[15ch] break-words text-4xl font-bold leading-[1.02] tracking-tight text-slate-900 sm:text-5xl lg:text-6xl"
+						className="max-w-[15ch] break-words text-4xl! font-bold leading-[1.04] tracking-tight text-slate-900 sm:text-5xl! lg:text-6xl!"
 					>
 						Engineering systems by day. Miles everywhere.
 					</h1>
@@ -73,7 +73,7 @@ export default function Home({ initialRunningKm }: HomeProps) {
 						</Link>
 						<Link
 							href="/contact"
-							className="inline-flex min-h-[44px] items-center justify-center px-1 text-sm font-semibold !text-slate-900 underline decoration-slate-300 underline-offset-4 transition-colors hover:!text-slate-700 hover:decoration-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 motion-reduce:transition-none"
+							className="inline-flex min-h-[44px] items-center justify-center px-2 text-sm font-semibold !text-slate-900 underline decoration-slate-400 underline-offset-4 transition-colors hover:!text-slate-700 hover:decoration-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 motion-reduce:transition-none"
 						>
 							Contact Polma
 						</Link>
@@ -85,45 +85,49 @@ export default function Home({ initialRunningKm }: HomeProps) {
 						aria-label="Professional and running facts"
 						className="grid grid-cols-1 divide-y divide-slate-200/70 rounded-3xl border border-slate-200/60 bg-white px-5 py-2 shadow-xs sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:px-0 sm:py-6"
 					>
-						<div className="flex items-center justify-between gap-4 py-3.5 sm:block sm:px-5 sm:py-0">
+						<div className="flex flex-row-reverse items-center justify-between gap-4 py-3.5 sm:flex-col-reverse sm:items-start sm:justify-end sm:gap-2 sm:px-5 sm:py-0">
+							<dt className="text-right text-xs leading-snug text-slate-600 sm:text-left sm:text-[13px]">
+								Years building systems
+							</dt>
 							<dd className="text-2xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-3xl lg:text-4xl">
 								{EXPERIENCE_YEAR}+
 							</dd>
-							<dt className="text-right text-xs leading-snug text-slate-500 sm:mt-2 sm:text-left sm:text-[13px]">
-								Years building systems
-							</dt>
 						</div>
 
-						<div className="py-3.5 sm:px-5 sm:py-0">
-							<Link
-								href="/adventures/running"
-								className="group flex min-h-[44px] items-center justify-between gap-4 rounded-xl !text-slate-900 transition-colors hover:!text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 sm:block sm:min-h-0"
-							>
-								<dd
-									suppressHydrationWarning
-									className="text-2xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-3xl lg:text-4xl"
+						<div className="flex flex-row-reverse items-center justify-between gap-4 py-3.5 sm:flex-col-reverse sm:items-start sm:justify-end sm:gap-2 sm:px-5 sm:py-0">
+							<dt className="text-right text-xs leading-snug text-slate-600 sm:text-left sm:text-[13px]">
+								Kilometers run in {year}
+							</dt>
+							<dd className="text-2xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-3xl lg:text-4xl">
+								<Link
+									href="/adventures/running"
+									aria-label={`View running log: ${
+										initialRunningKm == null
+											? "unavailable"
+											: `${initialRunningKm.toLocaleString("en-US")} kilometers`
+									} in ${year}`}
+									className="group inline-flex min-h-11 items-center gap-1 rounded-lg !text-slate-900 transition-colors hover:!text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 sm:min-h-11"
 								>
-									{initialRunningKm == null
-										? "N/A"
-										: initialRunningKm.toLocaleString("en-US")}
-								</dd>
-								<dt className="flex items-center justify-end gap-1 text-right text-xs leading-snug text-slate-500 group-hover:text-slate-800 sm:mt-2 sm:justify-start sm:text-left sm:text-[13px]">
-									<span>Kilometers run in {year}</span>
+									<span>
+										{initialRunningKm == null
+											? "---"
+											: initialRunningKm.toLocaleString("en-US")}
+									</span>
 									<ArrowUpRight
 										aria-hidden="true"
-										className="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none"
+										className="h-4 w-4 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none"
 									/>
-								</dt>
-							</Link>
+								</Link>
+							</dd>
 						</div>
 
-						<div className="flex items-center justify-between gap-4 py-3.5 sm:block sm:px-5 sm:py-0">
+						<div className="flex flex-row-reverse items-center justify-between gap-4 py-3.5 sm:flex-col-reverse sm:items-start sm:justify-end sm:gap-2 sm:px-5 sm:py-0">
+							<dt className="text-right text-xs leading-snug text-slate-600 sm:text-left sm:text-[13px]">
+								Fintech systems
+							</dt>
 							<dd className="text-2xl font-bold tracking-tight tabular-nums text-slate-900 sm:text-3xl lg:text-4xl">
 								{AUTHOR_STATS.fintechSystems}+
 							</dd>
-							<dt className="text-right text-xs leading-snug text-slate-500 sm:mt-2 sm:text-left sm:text-[13px]">
-								Fintech systems
-							</dt>
 						</div>
 					</dl>
 
@@ -142,7 +146,7 @@ export default function Home({ initialRunningKm }: HomeProps) {
 								<span className="truncate">GitHub</span>
 								<ArrowUpRight
 									aria-hidden="true"
-									className="ml-auto h-4 w-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none"
+									className="ml-auto h-4 w-4 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none"
 								/>
 							</a>
 							<a
@@ -155,7 +159,7 @@ export default function Home({ initialRunningKm }: HomeProps) {
 								<span className="truncate">LinkedIn</span>
 								<ArrowUpRight
 									aria-hidden="true"
-									className="ml-auto h-4 w-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none"
+									className="ml-auto h-4 w-4 shrink-0 text-slate-600 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transition-none"
 								/>
 							</a>
 						</nav>

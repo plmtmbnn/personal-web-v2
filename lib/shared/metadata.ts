@@ -112,17 +112,11 @@ export function createMetadata({
 
 		icons: {
 			icon: "/favicon.ico",
-			shortcut: "/favicon-16x16.png",
-			apple: "/apple-touch-icon.png",
 		},
 
 		manifest: "/site.webmanifest",
 
-		// Additional SEO tags
 		category: "technology",
-		other: {
-			"facebook-domain-verification": "optional-code",
-		},
 	};
 }
 
@@ -139,6 +133,7 @@ export function createBlogMetadata({
 	modifiedTime,
 	author,
 	tags,
+	noIndex = false,
 }: {
 	title: string;
 	description: string;
@@ -148,16 +143,18 @@ export function createBlogMetadata({
 	modifiedTime?: string;
 	author?: string;
 	tags?: string[];
+	noIndex?: boolean;
 }): Metadata {
 	return createMetadata({
 		title,
 		description,
 		path: `/blog/${slug}`,
-		image: image || "/og-blog-default.jpg", // Blog-specific fallback
+		image: image || "/lanscape-peoel.png",
 		publishedTime,
 		modifiedTime,
 		author,
 		keywords: tags,
+		noIndex,
 		type: "article",
 	});
 }
@@ -176,6 +173,7 @@ export function generateBlogPostJsonLd({
 	author,
 	wordCount,
 	keywords,
+	articleSection,
 }: {
 	title: string;
 	description: string;
@@ -186,15 +184,24 @@ export function generateBlogPostJsonLd({
 	author?: string;
 	wordCount?: number;
 	keywords?: string[];
+	articleSection?: string;
 }) {
+	const resolvedImage = image
+		? image.startsWith("http")
+			? image
+			: `${SITE.url}${image.startsWith("/") ? image : `/${image}`}`
+		: `${SITE.url}/lanscape-peoel.png`;
+
 	return {
 		"@context": "https://schema.org",
 		"@type": "BlogPosting",
 		headline: title,
 		description,
-		image: image || `${SITE.url}/og-blog-default.jpg`,
+		image: resolvedImage,
 		datePublished: publishedTime,
 		dateModified: modifiedTime || publishedTime,
+		inLanguage: "en-US",
+		...(articleSection && { articleSection }),
 		...(wordCount && { wordCount }),
 		...(keywords && keywords.length > 0 && { keywords: keywords.join(", ") }),
 		author: {
@@ -203,12 +210,9 @@ export function generateBlogPostJsonLd({
 			url: SITE.url,
 		},
 		publisher: {
-			"@type": "Organization",
+			"@type": "Person",
 			name: SITE.name,
-			logo: {
-				"@type": "ImageObject",
-				url: `${SITE.url}/profile.jpg`,
-			},
+			url: SITE.url,
 		},
 		mainEntityOfPage: {
 			"@type": "WebPage",

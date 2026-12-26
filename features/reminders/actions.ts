@@ -3,18 +3,22 @@
 import { redis } from "@/lib/core/redis";
 import { checkAdmin } from "@/features/auth/actions";
 import { revalidatePath } from "next/cache";
-import type { Reminder, ReminderTTL } from "./types";
+import type { Reminder } from "./types";
 import {
 	reminderDueSchema,
 	reminderIdSchema,
 	reminderTextSchema,
-	reminderTtlSchema,
 	resolveDueDate,
 } from "./utils";
 
 const KEY_PREFIX = "admin:reminder:";
 const REMINDER_SET_KEY = "admin:reminder:ids";
 const NINETY_DAYS_SECONDS = 90 * 86400;
+
+function revalidateReminderPaths() {
+	revalidatePath("/admin");
+	revalidatePath("/admin/reminders");
+}
 
 export async function addReminder(
 	text: string,
@@ -31,29 +35,30 @@ export async function addReminder(
 				: "Reminder text is required",
 		);
 	}
-	const parsedDueDate = reminderDueSchema.parse(dueDateOrPreset);
+	const parsedDueDate = reminderDueSchema.safeParse(dueDateOrPreset);
+	if (!parsedDueDate.success) {
+		throw new Error("Invalid due date");
+	}
 
 	const id = crypto.randomUUID();
 	const key = `${KEY_PREFIX}${id}`;
 	const now = Date.now();
-	const dueDate = resolveDueDate(parsedDueDate);
+	const dueDate = resolveDueDate(parsedDueDate.data);
 
 	const reminder: Reminder = {
 		id,
 		text: parsedText.data,
 		createdAt: new Date(now).toISOString(),
 		dueDate,
-		expiresAt: dueDate,
-		ttl: parsedDueDate,
 	};
 
-	// 90-day retention so overdue tasks remain visible until checked off
+	// 90-day retention keeps overdue tasks visible until checked off
 	await Promise.all([
 		redis.set(key, JSON.stringify(reminder), { ex: NINETY_DAYS_SECONDS }),
 		redis.sadd(REMINDER_SET_KEY, id),
 	]);
 
-	revalidatePath("/admin/reminders");
+	revalidateReminderPaths();
 	return { success: true, reminder };
 }
 
@@ -61,25 +66,67 @@ export async function getReminders(): Promise<Reminder[]> {
 	const isAdmin = await checkAdmin();
 	if (!isAdmin) return [];
 
-	const keys = await redis.keys(`${KEY_PREFIX}*`);
+	const indexedIds =
+		typeof redis.smembers === "function"
+			? await redis.smembers(REMINDER_SET_KEY)
+			: [];
+
+	let keys: string[];
+	if (indexedIds.length > 0) {
+		keys = indexedIds.map((id) => `${KEY_PREFIX}${id}`);
+	} else {
+		const rawKeys = await redis.keys(`${KEY_PREFIX}*`);
+		keys = rawKeys.filter((k) => k !== REMINDER_SET_KEY);
+	}
+
 	if (keys.length === 0) return [];
 
 	const rawReminders = await redis.mget(...keys);
+	const staleIds: string[] = [];
+	const reminders: Reminder[] = [];
 
-	const reminders: Reminder[] = rawReminders
-		.filter((r): r is string | object => !!r)
-		.map((r) => {
-			const item = typeof r === "string" ? JSON.parse(r) : r;
-			return {
-				...item,
-				dueDate: item.dueDate || item.expiresAt || new Date().toISOString(),
-			};
-		})
-		.sort(
-			(a, b) => new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime(),
-		);
+	rawReminders.forEach((entry, idx) => {
+		if (!entry) {
+			if (indexedIds.length > 0 && indexedIds[idx]) {
+				staleIds.push(indexedIds[idx]);
+			}
+			return;
+		}
+		try {
+			const parsed =
+				typeof entry === "string"
+					? (JSON.parse(entry) as Partial<Reminder>)
+					: (entry as Partial<Reminder>);
+			if (
+				!parsed ||
+				typeof parsed.id !== "string" ||
+				typeof parsed.text !== "string"
+			) {
+				return;
+			}
+			reminders.push({
+				id: parsed.id,
+				text: parsed.text,
+				createdAt: parsed.createdAt || new Date().toISOString(),
+				dueDate: parsed.dueDate || parsed.expiresAt || new Date().toISOString(),
+			});
+		} catch {
+			// Skip malformed JSON entries without crashing page load
+		}
+	});
 
-	return reminders;
+	if (staleIds.length > 0) {
+		await redis.srem(REMINDER_SET_KEY, ...staleIds);
+	}
+
+	return reminders.sort((a, b) => {
+		const ta = new Date(a.dueDate).getTime();
+		const tb = new Date(b.dueDate).getTime();
+		if (Number.isNaN(ta) && Number.isNaN(tb)) return 0;
+		if (Number.isNaN(ta)) return 1;
+		if (Number.isNaN(tb)) return -1;
+		return ta - tb;
+	});
 }
 
 export async function deleteReminder(id: string) {
@@ -91,7 +138,7 @@ export async function deleteReminder(id: string) {
 		redis.del(`${KEY_PREFIX}${reminderId}`),
 		redis.srem(REMINDER_SET_KEY, reminderId),
 	]);
-	revalidatePath("/admin/reminders");
+	revalidateReminderPaths();
 	return { success: true };
 }
 
@@ -102,14 +149,14 @@ export async function getReminderCount(): Promise<number> {
 	try {
 		let count = (await redis.scard(REMINDER_SET_KEY)) || 0;
 		if (count === 0) {
-			// Self-seed from existing keys if set is not initialized yet
-			const keys = await redis.keys(`${KEY_PREFIX}*`);
-			if (keys.length > 0) {
-				const ids = keys.map((k) => k.replace(KEY_PREFIX, ""));
-				if (ids.length > 0) {
-					await redis.sadd(REMINDER_SET_KEY, ids[0], ...ids.slice(1));
-					count = ids.length;
-				}
+			// Self-seed from existing item keys when set is uninitialized
+			const keys = (await redis.keys(`${KEY_PREFIX}*`)).filter(
+				(k) => k !== REMINDER_SET_KEY,
+			);
+			const ids = keys.map((k) => k.replace(KEY_PREFIX, ""));
+			if (ids.length > 0) {
+				await redis.sadd(REMINDER_SET_KEY, ids[0], ...ids.slice(1));
+				count = ids.length;
 			}
 		}
 		return count;
@@ -117,40 +164,4 @@ export async function getReminderCount(): Promise<number> {
 		console.error("Error in getReminderCount:", err);
 		return 0;
 	}
-}
-
-export async function extendReminder(id: string, extendBy: ReminderTTL) {
-	const isAdmin = await checkAdmin();
-	if (!isAdmin) throw new Error("Unauthorized");
-
-	const key = `${KEY_PREFIX}${reminderIdSchema.parse(id)}`;
-	const parsedExtendBy = reminderTtlSchema.parse(extendBy);
-	const rawReminder = await redis.get(key);
-	if (!rawReminder) throw new Error("Reminder not found");
-
-	const reminder: Reminder =
-		typeof rawReminder === "string" ? JSON.parse(rawReminder) : rawReminder;
-
-	const currentDue = new Date(
-		reminder.dueDate || reminder.expiresAt || Date.now(),
-	).getTime();
-	const baseTime = Math.max(Date.now(), currentDue);
-	const addedDays =
-		parsedExtendBy === "day" ? 1 : parsedExtendBy === "week" ? 7 : 30;
-	const newDueDate = new Date(
-		baseTime + addedDays * 86400 * 1000,
-	).toISOString();
-
-	const updatedReminder: Reminder = {
-		...reminder,
-		dueDate: newDueDate,
-		expiresAt: newDueDate,
-	};
-
-	await redis.set(key, JSON.stringify(updatedReminder), {
-		ex: NINETY_DAYS_SECONDS,
-	});
-
-	revalidatePath("/admin/reminders");
-	return { success: true, reminder: updatedReminder };
 }

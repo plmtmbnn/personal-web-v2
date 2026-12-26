@@ -305,7 +305,7 @@ export default function TableOfContents({ content }: TableOfContentsProps) {
 			<button
 				type="button"
 				onClick={() => setIsOpen((prev) => !prev)}
-				className="w-full flex items-center justify-between gap-3 text-left cursor-pointer select-none group"
+				className="w-full min-h-11 flex items-center justify-between gap-3 text-left cursor-pointer select-none group"
 				aria-expanded={isOpen}
 			>
 				<div className="flex items-center gap-2.5">
@@ -313,12 +313,12 @@ export default function TableOfContents({ content }: TableOfContentsProps) {
 						<ListOrdered className="w-4 h-4" />
 					</div>
 					<div>
-						<h4 className="text-xs sm:text-sm font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+						<p className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
 							<span>Article Outline</span>
 							<span className="text-[10px] font-bold text-slate-500 bg-white border border-slate-200/80 px-2 py-0.5 rounded-full">
 								{headings.length} sections
 							</span>
-						</h4>
+						</p>
 						<p className="text-[10.5px] text-slate-500 font-medium">
 							Jump to key chapters & benchmarks
 						</p>
@@ -358,9 +358,9 @@ export default function TableOfContents({ content }: TableOfContentsProps) {
 											<button
 												type="button"
 												onClick={() => handleScrollTo(heading.id)}
-												className={`w-full flex items-center gap-2 px-3 py-1.5 rounded-xl text-left text-xs transition-[background-color,color,border-color] cursor-pointer ${
+												className={`w-full min-h-11 flex items-center gap-2 px-3 py-2 rounded-xl text-left text-xs transition-[background-color,color,border-color] cursor-pointer ${
 													isActive
-														? "bg-white font-extrabold text-emerald-700 border border-emerald-200/70 shadow-2xs"
+														? "bg-white font-bold text-emerald-700 border border-emerald-200/70 shadow-2xs"
 														: "text-slate-600 hover:text-slate-950 hover:bg-white/60 font-medium"
 												}`}
 											>
@@ -369,7 +369,9 @@ export default function TableOfContents({ content }: TableOfContentsProps) {
 														isActive ? "text-emerald-600" : "text-slate-400"
 													}`}
 												/>
-												<span className="truncate">{heading.text}</span>
+												<span className="break-words leading-snug">
+													{heading.text}
+												</span>
 											</button>
 										</li>
 									);

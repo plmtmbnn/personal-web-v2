@@ -118,9 +118,9 @@ describe("OverviewRegimes Component", () => {
 		expect(container.textContent).toContain("Global liquidity");
 
 		// State badges
-		expect(container.textContent).toContain("defensive");
-		expect(container.textContent).toContain("risk on");
-		expect(container.textContent).toContain("selective");
+		expect(container.textContent).toContain("Defensive");
+		expect(container.textContent).toContain("Risk-On");
+		expect(container.textContent).toContain("Selective");
 
 		// Factor labels
 		expect(container.textContent).toContain("Price vs 200D MA");
@@ -218,7 +218,7 @@ describe("OverviewRegimes Component", () => {
 	});
 
 	it("syncs card badge to effective permission state and renders 1D score deltas", () => {
-		const { container } = render(
+		const { container, queryAllByText } = render(
 			<OverviewRegimes
 				section="markets"
 				globalRegime={mockGlobalRegime}
@@ -238,8 +238,8 @@ describe("OverviewRegimes Component", () => {
 		);
 		expect(container.textContent).toContain("-27 1D");
 		expect(container.textContent).toContain("+14 1D");
-		expect(container.textContent).toContain("defensive");
-		expect(container.textContent).not.toContain("risk on");
+		expect(container.textContent).toContain("Defensive");
+		expect(queryAllByText("Risk-On")).toHaveLength(0);
 	});
 
 	it("renders Early recovery watch callout and collapsible Leading pulse disclosure", () => {

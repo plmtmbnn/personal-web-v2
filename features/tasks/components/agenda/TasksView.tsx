@@ -169,78 +169,84 @@ function TasksContent() {
 		}, [tasks, todayRef]);
 
 	// Filtered & Bucketed Tasks for Active Agenda
-	const { overdueTasks, todayTasks, upcomingTasks, completedTasks } =
-		useMemo(() => {
-			let filtered = tasks;
-			if (selectedCategory && selectedCategory !== "all") {
-				filtered = filtered.filter((t) => t.category === selectedCategory);
-			}
-			if (selectedPriority && selectedPriority !== "all") {
-				filtered = filtered.filter((t) => t.priority === selectedPriority);
-			}
-			if (selectedStatus && selectedStatus !== "all") {
-				filtered = filtered.filter(
-					(t) => (t.status || "todo") === selectedStatus,
-				);
-			}
-			if (searchQuery) {
-				filtered = filtered.filter(
-					(t) =>
-						(t.title || "").toLowerCase().includes(searchQuery) ||
-						(t.description || "").toLowerCase().includes(searchQuery),
-				);
-			}
-
-			const isActive = (t: Task) =>
-				selectedStatus === "cancelled" || (t.status || "todo") !== "cancelled";
-			const isDone = (t: Task) => t.status === "done";
-			const isFuture = (t: Task) =>
-				Boolean(t.start_date && isAfter(parseISO(t.start_date), todayRef));
-
-			// Overdue: past due, not done, active, and not scheduled for future start
-			const overdue = filtered.filter(
-				(t) =>
-					!isDone(t) &&
-					isActive(t) &&
-					!isFuture(t) &&
-					isBefore(parseISO(t.due_date), todayRef),
+	const {
+		overdueTasks,
+		todayTasks,
+		upcomingTasks,
+		completedTasks,
+		cancelledTasks,
+	} = useMemo(() => {
+		let filtered = tasks;
+		if (selectedCategory && selectedCategory !== "all") {
+			filtered = filtered.filter((t) => t.category === selectedCategory);
+		}
+		if (selectedPriority && selectedPriority !== "all") {
+			filtered = filtered.filter((t) => t.priority === selectedPriority);
+		}
+		if (selectedStatus && selectedStatus !== "all") {
+			filtered = filtered.filter(
+				(t) => (t.status || "todo") === selectedStatus,
 			);
-
-			// Today: due today, not done, active, and actionable today
-			const today = filtered.filter(
+		}
+		if (searchQuery) {
+			filtered = filtered.filter(
 				(t) =>
-					!isDone(t) &&
-					isActive(t) &&
-					!isFuture(t) &&
-					isSameDay(parseISO(t.due_date), todayRef),
+					(t.title || "").toLowerCase().includes(searchQuery) ||
+					(t.description || "").toLowerCase().includes(searchQuery),
 			);
+		}
 
-			// Upcoming: due in future OR start_date in future, not done, active
-			// Air-tight fix: tasks with future start_date never disappear into a black hole
-			const upcoming = filtered.filter(
-				(t) =>
-					!isDone(t) &&
-					isActive(t) &&
-					(isAfter(parseISO(t.due_date), todayRef) || isFuture(t)),
-			);
+		const isCancelled = (t: Task) => (t.status || "todo") === "cancelled";
+		const isDone = (t: Task) => t.status === "done";
+		const isFuture = (t: Task) =>
+			Boolean(t.start_date && isAfter(parseISO(t.start_date), todayRef));
 
-			// Completed: all completed tasks matching filters
-			const completed = filtered.filter((t) => isDone(t));
+		// Overdue: past due, active (neither done nor cancelled), and not scheduled for future start
+		const overdue = filtered.filter(
+			(t) =>
+				!isDone(t) &&
+				!isCancelled(t) &&
+				!isFuture(t) &&
+				isBefore(parseISO(t.due_date), todayRef),
+		);
 
-			return {
-				overdueTasks: overdue,
-				todayTasks: today,
-				upcomingTasks: upcoming,
-				completedTasks: completed,
-			};
-		}, [
-			tasks,
-			selectedCategory,
-			selectedPriority,
-			selectedStatus,
-			searchQuery,
-			todayRef,
-		]);
+		// Today: due today, active, and actionable today
+		const today = filtered.filter(
+			(t) =>
+				!isDone(t) &&
+				!isCancelled(t) &&
+				!isFuture(t) &&
+				isSameDay(parseISO(t.due_date), todayRef),
+		);
+
+		// Upcoming: due in future OR start_date in future, active
+		const upcoming = filtered.filter(
+			(t) =>
+				!isDone(t) &&
+				!isCancelled(t) &&
+				(isAfter(parseISO(t.due_date), todayRef) || isFuture(t)),
+		);
+
+		// Completed: all completed tasks matching filters
+		const completed = filtered.filter((t) => isDone(t));
+		const cancelled =
+			selectedStatus === "cancelled" ? filtered.filter(isCancelled) : [];
+
+		return {
+			overdueTasks: overdue,
+			todayTasks: today,
+			upcomingTasks: upcoming,
+			completedTasks: completed,
+			cancelledTasks: cancelled,
+		};
+	}, [
+		tasks,
+		selectedCategory,
+		selectedPriority,
+		selectedStatus,
+		searchQuery,
+		todayRef,
+	]);
 
 	const tabs: { id: TaskViewTab; label: string; icon: typeof LayoutList }[] = [
 		{ id: "agenda", label: "Agenda", icon: LayoutList },
@@ -251,37 +257,41 @@ function TasksContent() {
 	return (
 		<TaskErrorBoundary>
 			<main className="min-h-screen bg-slate-50/80 relative overflow-x-hidden pb-32">
-				{/* Mobile-Only Drawer */}
-				<Suspense fallback={null}>
-					<div className="lg:hidden">
-						<DynamicTaskForm
-							isOpen={isFormOpen}
-							onClose={() => setIsFormOpen(false)}
-						/>
-					</div>
-				</Suspense>
+				{isFormOpen && (
+					<Suspense fallback={null}>
+						<div className="lg:hidden">
+							<DynamicTaskForm isOpen onClose={() => setIsFormOpen(false)} />
+						</div>
+					</Suspense>
+				)}
 
 				{/* Top Consolidated Header Card */}
 				<div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 mb-6 sm:mb-8 relative z-10">
 					<div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs space-y-6">
 						{/* Header Breadcrumbs & Title */}
 						<div className="space-y-2">
-							<div className="flex items-center gap-2 text-xs font-semibold text-slate-400">
+							<nav
+								aria-label="Breadcrumb"
+								className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"
+							>
 								<Link
 									href="/admin"
-									className="!text-slate-500 hover:!text-slate-900 transition-colors !no-underline"
+									className="inline-flex min-h-11 items-center !text-slate-600 hover:!text-slate-900 transition-colors !no-underline rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
 								>
 									Admin Dashboard
 								</Link>
-								<ChevronRight className="w-3 h-3 text-slate-400" />
+								<ChevronRight
+									className="w-3.5 h-3.5 shrink-0"
+									aria-hidden="true"
+								/>
 								<span className="text-slate-900 font-bold">
 									Tasks & Execution
 								</span>
-							</div>
-							<h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+							</nav>
+							<h1 className="text-2xl! sm:text-3xl! font-bold text-slate-900 tracking-tight">
 								Daily Objectives
 							</h1>
-							<p className="text-sm text-slate-500 max-w-xl leading-relaxed">
+							<p className="text-sm text-slate-600 max-w-xl leading-relaxed">
 								Organize, track, and execute daily priorities and weekly review
 								goals.
 							</p>
@@ -291,22 +301,22 @@ function TasksContent() {
 						<div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-slate-100">
 							{/* Tile 1: Today's Progress */}
 							<div className="px-3.5 py-2.5 bg-slate-50/80 border border-slate-200/80 rounded-2xl text-center shadow-2xs">
-								<p className="text-[10px] font-extrabold uppercase text-slate-500 tracking-wider mb-0.5">
+								<p className="text-[11px] font-semibold uppercase text-slate-600 tracking-wider mb-0.5">
 									Today&apos;s Progress
 								</p>
 								<div className="flex items-baseline justify-center gap-1.5">
-									<span className="text-lg font-black text-slate-900 tracking-tight">
+									<span className="text-lg font-bold text-slate-900 tracking-tight tabular-nums">
 										{todayStats.completed}
 									</span>
-									<span className="text-xs font-bold text-slate-400">
+									<span className="text-xs font-semibold text-slate-600">
 										/ {todayStats.total}
 									</span>
 									<span
-										className={`text-[10px] font-bold ml-1 px-1.5 py-0.5 rounded-md ${
+										className={`text-[11px] font-bold ml-1 px-1.5 py-0.5 rounded-md ${
 											todayStats.total > 0 &&
 											todayStats.completed === todayStats.total
 												? "text-emerald-700 bg-emerald-100/80"
-												: "text-slate-600 bg-slate-200/70"
+												: "text-slate-700 bg-slate-200/70"
 										}`}
 									>
 										{todayStats.total > 0
@@ -318,14 +328,14 @@ function TasksContent() {
 
 							{/* Tile 2: Next 7 Days */}
 							<div className="px-3.5 py-2.5 bg-slate-50/80 border border-slate-200/80 rounded-2xl text-center shadow-2xs">
-								<p className="text-[10px] font-extrabold uppercase text-slate-500 tracking-wider mb-0.5">
+								<p className="text-[11px] font-semibold uppercase text-slate-600 tracking-wider mb-0.5">
 									Next 7 Days
 								</p>
 								<div className="flex items-baseline justify-center gap-1">
-									<span className="text-lg font-black text-slate-900 tracking-tight">
+									<span className="text-lg font-bold text-slate-900 tracking-tight tabular-nums">
 										{next7DaysCount}
 									</span>
-									<span className="text-xs font-bold text-slate-400">
+									<span className="text-xs font-semibold text-slate-600">
 										tasks
 									</span>
 								</div>
@@ -333,14 +343,14 @@ function TasksContent() {
 
 							{/* Tile 3: Next 30 Days */}
 							<div className="px-3.5 py-2.5 bg-slate-50/80 border border-slate-200/80 rounded-2xl text-center shadow-2xs">
-								<p className="text-[10px] font-extrabold uppercase text-slate-500 tracking-wider mb-0.5">
+								<p className="text-[11px] font-semibold uppercase text-slate-600 tracking-wider mb-0.5">
 									Next 30 Days
 								</p>
 								<div className="flex items-baseline justify-center gap-1">
-									<span className="text-lg font-black text-slate-900 tracking-tight">
+									<span className="text-lg font-bold text-slate-900 tracking-tight tabular-nums">
 										{next30DaysCount}
 									</span>
-									<span className="text-xs font-bold text-slate-400">
+									<span className="text-xs font-semibold text-slate-600">
 										tasks
 									</span>
 								</div>
@@ -348,14 +358,14 @@ function TasksContent() {
 
 							{/* Tile 4: Total Active */}
 							<div className="px-3.5 py-2.5 bg-slate-50/80 border border-slate-200/80 rounded-2xl text-center shadow-2xs">
-								<p className="text-[10px] font-extrabold uppercase text-slate-500 tracking-wider mb-0.5">
+								<p className="text-[11px] font-semibold uppercase text-slate-600 tracking-wider mb-0.5">
 									Total Active
 								</p>
 								<div className="flex items-baseline justify-center gap-1">
-									<span className="text-lg font-black text-slate-900 tracking-tight">
+									<span className="text-lg font-bold text-slate-900 tracking-tight tabular-nums">
 										{totalActiveCount}
 									</span>
-									<span className="text-xs font-bold text-slate-400">
+									<span className="text-xs font-semibold text-slate-600">
 										tasks
 									</span>
 								</div>
@@ -450,46 +460,73 @@ function TasksContent() {
 										<div className="p-6 sm:p-8 space-y-6">
 											{/* Agenda Action Bar */}
 											<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-												<div className="flex items-center gap-3">
-													<div className="w-8 h-8 sm:w-10 sm:h-10 bg-emerald-50 border border-emerald-100 rounded-xl flex items-center justify-center text-emerald-600 shrink-0">
-														<LayoutList className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" />
+												<div className="flex items-center justify-between gap-3">
+													<div className="flex items-center gap-3">
+														<div className="w-8 h-8 sm:w-10 sm:h-10 bg-emerald-50 border border-emerald-100 rounded-xl flex items-center justify-center text-emerald-700 shrink-0">
+															<LayoutList
+																className="w-4 h-4 sm:w-5 sm:h-5"
+																aria-hidden="true"
+															/>
+														</div>
+														<h2 className="text-lg! sm:text-xl! font-bold text-slate-900">
+															Active Agenda
+														</h2>
 													</div>
-													<h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-														Active Agenda
-													</h2>
+													<button
+														type="button"
+														onClick={() => setIsFormOpen(true)}
+														className="lg:hidden min-h-11 px-3.5 rounded-xl bg-slate-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 shrink-0"
+													>
+														<Plus className="w-4 h-4" aria-hidden="true" />
+														<span>New task</span>
+													</button>
 												</div>
-												<div className="flex items-center gap-1.5 bg-slate-50 p-1 rounded-xl border border-slate-200/80">
+												<div className="flex flex-wrap items-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-200/80">
 													<button
 														type="button"
 														disabled={pending}
+														aria-pressed={viewMode === "list"}
 														onClick={() => setViewMode("list")}
-														className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
+														className={`min-h-11 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
 															viewMode === "list"
 																? "bg-white text-slate-900 shadow-xs border border-slate-200/80"
 																: "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
 														}`}
 													>
-														<LayoutList className="w-3.5 h-3.5" /> List
+														<LayoutList
+															className="w-3.5 h-3.5"
+															aria-hidden="true"
+														/>{" "}
+														List
 													</button>
 													<button
 														type="button"
 														disabled={pending}
+														aria-pressed={viewMode === "board"}
 														onClick={() => setViewMode("board")}
-														className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer ${
+														className={`min-h-11 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
 															viewMode === "board"
 																? "bg-white text-slate-900 shadow-xs border border-slate-200/80"
 																: "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
 														}`}
 													>
-														<Kanban className="w-3.5 h-3.5" /> Board
+														<Kanban
+															className="w-3.5 h-3.5"
+															aria-hidden="true"
+														/>{" "}
+														Board
 													</button>
 													<button
 														type="button"
 														onClick={() => setIsArchiveOpen(true)}
-														className="px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all flex items-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+														className="min-h-11 px-3 py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 cursor-pointer text-slate-600 hover:text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
 														title="View Archived Tasks"
 													>
-														<Archive className="w-3.5 h-3.5" /> Archive
+														<Archive
+															className="w-3.5 h-3.5"
+															aria-hidden="true"
+														/>{" "}
+														Archive
 													</button>
 												</div>
 											</div>
@@ -515,7 +552,7 @@ function TasksContent() {
 												) : viewMode === "board" ? (
 													<DynamicTaskBoard
 														overdueTasks={overdueTasks}
-														todayTasks={todayTasks}
+														todayTasks={[...todayTasks, ...cancelledTasks]}
 														upcomingTasks={upcomingTasks}
 														completedTasks={completedTasks}
 													/>
@@ -525,6 +562,7 @@ function TasksContent() {
 														todayTasks={todayTasks}
 														upcomingTasks={upcomingTasks}
 														completedTasks={completedTasks}
+														cancelledTasks={cancelledTasks}
 													/>
 												)}
 											</Suspense>
@@ -543,16 +581,6 @@ function TasksContent() {
 						onClose={() => setIsArchiveOpen(false)}
 					/>
 				</Suspense>
-
-				{/* Mobile-Only FAB */}
-				<button
-					type="button"
-					onClick={() => setIsFormOpen(true)}
-					aria-label="Add task"
-					className="fixed bottom-24 right-6 sm:right-8 z-40 w-14 h-14 bg-slate-900 text-white rounded-full flex items-center justify-center shadow-xl lg:hidden active:scale-95 transition-transform cursor-pointer"
-				>
-					<Plus className="w-7 h-7" />
-				</button>
 			</main>
 		</TaskErrorBoundary>
 	);

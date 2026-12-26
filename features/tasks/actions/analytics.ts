@@ -483,7 +483,7 @@ export async function getWeeklyReviewStats(): Promise<WeeklyReviewStats> {
 	});
 
 	const createdThisWeek = activeWeekTasks.filter((t) => {
-		const createdDateStr = format(parseISO(t.created_at), "yyyy-MM-dd");
+		const createdDateStr = getJakartaDateString(new Date(t.created_at));
 		return createdDateStr >= weekStartStr && createdDateStr <= weekEndStr;
 	});
 
@@ -546,8 +546,7 @@ export async function getWeeklyReviewStats(): Promise<WeeklyReviewStats> {
 
 	if (completionRate >= 95) {
 		performanceGrade = "A+";
-		feedbackMessage =
-			"Absolute masterclass! Zero friction execution. Every objective was neutralized punctually.";
+		feedbackMessage = "All weekly objectives completed on schedule.";
 	} else if (completionRate >= 80) {
 		performanceGrade = "A";
 		feedbackMessage =

@@ -38,6 +38,7 @@ export function computeCompass(
 	options?: {
 		/** Quote, macro, or history keys overridden by ScenarioSandbox; bypasses stale stripping. */
 		simulatedKeys?: Set<string>;
+		redactNfci?: boolean;
 	},
 ): CompassOutput {
 	const asOf = new Date(input.fetchedAt);
@@ -102,7 +103,7 @@ export function computeCompass(
 
 	// 1. Score Global Macro Liquidity
 	const globalRegime = enforceEvidence(
-		scoreGlobalLiquidity(data, thresholds),
+		scoreGlobalLiquidity(data, thresholds, { redactNfci: options?.redactNfci }),
 		thresholds,
 	);
 	if (
@@ -130,7 +131,9 @@ export function computeCompass(
 	);
 
 	// 3b. Orthogonal Leading & Inflection Pulse (strictly advisory)
-	globalRegime.leading = computeGlobalLeading(data, globalRegime.state);
+	globalRegime.leading = computeGlobalLeading(data, globalRegime.state, {
+		redactNfci: options?.redactNfci,
+	});
 	ihsgRegime.leading = computeIhsgLeading(data, ihsgRegime.state);
 	cryptoRegime.leading = computeCryptoLeading(data, cryptoRegime.state);
 

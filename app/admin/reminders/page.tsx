@@ -1,12 +1,15 @@
 import { requireAuth } from "@/features/auth/server";
 import { getReminders } from "@/features/reminders/actions";
 import RemindersView from "@/features/reminders/components/RemindersView";
+import { createMetadata } from "@/lib/shared/metadata";
 import type { Metadata } from "next";
 
-export const metadata: Metadata = {
-	title: "Quick Reminders | Admin Hub",
+export const metadata: Metadata = createMetadata({
+	title: "Quick Reminders",
 	description: "Straightforward reminders and due-date tracking.",
-};
+	path: "/admin/reminders",
+	noIndex: true,
+});
 
 export const dynamic = "force-dynamic";
 

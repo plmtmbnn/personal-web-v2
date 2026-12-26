@@ -54,8 +54,6 @@ export interface StravaDataResult {
 	isConfigured: boolean;
 	runs: StravaRunActivity[] | null;
 	stats: StravaStats | null;
-	clientId?: string;
-	siteUrl?: string;
 	hasToken?: boolean;
 }
 
@@ -522,7 +520,7 @@ export async function getStravaData(): Promise<StravaDataResult> {
 		const accessToken = await getAccessToken();
 
 		const [runs, stats] = await Promise.all([
-			getRecentRuns(10, accessToken),
+			getRecentRuns(30, accessToken),
 			getAthleteStats(accessToken),
 		]);
 
@@ -533,8 +531,6 @@ export async function getStravaData(): Promise<StravaDataResult> {
 			isConfigured: true,
 			runs,
 			stats,
-			clientId: ENV_GLOBAL.STRAVA_CLIENT_ID,
-			siteUrl: ENV_GLOBAL.NEXT_PUBLIC_SITE_URL,
 			hasToken: hasValidToken,
 		};
 	} catch (error) {
@@ -543,8 +539,6 @@ export async function getStravaData(): Promise<StravaDataResult> {
 			isConfigured: true,
 			runs: null,
 			stats: null,
-			clientId: ENV_GLOBAL.STRAVA_CLIENT_ID,
-			siteUrl: ENV_GLOBAL.NEXT_PUBLIC_SITE_URL,
 			hasToken: false,
 		};
 	}

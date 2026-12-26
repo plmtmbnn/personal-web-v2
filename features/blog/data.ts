@@ -3,6 +3,7 @@ import { createClient } from "@/lib/core/supabase-server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { ENV_GLOBAL } from "@/lib/core/env";
 import { checkAdmin } from "@/features/auth/actions";
+import { getReadTime, getWordCount } from "@/features/blog/utils";
 
 export interface Blog {
 	id: string;
@@ -18,6 +19,11 @@ export interface Blog {
 	is_private: boolean;
 }
 
+export type BlogListItem = Omit<Blog, "content"> & {
+	wordCount: number;
+	readTime: string;
+};
+
 /**
  * Direct Supabase client for build-time (static) fetching where cookies are not available.
  */
@@ -28,14 +34,16 @@ const getStaticClient = () =>
 	);
 
 /**
- * Fetch all published blogs for static generation.
+ * Fetch all published blogs for static generation without shipping raw markdown content.
  */
-export async function getBlogsStatic(): Promise<Blog[]> {
+export async function getBlogsStatic(): Promise<BlogListItem[]> {
 	const supabase = getStaticClient();
 	try {
 		const { data, error } = await supabase
 			.from("blogs")
-			.select("*")
+			.select(
+				"id, title, slug, description, content, date, published, category, image_url, is_headline, is_private",
+			)
 			.eq("published", true)
 			.order("date", { ascending: false });
 
@@ -44,7 +52,11 @@ export async function getBlogsStatic(): Promise<Blog[]> {
 			return [];
 		}
 
-		return data as Blog[];
+		return (data as Blog[]).map(({ content, ...rest }) => ({
+			...rest,
+			wordCount: getWordCount(content),
+			readTime: getReadTime(content),
+		}));
 	} catch (error) {
 		console.error("Unexpected error fetching blogs static:", error);
 		return [];
@@ -117,18 +129,23 @@ export const getBlogBySlug = cache(
 );
 
 /**
- * Fetch related posts from the same category for static generation (no cookies accessed).
+ * Fetch related non-private posts from matching category, backfilling with recent posts.
  */
 export const getRelatedPostsStatic = cache(
-	async (currentSlug: string, category: string, limit = 3): Promise<Blog[]> => {
+	async (
+		currentSlug: string,
+		category: string,
+		limit = 3,
+	): Promise<BlogListItem[]> => {
 		const supabase = getStaticClient();
+		const selectCols =
+			"id, title, slug, description, content, date, published, category, image_url, is_headline, is_private";
 		try {
 			const { data, error } = await supabase
 				.from("blogs")
-				.select(
-					"id, title, slug, description, date, category, image_url, is_headline, is_private, published, content",
-				)
+				.select(selectCols)
 				.eq("published", true)
+				.eq("is_private", false)
 				.eq("category", category)
 				.neq("slug", currentSlug)
 				.order("date", { ascending: false })
@@ -139,7 +156,35 @@ export const getRelatedPostsStatic = cache(
 				return [];
 			}
 
-			return (data as Blog[]) || [];
+			const matched = (data as Blog[]) || [];
+			let combined = matched;
+
+			if (matched.length < limit) {
+				const remaining = limit - matched.length;
+				const excludedSlugs = [currentSlug, ...matched.map((p) => p.slug)];
+				const { data: fallbackData } = await supabase
+					.from("blogs")
+					.select(selectCols)
+					.eq("published", true)
+					.eq("is_private", false)
+					.not(
+						"slug",
+						"in",
+						`(${excludedSlugs.map((s) => `"${s.replace(/"/g, '\\"')}"`).join(",")})`,
+					)
+					.order("date", { ascending: false })
+					.limit(remaining);
+
+				if (fallbackData) {
+					combined = [...matched, ...(fallbackData as Blog[])];
+				}
+			}
+
+			return combined.map(({ content, ...rest }) => ({
+				...rest,
+				wordCount: getWordCount(content),
+				readTime: getReadTime(content),
+			}));
 		} catch (error) {
 			console.error("Unexpected error fetching related posts static:", error);
 			return [];

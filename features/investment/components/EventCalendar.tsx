@@ -111,7 +111,10 @@ export default function EventCalendar({
 											{pa.badgeText}
 										</span>
 										<span className="text-xs font-bold text-slate-500 tabular-nums">
-											{pa.event.date} / {pa.event.market}
+											{pa.event.scheduledAt
+												? getJakartaDateString(new Date(pa.event.scheduledAt))
+												: pa.event.date}{" "}
+											/ {pa.event.market}
 										</span>
 									</div>
 
@@ -305,7 +308,7 @@ export default function EventCalendar({
 													href={ev.source}
 													target="_blank"
 													rel="noopener noreferrer"
-													className="underline underline-offset-2"
+													className="inline-flex min-h-11 items-center underline underline-offset-2"
 												>
 													Official source
 												</a>

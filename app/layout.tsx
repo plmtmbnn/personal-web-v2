@@ -8,7 +8,7 @@ import CommandPaletteWrapper from "@/features/shared/components/CommandPaletteWr
 import AuthProvider from "@/features/auth/components/AuthProvider";
 import { createMetadata, serializeJsonLd } from "@/lib/shared/metadata";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { SITE, SOCIAL_LINKS } from "@/lib/shared/constants";
+import { PERSON_SCHEMA } from "@/lib/shared/constants";
 
 export const metadata: Metadata = createMetadata();
 
@@ -38,27 +38,17 @@ export default function RootLayout({
 }: Readonly<{
 	children: React.ReactNode;
 }>) {
-	const jsonLd = {
-		"@context": "https://schema.org",
-		"@type": "Person",
-		name: SITE.name,
-		url: SITE.url,
-		jobTitle: "Software Engineer",
-		description: SITE.description,
-		sameAs: [SOCIAL_LINKS.github, SOCIAL_LINKS.linkedin, SOCIAL_LINKS.twitter],
-	};
-
 	return (
 		<html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
 			<head>
 				<script
 					id="schema-org"
 					type="application/ld+json"
-					dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
+					dangerouslySetInnerHTML={{ __html: serializeJsonLd(PERSON_SCHEMA) }}
 				/>
 			</head>
 			<body
-				className={`${varela.variable} ${jetbrainsMono.variable} antialiased min-h-screen bg-dot-pattern text-slate-900`}
+				className={`${varela.variable} ${jetbrainsMono.variable} antialiased min-h-screen bg-slate-50/80 text-slate-900`}
 				suppressHydrationWarning
 			>
 				<AuthProvider>

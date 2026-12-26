@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronRight } from "lucide-react";
+import { checkAdmin } from "@/features/auth/actions";
 import type {
 	CryptoAsset,
 	CryptoCompassCondition,
@@ -12,6 +13,7 @@ import type {
 	CryptoScanResponse,
 	CryptoTradePlan,
 } from "../../types";
+import { normalizeCryptoSymbol } from "../../utils/formatters";
 import CryptoPickModal from "../simulator/CryptoPickModal";
 import CryptoAnalystView from "./CryptoAnalystView";
 
@@ -22,48 +24,153 @@ interface SingleCryptoResearchResponse {
 	compassCondition: CryptoCompassCondition | null;
 }
 
-export default function CryptoDetailPageView({ symbol }: { symbol: string }) {
-	const router = useRouter();
-	const normalizedSymbol = symbol.trim().toUpperCase().replace(/USDT$/, "");
-
-	const [detail, setDetail] = useState<SingleCryptoResearchResponse | null>(
-		null,
+export function CryptoDetailSkeleton() {
+	return (
+		<main
+			role="status"
+			aria-label="Loading crypto asset analysis"
+			className="min-h-[100dvh] bg-slate-50/80 pt-6 sm:pt-8 pb-[max(6rem,calc(env(safe-area-inset-bottom,0px)+5.5rem))] sm:pb-32 px-4 sm:px-6 lg:px-8"
+		>
+			<div className="max-w-6xl mx-auto space-y-5 animate-pulse motion-reduce:animate-none">
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<div className="h-5 w-64 rounded-lg bg-white border border-slate-200/80" />
+					<div className="h-11 w-24 rounded-xl bg-white border border-slate-200/80" />
+				</div>
+				<div className="h-44 rounded-3xl border border-slate-200/80 bg-white" />
+				<div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+					<div className="lg:col-span-7 space-y-5">
+						<div className="h-80 rounded-2xl border border-slate-200/80 bg-white" />
+						<div className="h-80 rounded-2xl border border-slate-200/80 bg-white" />
+					</div>
+					<div className="lg:col-span-5 space-y-5">
+						<div className="h-96 rounded-2xl border border-slate-200/80 bg-white" />
+						<div className="h-48 rounded-2xl border border-slate-200/80 bg-white" />
+					</div>
+				</div>
+			</div>
+		</main>
 	);
-	const [scan, setScan] = useState<CryptoScanResponse | null>(null);
-	const [loading, setLoading] = useState(true);
-	const [notFoundError, setNotFoundError] = useState(false);
+}
 
+export default function CryptoDetailPageView({
+	symbol,
+	initialDetail = null,
+	initialScan = null,
+}: {
+	symbol: string;
+	initialDetail?: SingleCryptoResearchResponse | null;
+	initialScan?: CryptoScanResponse | null;
+}) {
+	const router = useRouter();
+	const normalizedSymbol = normalizeCryptoSymbol(symbol);
+
+	const [isAdmin, setIsAdmin] = useState(false);
+	const [detail, setDetail] = useState<SingleCryptoResearchResponse | null>(
+		initialDetail,
+	);
+	const [scan, setScan] = useState<CryptoScanResponse | null>(initialScan);
+	const [loading, setLoading] = useState(!initialDetail);
+	const [notFoundError, setNotFoundError] = useState(false);
+	const [loadError, setLoadError] = useState(false);
+	const [retryToken, setRetryToken] = useState(0);
 	const [modalOpen, setModalOpen] = useState(false);
 	const [planToSimulate, setPlanToSimulate] = useState<CryptoTradePlan | null>(
 		null,
 	);
+	const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
 	useEffect(() => {
+		let requestId = 0;
+		const refreshAuth = async () => {
+			const current = ++requestId;
+			const authorized = await checkAdmin().catch(() => false);
+			if (current === requestId) setIsAdmin(authorized);
+		};
+		const onAuthUpdate = (event: Event) => {
+			++requestId;
+			setIsAdmin(false);
+			if ((event as CustomEvent).detail?.authenticated !== false) {
+				void refreshAuth();
+			}
+		};
+		void refreshAuth();
+		window.addEventListener("auth:state:updated", onAuthUpdate);
+		window.addEventListener("focus", refreshAuth);
+		return () => {
+			++requestId;
+			window.removeEventListener("auth:state:updated", onAuthUpdate);
+			window.removeEventListener("focus", refreshAuth);
+		};
+	}, []);
+
+	const triggerRetry = useCallback(() => {
+		setRetryToken((prev) => prev + 1);
+	}, []);
+
+	useEffect(() => {
+		if (
+			retryToken === 0 &&
+			initialDetail &&
+			initialDetail.asset.symbol.toUpperCase() === normalizedSymbol
+		) {
+			setDetail(initialDetail);
+			if (initialScan) setScan(initialScan);
+			setLoading(false);
+			setNotFoundError(false);
+			setLoadError(false);
+			return;
+		}
+		if (!normalizedSymbol) {
+			setLoading(false);
+			setNotFoundError(true);
+			setLoadError(false);
+			return;
+		}
+
 		let cancelled = false;
 		setLoading(true);
 		setNotFoundError(false);
+		setLoadError(false);
 
 		Promise.all([
 			fetch(
 				`/api/utils/crypto-research?symbol=${encodeURIComponent(normalizedSymbol)}`,
 				{ cache: "no-store" },
 			).then(async (res) => {
-				if (!res.ok) throw new Error("Not found");
-				return (await res.json()) as SingleCryptoResearchResponse;
+				if (res.status === 404 || res.status === 400) {
+					return { status: "not_found" as const, data: null };
+				}
+				if (!res.ok) {
+					return { status: "error" as const, data: null };
+				}
+				return {
+					status: "ok" as const,
+					data: (await res.json()) as SingleCryptoResearchResponse,
+				};
 			}),
-			fetch("/api/utils/crypto-data")
-				.then((res) =>
-					res.ok ? (res.json() as Promise<CryptoScanResponse>) : null,
-				)
-				.catch(() => null),
+			initialScan
+				? Promise.resolve(initialScan)
+				: fetch("/api/utils/crypto-data")
+						.then((res) =>
+							res.ok ? (res.json() as Promise<CryptoScanResponse>) : null,
+						)
+						.catch(() => null),
 		])
-			.then(([detailRes, scanRes]) => {
+			.then(([detailResult, scanRes]) => {
 				if (cancelled) return;
-				setDetail(detailRes);
-				setScan(scanRes);
+				if (detailResult.status === "not_found") {
+					setNotFoundError(true);
+					setDetail(null);
+				} else if (detailResult.status === "error" || !detailResult.data) {
+					setLoadError(true);
+					setDetail(null);
+				} else {
+					setDetail(detailResult.data);
+				}
+				if (scanRes) setScan(scanRes);
 			})
 			.catch(() => {
-				if (!cancelled) setNotFoundError(true);
+				if (!cancelled) setLoadError(true);
 			})
 			.finally(() => {
 				if (!cancelled) setLoading(false);
@@ -72,7 +179,7 @@ export default function CryptoDetailPageView({ symbol }: { symbol: string }) {
 		return () => {
 			cancelled = true;
 		};
-	}, [normalizedSymbol]);
+	}, [normalizedSymbol, initialDetail, initialScan, retryToken]);
 
 	const candidate =
 		scan?.candidates.find((c) => c.symbol === normalizedSymbol) ??
@@ -118,7 +225,7 @@ export default function CryptoDetailPageView({ symbol }: { symbol: string }) {
 							className="size-3.5 text-slate-400"
 						/>
 						<span aria-current="page" className="font-semibold text-slate-900">
-							{normalizedSymbol}
+							{normalizedSymbol || "Symbol"}
 						</span>
 					</nav>
 
@@ -131,22 +238,68 @@ export default function CryptoDetailPageView({ symbol }: { symbol: string }) {
 					</Link>
 				</div>
 
+				{savedNotice && (
+					<div
+						role="status"
+						className="rounded-2xl border border-emerald-200 border-l-4 border-l-emerald-600 bg-white p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-800 shadow-xs"
+					>
+						<span>{savedNotice}</span>
+						<Link
+							href="/utils/crypto-explorer?tab=simulator"
+							className="inline-flex min-h-11 items-center rounded-xl bg-slate-900 px-3.5 text-xs font-semibold !text-white hover:bg-slate-800 !no-underline"
+						>
+							Open Paper Simulator
+						</Link>
+					</div>
+				)}
+
 				{loading ? (
 					<div
 						role="status"
 						aria-label={`Loading ${normalizedSymbol} crypto analysis`}
 						className="space-y-5 animate-pulse motion-reduce:animate-none"
 					>
-						<div className="h-36 rounded-3xl border border-slate-200/80 bg-white" />
-						<div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-							<div className="lg:col-span-7 h-96 rounded-2xl border border-slate-200/80 bg-white" />
-							<div className="lg:col-span-5 h-96 rounded-2xl border border-slate-200/80 bg-white" />
+						<div className="h-44 rounded-3xl border border-slate-200/80 bg-white" />
+						<div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+							<div className="lg:col-span-7 space-y-5">
+								<div className="h-80 rounded-2xl border border-slate-200/80 bg-white" />
+								<div className="h-80 rounded-2xl border border-slate-200/80 bg-white" />
+							</div>
+							<div className="lg:col-span-5 space-y-5">
+								<div className="h-96 rounded-2xl border border-slate-200/80 bg-white" />
+								<div className="h-48 rounded-2xl border border-slate-200/80 bg-white" />
+							</div>
 						</div>
 					</div>
+				) : loadError ? (
+					<section className="mx-auto max-w-lg rounded-3xl border border-rose-200 bg-white p-8 text-center shadow-xs space-y-3">
+						<h1 className="text-xl font-bold text-slate-900">
+							Crypto spot data is temporarily unavailable
+						</h1>
+						<p className="text-sm text-slate-600">
+							Unable to load live spot telemetry for {normalizedSymbol} right
+							now.
+						</p>
+						<div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+							<button
+								type="button"
+								onClick={triggerRetry}
+								className="inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
+							>
+								Retry
+							</button>
+							<Link
+								href="/utils/crypto-explorer"
+								className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-5 text-sm font-semibold text-slate-800 hover:bg-slate-50 !no-underline"
+							>
+								Back to Crypto Explorer
+							</Link>
+						</div>
+					</section>
 				) : notFoundError || !detail ? (
 					<section className="mx-auto max-w-lg rounded-3xl border border-slate-200/80 bg-white p-8 text-center shadow-xs space-y-3">
 						<h1 className="text-xl font-bold text-slate-900">
-							Symbol {normalizedSymbol} was not found
+							Symbol {normalizedSymbol || "requested"} was not found
 						</h1>
 						<p className="text-sm text-slate-600">
 							Only non-stablecoin, non-wrapped USDT spot pairs on Binance Vision
@@ -175,15 +328,20 @@ export default function CryptoDetailPageView({ symbol }: { symbol: string }) {
 								`/utils/crypto-explorer/${encodeURIComponent(nextSym)}`,
 							)
 						}
-						onSimulateTrade={(_asset, plan) => {
-							setPlanToSimulate(plan);
-							setModalOpen(true);
-						}}
+						onSimulateTrade={
+							isAdmin
+								? (_asset, plan) => {
+										setSavedNotice(null);
+										setPlanToSimulate(plan);
+										setModalOpen(true);
+									}
+								: undefined
+						}
 					/>
 				)}
 			</div>
 
-			{detail && (
+			{isAdmin && detail && (
 				<CryptoPickModal
 					isOpen={modalOpen}
 					onClose={() => setModalOpen(false)}
@@ -192,7 +350,11 @@ export default function CryptoDetailPageView({ symbol }: { symbol: string }) {
 					availableAssets={scan?.assets ?? [detail.asset]}
 					compassCondition={detail.compassCondition}
 					accountEquityUsd={5000}
-					onSaved={() => {}}
+					onSaved={(pick) =>
+						setSavedNotice(
+							`Recorded ${pick.symbol} spot paper position at $${pick.buyPrice}.`,
+						)
+					}
 				/>
 			)}
 		</main>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ChevronRight } from "lucide-react";
+import { checkAdmin } from "@/features/auth/actions";
 import type { MarketEvidence } from "@/services/market-data/provenance";
 import { ScreenerProvider, useScreener } from "../../context/ScreenerContext";
 import { useMarketData } from "../../hooks/useMarketData";
@@ -15,6 +16,7 @@ import type {
 } from "../../types";
 import type { SwingScanResponse } from "../../utils/idx-research";
 import StockpickModal from "../simulator/StockpickModal";
+import type { ResearchEvidenceResponse } from "./ResearchEvidence";
 import StockAnalystView from "./StockAnalystView";
 
 interface MarketDataResponse {
@@ -24,7 +26,43 @@ interface MarketDataResponse {
 	metadata?: { stockEvidence?: MarketEvidence };
 }
 
-function StockDetailPageContent({ ticker }: { ticker: string }) {
+export function StockDetailSkeleton() {
+	return (
+		<main
+			role="status"
+			aria-label="Loading IDX ticker analysis"
+			className="min-h-[100dvh] bg-slate-50/80 pt-6 sm:pt-8 pb-[max(6rem,calc(env(safe-area-inset-bottom,0px)+5.5rem))] sm:pb-32 px-4 sm:px-6 lg:px-8"
+		>
+			<div className="max-w-6xl mx-auto space-y-5 animate-pulse motion-reduce:animate-none">
+				<div className="flex flex-wrap items-center justify-between gap-3">
+					<div className="h-5 w-64 rounded-lg bg-white border border-slate-200/80" />
+					<div className="h-11 w-24 rounded-xl bg-white border border-slate-200/80" />
+				</div>
+				<div className="h-44 rounded-3xl border border-slate-200/80 bg-white" />
+				<div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+					<div className="lg:col-span-7 space-y-5">
+						<div className="h-80 rounded-2xl border border-slate-200/80 bg-white" />
+						<div className="h-80 rounded-2xl border border-slate-200/80 bg-white" />
+					</div>
+					<div className="lg:col-span-5 space-y-5">
+						<div className="h-96 rounded-2xl border border-slate-200/80 bg-white" />
+						<div className="h-48 rounded-2xl border border-slate-200/80 bg-white" />
+					</div>
+				</div>
+			</div>
+		</main>
+	);
+}
+
+function StockDetailPageContent({
+	ticker,
+	initialMarket = null,
+	initialResearch = null,
+}: {
+	ticker: string;
+	initialMarket?: MarketDataResponse | null;
+	initialResearch?: ResearchEvidenceResponse | null;
+}) {
 	const router = useRouter();
 	const normalizedTicker = ticker.trim().toUpperCase();
 	const {
@@ -38,21 +76,53 @@ function StockDetailPageContent({ ticker }: { ticker: string }) {
 		updateStockPick,
 	} = useScreener();
 
-	const [market, setMarket] = useState<MarketDataResponse>({ data: [] });
+	const [isAdmin, setIsAdmin] = useState(false);
+	const [market, setMarket] = useState<MarketDataResponse>(
+		initialMarket ?? { data: [] },
+	);
 	const [scan, setScan] = useState<SwingScanResponse | null>(null);
-	const [loading, setLoading] = useState(true);
+	const [loading, setLoading] = useState(!initialMarket);
 	const [loadError, setLoadError] = useState(false);
+	const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+	useEffect(() => {
+		let requestId = 0;
+		const refreshAuth = async () => {
+			const current = ++requestId;
+			const authorized = await checkAdmin().catch(() => false);
+			if (current === requestId) setIsAdmin(authorized);
+		};
+		const onAuthUpdate = (event: Event) => {
+			++requestId;
+			setIsAdmin(false);
+			if ((event as CustomEvent).detail?.authenticated !== false) {
+				void refreshAuth();
+			}
+		};
+		void refreshAuth();
+		window.addEventListener("auth:state:updated", onAuthUpdate);
+		window.addEventListener("focus", refreshAuth);
+		return () => {
+			++requestId;
+			window.removeEventListener("auth:state:updated", onAuthUpdate);
+			window.removeEventListener("focus", refreshAuth);
+		};
+	}, []);
 
 	useEffect(() => {
 		let cancelled = false;
-		setLoading(true);
+		if (!initialMarket) {
+			setLoading(true);
+		}
 		setLoadError(false);
 
 		Promise.all([
-			fetch("/api/utils/stock-data", { cache: "no-store" }).then((r) => {
-				if (!r.ok) throw new Error("Failed to load stock data");
-				return r.json() as Promise<MarketDataResponse>;
-			}),
+			initialMarket
+				? Promise.resolve(initialMarket)
+				: fetch("/api/utils/stock-data", { cache: "no-store" }).then((r) => {
+						if (!r.ok) throw new Error("Failed to load stock data");
+						return r.json() as Promise<MarketDataResponse>;
+					}),
 			fetch("/api/utils/stock-data?view=swing", { cache: "no-store" })
 				.then((r) => (r.ok ? (r.json() as Promise<SwingScanResponse>) : null))
 				.catch(() => null),
@@ -72,7 +142,7 @@ function StockDetailPageContent({ ticker }: { ticker: string }) {
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [initialMarket]);
 
 	const { processed } = useMarketData(
 		market.data,
@@ -156,16 +226,37 @@ function StockDetailPageContent({ ticker }: { ticker: string }) {
 					</Link>
 				</div>
 
+				{savedNotice && (
+					<div
+						role="status"
+						className="rounded-2xl border border-emerald-200 border-l-4 border-l-emerald-600 bg-white p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-800 shadow-xs"
+					>
+						<span>{savedNotice}</span>
+						<Link
+							href="/utils/stock-explorer?tab=simulator"
+							className="inline-flex min-h-11 items-center rounded-xl bg-slate-900 px-3.5 text-xs font-semibold !text-white hover:bg-slate-800 !no-underline"
+						>
+							Open Paper Simulator
+						</Link>
+					</div>
+				)}
+
 				{loading ? (
 					<div
 						role="status"
 						aria-label={`Loading ${normalizedTicker} analysis`}
 						className="space-y-5 animate-pulse motion-reduce:animate-none"
 					>
-						<div className="h-36 rounded-3xl border border-slate-200/80 bg-white" />
-						<div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-							<div className="lg:col-span-7 h-96 rounded-2xl border border-slate-200/80 bg-white" />
-							<div className="lg:col-span-5 h-96 rounded-2xl border border-slate-200/80 bg-white" />
+						<div className="h-44 rounded-3xl border border-slate-200/80 bg-white" />
+						<div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+							<div className="lg:col-span-7 space-y-5">
+								<div className="h-80 rounded-2xl border border-slate-200/80 bg-white" />
+								<div className="h-80 rounded-2xl border border-slate-200/80 bg-white" />
+							</div>
+							<div className="lg:col-span-5 space-y-5">
+								<div className="h-96 rounded-2xl border border-slate-200/80 bg-white" />
+								<div className="h-48 rounded-2xl border border-slate-200/80 bg-white" />
+							</div>
 						</div>
 					</div>
 				) : loadError || !stock ? (
@@ -194,39 +285,68 @@ function StockDetailPageContent({ ticker }: { ticker: string }) {
 						key={stock.StockCode}
 						stock={stock}
 						layout="page"
+						isAdmin={isAdmin}
 						availableStocks={processed}
 						stockSession={stockSession}
 						swingCandidate={swingCandidate}
+						initialResearch={initialResearch}
 						compassCondition={scan?.compassCondition ?? null}
 						compassBridge={market.compassBridge ?? null}
 						onSelectStock={handleSelectStock}
-						onSimulateTrade={(stockWithPlan) => openAddPickModal(stockWithPlan)}
+						onSimulateTrade={
+							isAdmin
+								? (stockWithPlan) => {
+										setSavedNotice(null);
+										openAddPickModal(stockWithPlan);
+									}
+								: undefined
+						}
 						titleId="page-stock-title"
 					/>
 				)}
 			</div>
 
-			<StockpickModal
-				isOpen={isPickModalOpen}
-				onClose={closePickModal}
-				pickToEdit={pickToEdit}
-				stockToSimulate={stockToSimulate}
-				availableStocks={processed}
-				compassBridge={market.compassBridge}
-				onSave={(data, request) =>
-					data.id
-						? updateStockPick(data.id, data, request)
-						: addStockPick(data, request)
-				}
-			/>
+			{isAdmin && (
+				<StockpickModal
+					isOpen={isPickModalOpen}
+					onClose={closePickModal}
+					pickToEdit={pickToEdit}
+					stockToSimulate={stockToSimulate}
+					availableStocks={processed}
+					compassBridge={market.compassBridge}
+					onSave={async (data, request) => {
+						const err = data.id
+							? await updateStockPick(data.id, data, request)
+							: await addStockPick(data, request);
+						if (!err) {
+							setSavedNotice(
+								`Saved ${data.stockCode} paper entry (${data.quantityLots} lots at Rp ${Math.round(data.buyPrice).toLocaleString("id-ID")}).`,
+							);
+						}
+						return err;
+					}}
+				/>
+			)}
 		</main>
 	);
 }
 
-export default function StockDetailPageView({ ticker }: { ticker: string }) {
+export default function StockDetailPageView({
+	ticker,
+	initialMarket = null,
+	initialResearch = null,
+}: {
+	ticker: string;
+	initialMarket?: MarketDataResponse | null;
+	initialResearch?: ResearchEvidenceResponse | null;
+}) {
 	return (
 		<ScreenerProvider>
-			<StockDetailPageContent ticker={ticker} />
+			<StockDetailPageContent
+				ticker={ticker}
+				initialMarket={initialMarket}
+				initialResearch={initialResearch}
+			/>
 		</ScreenerProvider>
 	);
 }

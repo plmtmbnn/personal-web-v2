@@ -183,6 +183,11 @@ export default function StockpickModal({
 			setThesis("Compass Core Tranche");
 			setNotes("");
 		}
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape" && !saving) onClose();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
 	}, [
 		isOpen,
 		pickToEdit,
@@ -191,6 +196,8 @@ export default function StockpickModal({
 		accountEquityIdr,
 		compassBridge,
 		stockPicks,
+		saving,
+		onClose,
 	]);
 
 	// Filter available stocks matching query
@@ -323,13 +330,19 @@ export default function StockpickModal({
 			onClick={saving ? undefined : onClose}
 		>
 			<div
+				role="dialog"
+				aria-modal="true"
+				aria-labelledby="stockpick-modal-title"
 				className="bg-white rounded-3xl border border-slate-200/80 shadow-2xl w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto my-8"
 				onClick={(e) => e.stopPropagation()}
 			>
 				{/* Modal Header */}
 				<div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
 					<div>
-						<h3 className="text-lg font-bold text-slate-900">
+						<h3
+							id="stockpick-modal-title"
+							className="text-lg font-bold text-slate-900"
+						>
 							{pickToEdit
 								? `Edit Pick (${pickToEdit.stockCode})`
 								: "Simulate New Stockpick"}
@@ -378,7 +391,7 @@ export default function StockpickModal({
 										setTickerQuery(e.target.value);
 										if (selectedStock) setSelectedStock(null);
 									}}
-									className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 uppercase placeholder:normal-case placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+									className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm font-mono text-slate-900 uppercase placeholder:normal-case placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
 								/>
 							</div>
 
@@ -461,7 +474,7 @@ export default function StockpickModal({
 								value={buyPrice || ""}
 								onChange={(e) => setBuyPrice(Number(e.target.value))}
 								placeholder="e.g. 9800"
-								className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+								className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
 								required
 							/>
 						</div>
@@ -495,7 +508,7 @@ export default function StockpickModal({
 								value={quantityLots || ""}
 								onChange={(e) => setQuantityLots(Number(e.target.value))}
 								placeholder="e.g. 10"
-								className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+								className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
 								required
 							/>
 							<p className="text-xs text-slate-600">
@@ -521,7 +534,7 @@ export default function StockpickModal({
 								type="date"
 								value={entryDate}
 								onChange={(e) => setEntryDate(e.target.value)}
-								className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+								className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-base sm:text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
 								required
 							/>
 						</div>
@@ -530,16 +543,16 @@ export default function StockpickModal({
 						<div className="space-y-1.5">
 							<label
 								htmlFor="modal-thesis-select"
-								className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5"
+								className="text-xs font-bold text-slate-700 flex items-center gap-1.5"
 							>
 								<Compass className="w-3.5 h-3.5 text-slate-400" />
-								<span>Research Thesis</span>
+								<span>Research thesis</span>
 							</label>
 							<select
 								id="modal-thesis-select"
 								value={thesis}
 								onChange={(e) => setThesis(e.target.value as StockPickThesis)}
-								className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
+								className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-base sm:text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
 							>
 								{THESIS_OPTIONS.map((opt) => (
 									<option key={opt} value={opt}>
@@ -582,7 +595,7 @@ export default function StockpickModal({
 									value={targetPrice}
 									onChange={(e) => setTargetPrice(e.target.value)}
 									placeholder="e.g. 11000"
-									className="w-full bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+									className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500"
 								/>
 							</div>
 							<div>
@@ -599,7 +612,7 @@ export default function StockpickModal({
 									value={stopLossPrice}
 									onChange={(e) => setStopLossPrice(e.target.value)}
 									placeholder="e.g. 9400"
-									className="w-full bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+									className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500"
 								/>
 							</div>
 						</div>
@@ -608,10 +621,10 @@ export default function StockpickModal({
 					<div className="space-y-1.5">
 						<label
 							htmlFor="modal-notes-input"
-							className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5"
+							className="text-xs font-bold text-slate-700 flex items-center gap-1.5"
 						>
 							<FileText className="w-3.5 h-3.5 text-slate-400" />
-							<span>Entry Notes &amp; Learning Thesis</span>
+							<span>Entry notes and thesis</span>
 						</label>
 						<textarea
 							id="modal-notes-input"
@@ -619,7 +632,7 @@ export default function StockpickModal({
 							value={notes}
 							onChange={(e) => setNotes(e.target.value)}
 							placeholder="e.g. Entry based on IHSG selective regime and 5-day foreign accumulation streak..."
-							className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none"
+							className="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-base sm:text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 resize-none"
 						/>
 					</div>
 

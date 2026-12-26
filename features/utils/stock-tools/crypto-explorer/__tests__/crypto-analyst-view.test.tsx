@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import CryptoAnalystView from "../components/analyst/CryptoAnalystView";
+import CryptoPickModal from "../components/simulator/CryptoPickModal";
 import type { CryptoAsset, CryptoResearch } from "../types";
 
 function makeAsset(overrides: Partial<CryptoAsset> = {}): CryptoAsset {
@@ -155,5 +156,69 @@ describe("CryptoAnalystView & CryptoSwitcher", () => {
 			screen.getByRole("option", { name: /Inspect PENDLEUSDT on spot feed/i }),
 		);
 		expect(onSelectSymbol).toHaveBeenCalledWith("PENDLE");
+	});
+
+	it("surfaces Compass capital protection warning when trading is locked and computes sub-penny modal defaults cleanly", () => {
+		const sol = makeAsset();
+		const pepe = makeAsset({
+			symbol: "PEPE",
+			pair: "PEPEUSDT",
+			name: "Pepe",
+			category: "Meme",
+			price: 0.0000185,
+			low24h: 0.0000172,
+			high24h: 0.0000195,
+			vwap24h: 0.000018,
+			bidPrice: 0.00001849,
+			askPrice: 0.00001851,
+		});
+
+		render(
+			<CryptoAnalystView
+				asset={sol}
+				research={sampleResearch}
+				compassCondition={{
+					modelVersion: "5.3.0",
+					state: "defensive",
+					stateLabel: "Defensive",
+					score: 32,
+					headline: "Risk off",
+					riskPerTradePct: 0,
+					maxExposurePct: 0,
+					isTradingLocked: true,
+					btcDominancePct: 60.2,
+					altcoinBtcDominanceMax: 59,
+					isAltcoinGateClosed: true,
+					mvrvRatio: 1.4,
+				}}
+				availableAssets={[sol, pepe]}
+				onSimulateTrade={vi.fn()}
+			/>,
+		);
+
+		expect(
+			screen.getByText(/Defensive protection \(0% new live swing risk\)/i),
+		).toBeTruthy();
+
+		render(
+			<CryptoPickModal
+				isOpen={true}
+				onClose={vi.fn()}
+				assetToSimulate={pepe}
+				availableAssets={[pepe, sol]}
+				compassCondition={null}
+				accountEquityUsd={5000}
+				onSaved={vi.fn()}
+			/>,
+		);
+
+		const stopInput = screen.getByLabelText(
+			"Invalidation stop (USD)",
+		) as HTMLInputElement;
+		expect(Number(stopInput.value)).toBeGreaterThan(0);
+
+		const assetSelect = screen.getByLabelText("Asset") as HTMLSelectElement;
+		fireEvent.change(assetSelect, { target: { value: "SOL" } });
+		expect(Number(stopInput.value)).toBeGreaterThan(100);
 	});
 });

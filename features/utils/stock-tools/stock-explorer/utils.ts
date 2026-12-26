@@ -8,7 +8,7 @@ import type { IdxRemarksInfo, TurnoverTier } from "./types";
 export function fmtCompact(n: number): string {
 	const abs = Math.abs(n);
 	const sign = n < 0 ? "-" : "";
-	if (abs < 1e3) return `${sign}${abs.toLocaleString()}`;
+	if (abs < 1e3) return `${sign}${abs.toLocaleString("id-ID")}`;
 	if (abs < 1e6) return `${sign}${(abs / 1e3).toFixed(1)}K`;
 	if (abs < 1e9) return `${sign}${(abs / 1e6).toFixed(1)}M`;
 	if (abs < 1e12) return `${sign}${(abs / 1e9).toFixed(1)}B`;
@@ -61,7 +61,7 @@ export function fmtIDRValue(val: number): string {
 	if (val >= 1e9) return `${(val / 1e9).toFixed(2)}B`;
 	if (val >= 1e6) return `${(val / 1e6).toFixed(1)}M`;
 	if (val >= 1e3) return `${(val / 1e3).toFixed(0)}K`;
-	return Math.round(val).toLocaleString();
+	return Math.round(val).toLocaleString("id-ID");
 }
 
 /**

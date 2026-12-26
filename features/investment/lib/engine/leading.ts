@@ -94,6 +94,7 @@ function classifyLeadingPulse(
 export function computeGlobalLeading(
 	data: InvestmentCompassData,
 	coreState: RegimeState,
+	options?: { redactNfci?: boolean },
 ): LeadingPulse | null {
 	const signals: ScoredLeadingSignal[] = [];
 	const macro = data.markets.macro ?? {};
@@ -225,7 +226,7 @@ export function computeGlobalLeading(
 	if (nfciDelta4w) {
 		const score = Math.round(linearRamp(nfciDelta4w.delta, -0.08, 85, 0.1, 15));
 		const dir = directionOf(score);
-		const hideNfciValue = redactHostedNfci();
+		const hideNfciValue = options?.redactNfci ?? redactHostedNfci();
 		signals.push({
 			key: "nfci_4w",
 			label: "Financial Conditions (4W Delta)",

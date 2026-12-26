@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { createMetadata } from "@/lib/shared/metadata";
+import { SITE } from "@/lib/shared/constants";
+import { createMetadata, serializeJsonLd } from "@/lib/shared/metadata";
 import RunningView, {
 	RunningSkeleton,
 } from "@/features/adventures/running/components/View";
 import { getCachedStravaData } from "@/services/strava/service";
 
-// Edge cache with ISR: revalidate running activity log at most once every 5 minutes
 export const revalidate = 300;
 
 export const metadata: Metadata = createMetadata({
@@ -22,11 +22,54 @@ export const metadata: Metadata = createMetadata({
 	],
 });
 
+const runningJsonLd = {
+	"@context": "https://schema.org",
+	"@graph": [
+		{
+			"@type": "WebPage",
+			"@id": `${SITE.url}/adventures/running#webpage`,
+			url: `${SITE.url}/adventures/running`,
+			name: "Running Performance",
+			description: "Recent Strava runs, running totals, and personal records.",
+			isPartOf: { "@id": SITE.url },
+		},
+		{
+			"@type": "BreadcrumbList",
+			itemListElement: [
+				{
+					"@type": "ListItem",
+					position: 1,
+					name: "Home",
+					item: SITE.url,
+				},
+				{
+					"@type": "ListItem",
+					position: 2,
+					name: "Adventures",
+					item: `${SITE.url}/adventures`,
+				},
+				{
+					"@type": "ListItem",
+					position: 3,
+					name: "Running Performance",
+					item: `${SITE.url}/adventures/running`,
+				},
+			],
+		},
+	],
+};
+
 export default async function RunningPage() {
 	const stravaData = await getCachedStravaData();
 	return (
-		<Suspense fallback={<RunningSkeleton />}>
-			<RunningView initialData={stravaData} />
-		</Suspense>
+		<>
+			<script
+				type="application/ld+json"
+				dangerouslySetInnerHTML={{ __html: serializeJsonLd(runningJsonLd) }}
+			/>
+			<Suspense fallback={<RunningSkeleton />}>
+				<RunningView initialData={stravaData} />
+			</Suspense>
+		</>
 	);
 }

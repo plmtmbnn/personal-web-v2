@@ -101,15 +101,20 @@ export function CryptoExplorerSkeleton() {
 	);
 }
 
-export default function CryptoExplorerView() {
+export default function CryptoExplorerView({
+	initialScan = null,
+}: {
+	initialScan?: CryptoScanResponse | null;
+}) {
 	const router = useRouter();
 	const [tab, setTab] = useState<"scanner" | "simulator">("scanner");
-	const [scan, setScan] = useState<CryptoScanResponse | null>(null);
-	const [loading, setLoading] = useState(true);
+	const [scan, setScan] = useState<CryptoScanResponse | null>(initialScan);
+	const [loading, setLoading] = useState(!initialScan);
 	const [refreshing, setRefreshing] = useState(false);
 	const [scanError, setScanError] = useState(false);
 
 	const [picks, setPicks] = useState<CryptoPick[]>([]);
+	const [isAdmin, setIsAdmin] = useState(false);
 	const [cloudError, setCloudError] = useState<string | null>(null);
 	const [accountEquityUsd, setAccountEquityUsd] = useState(5000);
 
@@ -153,13 +158,24 @@ export default function CryptoExplorerView() {
 	const loadPicks = useCallback(async () => {
 		const res = await listCryptoPicksAction();
 		setPicks(res.picks);
+		setIsAdmin(res.isAdmin);
 		setCloudError(res.error ?? null);
 	}, []);
 
+	const switchTab = useCallback((next: "scanner" | "simulator") => {
+		setTab(next);
+		const url = new URL(window.location.href);
+		if (next === "simulator") url.searchParams.set("tab", "simulator");
+		else url.searchParams.delete("tab");
+		window.history.replaceState(null, "", url.pathname + url.search);
+	}, []);
+
 	useEffect(() => {
-		loadScan(false);
+		const paramTab = new URLSearchParams(window.location.search).get("tab");
+		if (paramTab === "simulator") setTab("simulator");
+		if (!initialScan) loadScan(false);
 		loadPicks();
-	}, [loadScan, loadPicks]);
+	}, [initialScan, loadScan, loadPicks]);
 
 	const filteredAssets = useMemo(() => {
 		const list = scan?.assets ?? [];
@@ -253,21 +269,23 @@ export default function CryptoExplorerView() {
 					title="Crypto Swing Explorer"
 					description="1x spot Dual-Playbook swing scanner (VCP Breakouts & HTF Support Reclaims) filtered by ALT/BTC relative strength, spot taker CVD, perpetual funding crowd, and FDV float overhang."
 					icon={TrendingUp}
-					category={{ label: "Financial Intelligence", color: "amber" }}
+					category={{ color: "amber" }}
 					actions={
 						<div className="flex flex-wrap items-center gap-2">
-							<button
-								type="button"
-								onClick={() => {
-									setAssetToSimulate(scan?.assets[0] ?? null);
-									setPlanToSimulate(null);
-									setModalOpen(true);
-								}}
-								className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
-							>
-								<Plus aria-hidden="true" className="size-4" />
-								<span>New Pick</span>
-							</button>
+							{isAdmin && (
+								<button
+									type="button"
+									onClick={() => {
+										setAssetToSimulate(scan?.assets[0] ?? null);
+										setPlanToSimulate(null);
+										setModalOpen(true);
+									}}
+									className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+								>
+									<Plus aria-hidden="true" className="size-4" />
+									<span>New Pick</span>
+								</button>
+							)}
 							<button
 								type="button"
 								disabled={refreshing}
@@ -291,33 +309,56 @@ export default function CryptoExplorerView() {
 						aria-label="Crypto Explorer workstations"
 						className="flex flex-wrap items-center gap-1.5"
 					>
-						<button
-							type="button"
-							role="tab"
-							aria-selected={tab === "scanner"}
-							onClick={() => setTab("scanner")}
-							className={`min-h-11 px-4 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-								tab === "scanner"
-									? "bg-slate-900 text-white"
-									: "text-slate-700 hover:bg-slate-100"
-							}`}
-						>
-							Swing Scanner &amp; Screener ({scan?.universeCount ?? 0})
-						</button>
-						<button
-							type="button"
-							role="tab"
-							aria-selected={tab === "simulator"}
-							onClick={() => setTab("simulator")}
-							className={`min-h-11 px-4 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-								tab === "simulator"
-									? "bg-slate-900 text-white"
-									: "text-slate-700 hover:bg-slate-100"
-							}`}
-						>
-							Paper Simulator &amp; Journal (
-							{picks.filter((p) => p.status === "active").length})
-						</button>
+						{(
+							[
+								[
+									"scanner",
+									`Swing Scanner & Screener (${scan?.universeCount ?? 0})`,
+								],
+								[
+									"simulator",
+									`Paper Simulator & Journal (${picks.filter((p) => p.status === "active").length})`,
+								],
+							] as const
+						).map(([key, label]) => {
+							const isSelected = tab === key;
+							return (
+								<button
+									key={key}
+									id={`crypto-tab-${key}`}
+									type="button"
+									role="tab"
+									aria-selected={isSelected}
+									aria-controls={`crypto-panel-${key}`}
+									tabIndex={isSelected ? 0 : -1}
+									onClick={() => switchTab(key)}
+									onKeyDown={(e) => {
+										if (
+											!["ArrowLeft", "ArrowRight", "Home", "End"].includes(
+												e.key,
+											)
+										) {
+											return;
+										}
+										e.preventDefault();
+										const next =
+											e.key === "Home" ||
+											(e.key !== "End" && key === "simulator")
+												? "scanner"
+												: "simulator";
+										switchTab(next);
+										document.getElementById(`crypto-tab-${next}`)?.focus();
+									}}
+									className={`min-h-11 px-4 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+										isSelected
+											? "bg-slate-900 text-white"
+											: "text-slate-700 hover:bg-slate-100"
+									}`}
+								>
+									{label}
+								</button>
+							);
+						})}
 					</div>
 
 					<form
@@ -335,7 +376,7 @@ export default function CryptoExplorerView() {
 								onChange={(e) => setDirectLookupTicker(e.target.value)}
 								placeholder="Inspect any USDT symbol..."
 								aria-label="Inspect any Binance USDT symbol"
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-base sm:text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20"
 							/>
 						</div>
 						<button
@@ -357,21 +398,33 @@ export default function CryptoExplorerView() {
 				)}
 
 				{tab === "simulator" ? (
-					<CryptoSimulatorView
-						picks={picks}
-						assets={scan?.assets ?? []}
-						cloudError={cloudError}
-						accountEquityUsd={accountEquityUsd}
-						onChangeEquityUsd={setAccountEquityUsd}
-						onOpenNewPick={() => {
-							setAssetToSimulate(scan?.assets[0] ?? null);
-							setPlanToSimulate(null);
-							setModalOpen(true);
-						}}
-						onPicksUpdated={loadPicks}
-					/>
+					<div
+						id="crypto-panel-simulator"
+						role="tabpanel"
+						aria-labelledby="crypto-tab-simulator"
+					>
+						<CryptoSimulatorView
+							picks={picks}
+							assets={scan?.assets ?? []}
+							isAdmin={isAdmin}
+							cloudError={cloudError}
+							accountEquityUsd={accountEquityUsd}
+							onChangeEquityUsd={setAccountEquityUsd}
+							onOpenNewPick={() => {
+								setAssetToSimulate(scan?.assets[0] ?? null);
+								setPlanToSimulate(null);
+								setModalOpen(true);
+							}}
+							onPicksUpdated={loadPicks}
+						/>
+					</div>
 				) : (
-					<div className="space-y-6">
+					<div
+						id="crypto-panel-scanner"
+						role="tabpanel"
+						aria-labelledby="crypto-tab-scanner"
+						className="space-y-6"
+					>
 						{/* Chapter 1: Crypto Regime, Breadth & 14D Edge */}
 						<section
 							aria-label="Crypto regime posture and market breadth"
@@ -487,6 +540,15 @@ export default function CryptoExplorerView() {
 									</p>
 								</div>
 							</div>
+
+							{compass?.isTradingLocked && (
+								<div className="rounded-2xl border border-amber-200/90 border-l-4 border-l-amber-500 bg-white p-3.5 text-xs text-slate-800">
+									<strong>Counter-regime caution:</strong> Investment Compass
+									Crypto is in <strong>{compass.stateLabel}</strong> capital
+									protection mode (0% live swing risk). Use confirmed setups for
+									study only.
+								</div>
+							)}
 
 							{!scan || scan.candidates.length === 0 ? (
 								<div className="rounded-2xl border border-slate-200/70 bg-slate-50/60 p-6 text-center space-y-1">
@@ -661,7 +723,7 @@ export default function CryptoExplorerView() {
 										onChange={(e) => setSearchQuery(e.target.value)}
 										placeholder="Filter symbol, name, or sector..."
 										aria-label="Filter universe table"
-										className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+										className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-base sm:text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20"
 									/>
 								</div>
 
@@ -735,73 +797,136 @@ export default function CryptoExplorerView() {
 								<table className="w-full text-left border-collapse tabular-nums">
 									<thead>
 										<tr className="border-b border-slate-200 text-xs font-semibold text-slate-600">
-											<th className="py-3 pr-3">Asset</th>
-											<th className="py-3 px-3 text-right">Spot USD</th>
-											<th className="py-3 px-3 text-right">
+											<th className="py-1.5 pr-3">Asset</th>
+											<th className="py-1.5 px-3 text-right">Spot USD</th>
+											<th
+												aria-sort={
+													sortCol === "change"
+														? sortDesc
+															? "descending"
+															: "ascending"
+														: "none"
+												}
+												className="py-1.5 px-3 text-right"
+											>
 												<button
 													type="button"
 													onClick={() => toggleSort("change")}
-													className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
 												>
 													<span>24h %</span>
 													<ArrowUpDown aria-hidden="true" className="size-3" />
 												</button>
 											</th>
-											<th className="py-3 px-3 text-right">
+											<th
+												aria-sort={
+													sortCol === "rs"
+														? sortDesc
+															? "descending"
+															: "ascending"
+														: "none"
+												}
+												className="py-1.5 px-3 text-right"
+											>
 												<button
 													type="button"
 													onClick={() => toggleSort("rs")}
-													className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
 												>
 													<span>30D RS vs BTC</span>
 													<ArrowUpDown aria-hidden="true" className="size-3" />
 												</button>
 											</th>
-											<th className="py-3 px-3 text-right">
+											<th
+												aria-sort={
+													sortCol === "volume"
+														? sortDesc
+															? "descending"
+															: "ascending"
+														: "none"
+												}
+												className="py-1.5 px-3 text-right"
+											>
 												<button
 													type="button"
 													onClick={() => toggleSort("volume")}
-													className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
 												>
 													<span>24h Spot Vol</span>
 													<ArrowUpDown aria-hidden="true" className="size-3" />
 												</button>
 											</th>
-											<th className="py-3 px-3 text-right">
+											<th
+												aria-sort={
+													sortCol === "taker"
+														? sortDesc
+															? "descending"
+															: "ascending"
+														: "none"
+												}
+												className="py-1.5 px-3 text-right"
+											>
 												<button
 													type="button"
 													onClick={() => toggleSort("taker")}
-													className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
 												>
 													<span>Spot Taker Buy</span>
 													<ArrowUpDown aria-hidden="true" className="size-3" />
 												</button>
 											</th>
-											<th className="py-3 px-3 text-right">
+											<th
+												aria-sort={
+													sortCol === "funding"
+														? sortDesc
+															? "descending"
+															: "ascending"
+														: "none"
+												}
+												className="py-1.5 px-3 text-right"
+											>
 												<button
 													type="button"
 													onClick={() => toggleSort("funding")}
-													className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
 												>
 													<span>8h Funding</span>
 													<ArrowUpDown aria-hidden="true" className="size-3" />
 												</button>
 											</th>
-											<th className="py-3 px-3 text-right">
+											<th
+												aria-sort={
+													sortCol === "float"
+														? sortDesc
+															? "descending"
+															: "ascending"
+														: "none"
+												}
+												className="py-1.5 px-3 text-right"
+											>
 												<button
 													type="button"
 													onClick={() => toggleSort("float")}
-													className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
 												>
 													<span>MCap/FDV</span>
 													<ArrowUpDown aria-hidden="true" className="size-3" />
 												</button>
 											</th>
-											<th className="py-3 pl-3 text-right">
+											<th
+												aria-sort={
+													sortCol === "quality"
+														? sortDesc
+															? "descending"
+															: "ascending"
+														: "none"
+												}
+												className="py-1.5 pl-3 text-right"
+											>
 												<button
 													type="button"
 													onClick={() => toggleSort("quality")}
-													className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
 												>
 													<span>Posture &amp; Score</span>
 													<ArrowUpDown aria-hidden="true" className="size-3" />
@@ -813,27 +938,16 @@ export default function CryptoExplorerView() {
 										{filteredAssets.map((item) => (
 											<tr
 												key={item.symbol}
-												onClick={() =>
-													router.push(
-														`/utils/crypto-explorer/${encodeURIComponent(item.symbol)}`,
-													)
-												}
-												className="hover:bg-slate-50/90 transition-colors cursor-pointer"
+												className="hover:bg-slate-50/90 transition-colors"
 											>
-												<td className="py-3 pr-3">
+												<td className="py-2 pr-3">
 													<div className="flex items-center gap-2">
-														<button
-															type="button"
-															onClick={(e) => {
-																e.stopPropagation();
-																router.push(
-																	`/utils/crypto-explorer/${encodeURIComponent(item.symbol)}`,
-																);
-															}}
-															className="font-bold text-slate-900 hover:underline cursor-pointer"
+														<Link
+															href={`/utils/crypto-explorer/${encodeURIComponent(item.symbol)}`}
+															className="inline-flex min-h-11 items-center font-bold text-slate-900 hover:underline !no-underline"
 														>
 															{item.symbol}
-														</button>
+														</Link>
 														<span className="text-slate-500 truncate max-w-[140px]">
 															{item.name}
 														</span>
@@ -909,7 +1023,7 @@ export default function CryptoExplorerView() {
 												>
 													{item.mcapToFdvRatio != null
 														? `${Math.round(item.mcapToFdvRatio * 100)}%`
-														: "---"}
+														: "Unavailable"}
 												</td>
 												<td className="py-3 pl-3 text-right">
 													<span
@@ -951,7 +1065,7 @@ export default function CryptoExplorerView() {
 				accountEquityUsd={accountEquityUsd}
 				onSaved={() => {
 					loadPicks();
-					setTab("simulator");
+					switchTab("simulator");
 				}}
 			/>
 		</main>

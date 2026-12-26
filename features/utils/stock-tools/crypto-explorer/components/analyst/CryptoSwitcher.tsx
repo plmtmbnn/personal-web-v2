@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import type { CryptoAsset } from "../../types";
-import { fmtUsdPrice } from "../../utils/formatters";
+import { fmtUsdPrice, normalizeCryptoSymbol } from "../../utils/formatters";
 
 interface CryptoSwitcherProps {
 	currentSymbol: string;
@@ -34,7 +34,7 @@ export default function CryptoSwitcher({
 		[sortedAssets, currentSymbol],
 	);
 
-	const trimmedUpper = query.trim().toUpperCase().replace(/USDT$/, "");
+	const trimmedUpper = normalizeCryptoSymbol(query);
 
 	const matches = useMemo(() => {
 		if (!trimmedUpper) return sortedAssets.slice(0, 8);
@@ -86,18 +86,20 @@ export default function CryptoSwitcher({
 		onSelectSymbol(sortedAssets[nextIdx].symbol);
 	};
 
+	const totalOptions = matches.length + (canDirectLookup ? 1 : 0);
+
 	const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
 		if (e.key === "ArrowDown") {
 			e.preventDefault();
 			setOpen(true);
 			setActiveIndex((prev) =>
-				matches.length > 0 ? (prev + 1) % matches.length : 0,
+				totalOptions > 0 ? (prev + 1) % totalOptions : 0,
 			);
 		} else if (e.key === "ArrowUp") {
 			e.preventDefault();
 			setOpen(true);
 			setActiveIndex((prev) =>
-				matches.length > 0 ? (prev - 1 + matches.length) % matches.length : 0,
+				totalOptions > 0 ? (prev - 1 + totalOptions) % totalOptions : 0,
 			);
 		} else if (e.key === "Enter") {
 			e.preventDefault();
@@ -105,11 +107,22 @@ export default function CryptoSwitcher({
 				chooseSymbol(matches[activeIndex].symbol);
 			} else if (canDirectLookup) {
 				chooseSymbol(trimmedUpper);
+			} else if (matches.length > 0 && trimmedUpper) {
+				chooseSymbol(matches[0].symbol);
 			}
 		} else if (e.key === "Escape") {
 			setOpen(false);
 		}
 	};
+
+	const activeOptionId =
+		open && totalOptions > 0
+			? matches[activeIndex]
+				? `crypto-switcher-option-${matches[activeIndex].symbol}`
+				: canDirectLookup && activeIndex === matches.length
+					? "crypto-switcher-option-direct"
+					: undefined
+			: undefined;
 
 	return (
 		<div ref={containerRef} className="relative flex items-center gap-1.5">
@@ -130,13 +143,16 @@ export default function CryptoSwitcher({
 					placeholder={`Switch coin (${currentSymbol}) or type any USDT ticker`}
 					aria-label="Search and switch crypto symbol"
 					aria-expanded={open}
+					aria-controls="crypto-switcher-listbox"
+					aria-activedescendant={activeOptionId}
 					aria-autocomplete="list"
 					role="combobox"
-					className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+					className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-base sm:text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20"
 				/>
 
 				{open && (matches.length > 0 || canDirectLookup) && (
 					<div
+						id="crypto-switcher-listbox"
 						role="listbox"
 						aria-label="Matching crypto assets"
 						className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
@@ -148,6 +164,7 @@ export default function CryptoSwitcher({
 							return (
 								<button
 									key={item.symbol}
+									id={`crypto-switcher-option-${item.symbol}`}
 									type="button"
 									role="option"
 									aria-selected={isCurrent}
@@ -162,7 +179,7 @@ export default function CryptoSwitcher({
 										<span className="text-xs font-bold text-slate-900">
 											{item.symbol}
 										</span>
-										<span className="ml-2 text-xs text-slate-500 truncate">
+										<span className="ml-2 text-xs text-slate-600 truncate">
 											{item.name}
 										</span>
 									</div>
@@ -183,14 +200,19 @@ export default function CryptoSwitcher({
 
 						{canDirectLookup && (
 							<button
+								id="crypto-switcher-option-direct"
 								type="button"
 								role="option"
 								aria-selected={false}
 								onClick={() => chooseSymbol(trimmedUpper)}
-								className="flex w-full min-h-11 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+								className={`flex w-full min-h-11 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold cursor-pointer ${
+									activeIndex === matches.length
+										? "bg-slate-100 text-slate-950"
+										: "text-slate-800 hover:bg-slate-50"
+								}`}
 							>
 								<span>Inspect {trimmedUpper}USDT on spot feed</span>
-								<span className="text-slate-500">Direct lookup</span>
+								<span className="text-slate-600">Direct lookup</span>
 							</button>
 						)}
 					</div>

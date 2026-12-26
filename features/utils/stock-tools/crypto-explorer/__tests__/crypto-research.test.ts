@@ -5,8 +5,10 @@ import type { CryptoDailyBar } from "../types";
 import {
 	evaluateCryptoResearch,
 	replayCryptoSignals,
+	resolveCryptoEntryZone,
 	summarizeCryptoReplay,
 } from "../utils/crypto-research";
+import { roundCryptoPrice } from "../utils/formatters";
 import {
 	netCryptoTradeRisk,
 	sizeCryptoPositionByRisk,
@@ -442,5 +444,20 @@ describe("Dual-Playbook Veteran Crypto Research Engine", () => {
 		});
 		expect(overheated.state).toBe("vetoed");
 		expect(overheated.reason).toContain("basis overheat");
+	});
+
+	it("preserves sub-penny precision and computes support_reclaim entry zones", () => {
+		const subPennyStop = roundCryptoPrice(0.0000185 * 0.94);
+		expect(subPennyStop).toBeGreaterThan(0);
+		expect(subPennyStop).toBeLessThan(0.0000185);
+
+		const zone = resolveCryptoEntryZone({
+			playbook: "support_reclaim",
+			pivot: 100,
+			close: 104,
+			atr14: 2,
+		});
+		expect(zone.entryLow).toBe(100.2);
+		expect(zone.entryHigh).toBe(101.8);
 	});
 });

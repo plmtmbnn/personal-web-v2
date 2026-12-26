@@ -15,6 +15,8 @@ function SectorNotes({ gates }: { gates?: string[] }) {
 	if (!gates?.length) return null;
 	const labels: Record<string, string> = {
 		"STRICT AVOID": "Avoid",
+		FAVORED: "Favored",
+		"SAFE-HAVEN BID": "Safe-haven bid",
 		"LIVE ROTATION": "Rotation",
 		"BREADTH GATE": "Market breadth",
 		"COMMODITY HEADWIND": "Commodity pressure",

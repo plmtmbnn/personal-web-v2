@@ -52,7 +52,7 @@ interface CryptoAnalystViewProps {
 	compassCondition?: CryptoCompassCondition | null;
 	availableAssets?: CryptoAsset[];
 	onSelectSymbol?: (symbol: string) => void;
-	onSimulateTrade: (asset: CryptoAsset, plan: CryptoTradePlan) => void;
+	onSimulateTrade?: (asset: CryptoAsset, plan: CryptoTradePlan) => void;
 }
 
 export default function CryptoAnalystView({
@@ -69,6 +69,7 @@ export default function CryptoAnalystView({
 		asset,
 		candidate,
 		research,
+		compassCondition,
 	});
 
 	const postureBadgeTone =
@@ -133,7 +134,7 @@ export default function CryptoAnalystView({
 						</div>
 						<p className="text-sm font-semibold text-slate-800 break-words">
 							{asset.name}{" "}
-							<span className="text-xs font-normal text-slate-500">
+							<span className="text-xs font-normal text-slate-600">
 								({asset.pair} 1x Spot)
 							</span>
 						</p>
@@ -149,24 +150,26 @@ export default function CryptoAnalystView({
 						</p>
 					</div>
 
-					<div className="flex flex-wrap items-center gap-2 shrink-0">
-						<button
-							type="button"
-							onClick={() => onSimulateTrade(asset, verdict.simulatorPlan)}
-							className={
-								verdict.posture === "no_entry"
-									? "inline-flex min-h-11 items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-blue-700 cursor-pointer"
-									: "inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 cursor-pointer"
-							}
-						>
-							<BookmarkPlus aria-hidden="true" className="size-4" />
-							<span>
-								{verdict.posture === "no_entry"
-									? "Simulate custom spot trade"
-									: "Plan in simulator"}
-							</span>
-						</button>
-					</div>
+					{onSimulateTrade && (
+						<div className="flex flex-wrap items-center gap-2 shrink-0">
+							<button
+								type="button"
+								onClick={() => onSimulateTrade(asset, verdict.simulatorPlan)}
+								className={
+									verdict.posture === "no_entry"
+										? "inline-flex min-h-11 items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-blue-700 cursor-pointer"
+										: "inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 cursor-pointer"
+								}
+							>
+								<BookmarkPlus aria-hidden="true" className="size-4" />
+								<span>
+									{verdict.posture === "no_entry"
+										? "Simulate custom spot trade"
+										: "Plan in simulator"}
+								</span>
+							</button>
+						</div>
+					)}
 				</div>
 
 				{onSelectSymbol && (
@@ -329,38 +332,38 @@ export default function CryptoAnalystView({
 						{/* 5-Pillar Score Breakdown */}
 						<div className="pt-3 border-t border-slate-100 space-y-2">
 							<div className="flex items-center justify-between text-xs font-semibold text-slate-800">
-								<span>5-Pillar veteran composite score</span>
+								<span>5-Pillar composite score</span>
 								<span className="font-mono tabular-nums">
 									{verdict.pillars.total} / 100
 								</span>
 							</div>
 							<div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs tabular-nums">
 								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2">
-									<span className="text-slate-500 block">Trend &amp; RS</span>
+									<span className="text-slate-600 block">Trend &amp; RS</span>
 									<span className="font-mono font-bold text-slate-900">
 										{verdict.pillars.trendAndRs}/30
 									</span>
 								</div>
 								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2">
-									<span className="text-slate-500 block">Structure</span>
+									<span className="text-slate-600 block">Structure</span>
 									<span className="font-mono font-bold text-slate-900">
 										{verdict.pillars.structureAndClose}/25
 									</span>
 								</div>
 								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2">
-									<span className="text-slate-500 block">Spot CVD</span>
+									<span className="text-slate-600 block">Spot CVD</span>
 									<span className="font-mono font-bold text-slate-900">
 										{verdict.pillars.spotFlowAndRvol}/20
 									</span>
 								</div>
 								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2">
-									<span className="text-slate-500 block">Perp Filter</span>
+									<span className="text-slate-600 block">Perp Filter</span>
 									<span className="font-mono font-bold text-slate-900">
 										{verdict.pillars.perpPositioning}/15
 									</span>
 								</div>
 								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2 col-span-2 sm:col-span-1">
-									<span className="text-slate-500 block">Float &amp; Liq</span>
+									<span className="text-slate-600 block">Float &amp; Liq</span>
 									<span className="font-mono font-bold text-slate-900">
 										{verdict.pillars.tokenomicsAndLiquidity}/10
 									</span>
@@ -646,6 +649,9 @@ export default function CryptoAnalystView({
 										})}
 									</div>
 								</div>
+								<p className="sm:col-span-2 lg:col-span-1 text-xs text-slate-600 tabular-nums font-mono">
+									Sessions: {history[0].d} to {history[history.length - 1].d}
+								</p>
 							</div>
 						)}
 

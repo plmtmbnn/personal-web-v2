@@ -1,5 +1,6 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
 import Link from "next/link";
 import { AlertTriangle, RefreshCw, ArrowLeft } from "lucide-react";
 import { useEffect } from "react";
@@ -12,77 +13,57 @@ export default function BlogDetailError({
 	reset: () => void;
 }) {
 	useEffect(() => {
-		// Log error to monitoring service
-		console.error("Blog detail error:", error);
+		if (process.env.NODE_ENV === "production") {
+			Sentry.captureException(error);
+		}
 	}, [error]);
 
 	return (
-		<main className="min-h-screen bg-white relative overflow-x-hidden pb-32">
-			{/* Background Ambient */}
-			<div className="absolute inset-0 pointer-events-none -z-10">
-				<div className="absolute top-[-5%] right-[-10%] w-[80%] lg:w-[60%] h-[60%] bg-red-50/30 rounded-full blur-[120px]" />
-				<div className="absolute bottom-[-5%] left-[-10%] w-[80%] lg:w-[60%] h-[60%] bg-slate-100/50 rounded-full blur-[120px]" />
-			</div>
-
-			<div className="max-w-5xl mx-auto px-4 sm:px-6 pt-20 sm:pt-32">
-				{/* Breadcrumb */}
-				<div className="mb-8">
-					<Link
-						href="/blog"
-						className="inline-flex items-center text-xs font-black uppercase tracking-[0.3em] text-slate-400 hover:text-slate-950 transition-colors gap-2 !no-underline"
-					>
-						<ArrowLeft className="w-3.5 h-3.5" />
-						Back to Journal
-					</Link>
-				</div>
-
-				{/* Error Card */}
-				<div className="bg-white border-2 border-red-100 rounded-[2.5rem] sm:rounded-[3.5rem] p-10 sm:p-16 shadow-xl text-center">
-					{/* Icon */}
-					<div className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-red-50 flex items-center justify-center">
-						<AlertTriangle className="w-8 h-8 text-red-500" />
+		<main className="min-h-screen bg-slate-50/80 bg-dot-pattern flex items-center justify-center p-4 pb-28 sm:pb-36">
+			<div className="max-w-md w-full">
+				<div className="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-8 shadow-xs sm:shadow-md space-y-6 text-center">
+					<div className="w-12 h-12 mx-auto rounded-2xl bg-rose-50 border border-rose-100/80 flex items-center justify-center text-rose-600 shadow-2xs">
+						<AlertTriangle className="w-6 h-6" aria-hidden="true" />
 					</div>
 
-					{/* Title */}
-					<h1 className="text-3xl sm:text-5xl font-black text-slate-900 tracking-tight mb-4">
-						Failed to Load Article
-					</h1>
+					<div className="space-y-1.5">
+						<h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+							Failed to Load Article
+						</h1>
+						<p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed">
+							We could not render this entry. Try again or return to the blog
+							index.
+						</p>
+					</div>
 
-					{/* Description */}
-					<p className="text-base sm:text-lg text-slate-600 mb-8 leading-relaxed max-w-xl mx-auto">
-						We couldn't render this blog post. The issue has been logged and
-						we'll investigate it.
-					</p>
-
-					{/* Error details (development only) */}
 					{process.env.NODE_ENV === "development" && (
-						<div className="mb-8 p-4 bg-red-50 border border-red-100 rounded-xl text-left max-w-2xl mx-auto">
-							<p className="text-xs font-mono text-red-800 break-all">
+						<div className="p-3.5 bg-rose-50 border border-rose-100 rounded-xl text-left">
+							<p className="text-xs font-mono text-rose-800 break-all">
 								{error.message}
 							</p>
 							{error.digest && (
-								<p className="text-xs font-mono text-red-600 mt-2">
+								<p className="text-xs font-mono text-rose-600 mt-1.5">
 									Digest: {error.digest}
 								</p>
 							)}
 						</div>
 					)}
 
-					{/* Actions */}
 					<div className="flex flex-col sm:flex-row gap-3 justify-center">
 						<button
+							type="button"
 							onClick={reset}
-							className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-slate-900 text-white rounded-xl text-sm font-bold uppercase tracking-wider hover:bg-slate-800 transition-all shadow-md"
+							className="min-h-11 inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-slate-900 text-white rounded-2xl text-xs font-bold uppercase tracking-wider hover:bg-slate-800 transition-colors shadow-xs cursor-pointer active:scale-95"
 						>
-							<RefreshCw className="w-4 h-4" />
-							Try Again
+							<RefreshCw className="w-4 h-4" aria-hidden="true" />
+							<span>Try Again</span>
 						</button>
 						<Link
 							href="/blog"
-							className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-white border-2 border-slate-200 text-slate-700 rounded-xl text-sm font-bold uppercase tracking-wider hover:border-slate-400 transition-all"
+							className="min-h-11 inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-white border border-slate-200/80 text-slate-700 rounded-2xl text-xs font-bold uppercase tracking-wider hover:border-slate-300 transition-colors !no-underline"
 						>
-							<ArrowLeft className="w-4 h-4" />
-							Back to Journal
+							<ArrowLeft className="w-4 h-4" aria-hidden="true" />
+							<span>Back to Journal</span>
 						</Link>
 					</div>
 				</div>

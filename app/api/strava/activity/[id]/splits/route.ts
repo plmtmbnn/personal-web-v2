@@ -25,7 +25,7 @@ export async function GET(_request: Request, context: RouteContext) {
 			);
 		}
 
-		const recentRuns = await getRecentRuns(10);
+		const recentRuns = await getRecentRuns(30);
 		if (!recentRuns?.some((run) => run.id === activityId)) {
 			return NextResponse.json(
 				{ error: "Activity not found." },

@@ -319,10 +319,3 @@ export const INSTRUMENTS: readonly Instrument[] = [
 		decimals: 3,
 	},
 ];
-
-export const INSTRUMENT_BY_ID: Readonly<Record<string, Instrument>> =
-	Object.fromEntries(INSTRUMENTS.map((inst) => [inst.id, inst]));
-
-export function instrumentsByGroup(group: InstrumentGroup): Instrument[] {
-	return INSTRUMENTS.filter((inst) => inst.group === group);
-}

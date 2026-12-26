@@ -37,7 +37,6 @@ export const AUTHOR = {
 
 export const AUTHOR_STATS = {
 	experienceFrom: 2018,
-	runningKmPerYear: 1000,
 	fintechSystems: 10,
 };
 

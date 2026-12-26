@@ -1,12 +1,16 @@
 import type {
 	CryptoAnalystVerdict,
 	CryptoAsset,
+	CryptoCompassCondition,
 	CryptoDevelopingCandidate,
 	CryptoResearch,
 	CryptoSwingCandidate,
 	CryptoTradePlan,
 } from "../types";
-import { DILUTION_OVERHANG_RATIO } from "./crypto-research";
+import {
+	DILUTION_OVERHANG_RATIO,
+	resolveCryptoEntryZone,
+} from "./crypto-research";
 import { MIN_CRYPTO_NET_RR, netCryptoTradeRisk } from "./crypto-risk";
 import { roundCryptoPrice } from "./formatters";
 
@@ -14,9 +18,16 @@ export function resolveCryptoAnalystVerdict(input: {
 	asset: CryptoAsset;
 	candidate?: CryptoSwingCandidate | CryptoDevelopingCandidate | null;
 	research?: CryptoResearch | null;
+	compassCondition?: CryptoCompassCondition | null;
 }): CryptoAnalystVerdict {
-	const { asset, candidate, research } = input;
+	const { asset, candidate, research, compassCondition } = input;
 	const warnings: string[] = [];
+
+	if (compassCondition?.isTradingLocked) {
+		warnings.push(
+			`Investment Compass Crypto is in ${compassCondition.stateLabel} protection (0% new live swing risk)`,
+		);
+	}
 
 	if (asset.hasLeverageTrap) {
 		warnings.push("Perp-led leverage trap (high funding + weak spot flow)");
@@ -146,10 +157,14 @@ export function resolveCryptoAnalystVerdict(input: {
 		research.target
 	) {
 		const atr = research.atr14 ?? asset.price * 0.03;
-		const entryLow = roundCryptoPrice(research.pivot);
-		let entryHigh = roundCryptoPrice(
-			Math.max(entryLow, Math.min(asset.price * 1.01, entryLow + 0.8 * atr)),
-		);
+		const zone = resolveCryptoEntryZone({
+			playbook: research.playbook,
+			pivot: research.pivot,
+			close: asset.price,
+			atr14: atr,
+		});
+		const entryLow = zone.entryLow;
+		let entryHigh = zone.entryHigh;
 		let risk = netCryptoTradeRisk({
 			entry: entryHigh,
 			stop: research.stop,

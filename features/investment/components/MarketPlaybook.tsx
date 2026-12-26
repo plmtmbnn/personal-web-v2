@@ -9,36 +9,17 @@ import {
 	ArrowUpRight,
 } from "lucide-react";
 import type { MarketPlaybookScript } from "../data/playbooks";
-import type { RegimeState, InvestmentCompassData } from "../types";
+import { getStateBadge, getStateShortLabel } from "../lib/engine/states";
 
 import Link from "next/link";
 
-const getStateBadge = (state: RegimeState) => {
-	switch (state) {
-		case "risk_on":
-			return "bg-emerald-50 text-emerald-800 border-emerald-200/80";
-		case "selective":
-			return "bg-amber-50 text-amber-800 border-amber-200/80";
-		case "defensive":
-			return "bg-rose-50 text-rose-800 border-rose-200/80";
-		case "stress":
-			return "bg-rose-100 text-rose-900 border-rose-300";
-		default:
-			return "bg-slate-100 text-slate-800 border-slate-200";
-	}
-};
-
 export default function MarketPlaybook({
 	playbooks,
-	compassData: _compassData,
-	scores: _scores,
 }: {
 	playbooks: {
 		ihsg: MarketPlaybookScript;
 		crypto: MarketPlaybookScript;
 	};
-	compassData?: InvestmentCompassData;
-	scores?: { ihsg: number; crypto: number };
 }) {
 	const renderScriptCard = (script: MarketPlaybookScript) => {
 		const isIhsg = script.market === "IHSG";
@@ -67,7 +48,7 @@ export default function MarketPlaybook({
 								script.state,
 							)}`}
 						>
-							{script.state.replace("_", " ")}
+							{getStateShortLabel(script.state)}
 						</span>
 					</div>
 
@@ -127,15 +108,15 @@ export default function MarketPlaybook({
 						className={`grid ${isCircuitBreakerActive ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"} gap-3 pt-2`}
 					>
 						{isCircuitBreakerActive ? (
-							<div className="p-4 rounded-2xl bg-white border-2 border-rose-200/90 shadow-2xs flex flex-col items-center justify-center text-center space-y-2">
-								<div className="w-10 h-10 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0 shadow-2xs">
-									<ShieldAlert className="w-5 h-5" />
+							<div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-rose-200/90 border-l-4 border-l-rose-500 flex items-start gap-3 text-left">
+								<div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0">
+									<ShieldAlert className="w-4 h-4" />
 								</div>
-								<div>
-									<h4 className="text-sm font-bold text-rose-950">
+								<div className="min-w-0">
+									<p className="text-sm font-bold text-rose-950">
 										New swing entries paused
-									</h4>
-									<p className="text-xs font-semibold text-rose-700 mt-0.5">
+									</p>
+									<p className="text-xs font-semibold text-rose-700 mt-0.5 leading-relaxed">
 										{script.entryReason ??
 											"Exits and risk reduction remain available."}
 									</p>

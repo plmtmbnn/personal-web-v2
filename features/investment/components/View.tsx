@@ -15,7 +15,9 @@ import {
 import Link from "next/link";
 import { refreshInvestmentCompass } from "@/features/investment/server-actions";
 import type { InvestmentCompassData } from "@/features/investment/types";
+import InvestmentLoading from "@/app/investment/loading";
 import { computeCompass } from "../lib/engine/index";
+import { getStateShortLabel } from "../lib/engine/states";
 import { distancePct, sma } from "../lib/indicators";
 import styles from "./InvestmentCompass.module.css";
 
@@ -46,6 +48,7 @@ export default function InvestmentCompassView({
 	const [showSourcesPopover, setShowSourcesPopover] = useState(false);
 	const sourcesTrigger = useRef<HTMLButtonElement>(null);
 	const sourcesPanel = useRef<HTMLDivElement>(null);
+	const wasSourcesOpen = useRef(false);
 
 	const fetchData = useCallback(async (isSilent = false) => {
 		if (isSilent) setIsRefreshing(true);
@@ -68,27 +71,51 @@ export default function InvestmentCompassView({
 		if (!initialData) fetchData();
 	}, [fetchData, initialData]);
 
-	// Handle Escape key to dismiss sources popover
+	// Handle Escape key, focus containment, and focus restoration on close
 	useEffect(() => {
-		if (!showSourcesPopover) return;
+		if (!showSourcesPopover) {
+			if (wasSourcesOpen.current) {
+				wasSourcesOpen.current = false;
+				sourcesTrigger.current?.focus();
+			}
+			return;
+		}
+		wasSourcesOpen.current = true;
 		sourcesPanel.current?.querySelector<HTMLButtonElement>("button")?.focus();
 		const handleKeyDown = (e: KeyboardEvent) => {
 			if (e.key === "Escape") {
 				setShowSourcesPopover(false);
+				return;
+			}
+			if (e.key === "Tab" && sourcesPanel.current) {
+				const focusables = Array.from(
+					sourcesPanel.current.querySelectorAll<HTMLElement>(
+						'button, [href], summary, input, select, textarea, [tabindex]:not([tabindex="-1"])',
+					),
+				).filter((el) => !el.hasAttribute("disabled"));
+				if (focusables.length === 0) return;
+				const first = focusables[0];
+				const last = focusables[focusables.length - 1];
+				if (e.shiftKey && document.activeElement === first) {
+					e.preventDefault();
+					last.focus();
+				} else if (!e.shiftKey && document.activeElement === last) {
+					e.preventDefault();
+					first.focus();
+				}
 			}
 		};
 		window.addEventListener("keydown", handleKeyDown);
 		return () => {
 			window.removeEventListener("keydown", handleKeyDown);
-			sourcesTrigger.current?.focus();
 		};
 	}, [showSourcesPopover]);
 
 	// Compute or retrieve engineOutput once
 	const engineOutput = useMemo(() => {
 		if (!data) return null;
-		return data.engineOutput ?? computeCompass(data);
-	}, [data]);
+		return data.engineOutput ?? computeCompass(data, undefined, { redactNfci });
+	}, [data, redactNfci]);
 
 	const [linkedSnapshot, setLinkedSnapshot] = useState<string | null>(null);
 	useEffect(() => {
@@ -172,6 +199,10 @@ export default function InvestmentCompassView({
 		}
 		return { label: "Current" };
 	}, [data?.sources]);
+
+	if (isLoading && !data) {
+		return <InvestmentLoading />;
+	}
 
 	return (
 		<main
@@ -413,20 +444,6 @@ export default function InvestmentCompassView({
 						</button>
 					</div>
 				)}
-				{isLoading && (
-					<div
-						role="status"
-						aria-label="Loading market data"
-						className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
-					>
-						{[1, 2, 3, 4].map((item) => (
-							<div
-								key={item}
-								className="h-28 rounded-2xl border border-slate-200/80 bg-white motion-safe:animate-pulse"
-							/>
-						))}
-					</div>
-				)}
 				{/* 4-Column Causal Telemetry Strip */}
 				{!isLoading && data && (
 					<div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
@@ -447,8 +464,8 @@ export default function InvestmentCompassView({
 										/ 100
 									</span>
 									{globalRegime && (
-										<span className="text-xs font-bold text-slate-700 capitalize">
-											{globalRegime.state.replace("_", " ")}
+										<span className="text-xs font-bold text-slate-700">
+											{getStateShortLabel(globalRegime.state)}
 										</span>
 									)}
 								</div>
@@ -542,7 +559,7 @@ export default function InvestmentCompassView({
 								</div>
 								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed tabular-nums">
 									{ihsgEffectiveState
-										? `${ihsgEffectiveState.replace("_", " ")} | ${ihsgEffRisk && ihsgEffRisk > 0 ? `Max ${ihsgEffRisk}% risk` : "Swings paused"}`
+										? `${getStateShortLabel(ihsgEffectiveState)} | ${ihsgEffRisk && ihsgEffRisk > 0 ? `Max ${ihsgEffRisk}% bucket risk` : "Swings paused"}`
 										: ihsgAbove200 != null
 											? ihsgAbove200
 												? "Above 200-day average"
@@ -582,7 +599,7 @@ export default function InvestmentCompassView({
 								</div>
 								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed">
 									{cryptoEffectiveState
-										? `${cryptoEffectiveState.replace("_", " ")} | Altcoins ${altcoinsLocked ? "locked" : "selective"}`
+										? `${getStateShortLabel(cryptoEffectiveState)} | Altcoins ${altcoinsLocked ? "locked" : "selective"}`
 										: btcAbove200 != null
 											? btcAbove200
 												? "Above 200-day average"
@@ -679,14 +696,7 @@ export default function InvestmentCompassView({
 				{/* 3. Execution Playbook (IHSG & Crypto Tactical Scripts) */}
 				{!isLoading && engineOutput && (
 					<section id="plans" aria-label="Trade plans" className="scroll-mt-24">
-						<MarketPlaybook
-							playbooks={engineOutput.playbooks}
-							compassData={data || undefined}
-							scores={{
-								ihsg: engineOutput.regimes.ihsg.score,
-								crypto: engineOutput.regimes.crypto.score,
-							}}
-						/>
+						<MarketPlaybook playbooks={engineOutput.playbooks} />
 					</section>
 				)}
 
@@ -708,7 +718,11 @@ export default function InvestmentCompassView({
 						aria-label="Scenario test"
 						className="scroll-mt-24"
 					>
-						<ScenarioSandbox data={data} liveOutput={engineOutput} />
+						<ScenarioSandbox
+							data={data}
+							liveOutput={engineOutput}
+							redactNfci={redactNfci}
+						/>
 					</section>
 				)}
 

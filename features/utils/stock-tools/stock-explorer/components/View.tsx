@@ -91,11 +91,18 @@ function StockExplorerDashboard() {
 		inspectPending !== null ||
 		lookupActive;
 
+	const switchWorkstationTab = (next: "screener" | "simulator") => {
+		setWorkstationTab(next);
+		const url = new URL(window.location.href);
+		if (next === "simulator") url.searchParams.set("tab", "simulator");
+		else url.searchParams.delete("tab");
+		window.history.replaceState(null, "", url.pathname + url.search);
+	};
+
 	useEffect(() => {
-		const ticker = new URLSearchParams(window.location.search)
-			.get("q")
-			?.trim()
-			.toUpperCase();
+		const params = new URLSearchParams(window.location.search);
+		if (params.get("tab") === "simulator") setWorkstationTab("simulator");
+		const ticker = params.get("q")?.trim().toUpperCase();
 		if (ticker && /^[A-Z0-9]{1,10}$/.test(ticker)) setLinkedTicker(ticker);
 		const onVisibilityChange = () => {
 			if (document.visibilityState === "visible")
@@ -104,7 +111,7 @@ function StockExplorerDashboard() {
 		document.addEventListener("visibilitychange", onVisibilityChange);
 		return () =>
 			document.removeEventListener("visibilitychange", onVisibilityChange);
-	}, []);
+	}, [setWorkstationTab]);
 
 	useEffect(() => {
 		if (!isScanner) return;
@@ -353,7 +360,7 @@ function StockExplorerDashboard() {
 								aria-controls={`workstation-panel-${tab}`}
 								aria-selected={workstationTab === tab}
 								tabIndex={workstationTab === tab ? 0 : -1}
-								onClick={() => setWorkstationTab(tab)}
+								onClick={() => switchWorkstationTab(tab)}
 								onKeyDown={(event) => {
 									if (
 										!["ArrowLeft", "ArrowRight", "Home", "End"].includes(
@@ -367,7 +374,7 @@ function StockExplorerDashboard() {
 										(event.key !== "End" && tab === "simulator")
 											? "screener"
 											: "simulator";
-									setWorkstationTab(next);
+									switchWorkstationTab(next);
 									document.getElementById(`workstation-tab-${next}`)?.focus();
 								}}
 								className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-blue-700 ${workstationTab === tab ? "bg-slate-100 text-slate-900" : "text-slate-600 hover:bg-slate-50"}`}

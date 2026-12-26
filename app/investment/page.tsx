@@ -11,7 +11,7 @@ import MacroResearchPanel, {
 export const revalidate = 3600;
 
 export const metadata: Metadata = createMetadata({
-	title: "Investment Compass | IHSG & Crypto Market Operating System",
+	title: "Investment Compass",
 	description:
 		"Risk-first investment guidelines and operating framework for IHSG and Crypto. Macro regime analysis, permissions matrix, and execution playbooks.",
 	path: "/investment",
@@ -32,11 +32,38 @@ export default async function InvestmentPage() {
 
 	const jsonLd = {
 		"@context": "https://schema.org",
-		"@type": "WebPage",
-		name: "Investment Compass | IHSG & Crypto Market Operating System",
-		description:
-			"Risk-first investment guidelines and operating framework for IHSG and Crypto. Macro regime analysis, permissions matrix, and execution playbooks.",
-		url: `${SITE.url}/investment`,
+		"@graph": [
+			{
+				"@type": "WebPage",
+				name: "Investment Compass",
+				description:
+					"Risk-first investment guidelines and operating framework for IHSG and Crypto. Macro regime analysis, permissions matrix, and execution playbooks.",
+				url: `${SITE.url}/investment`,
+				dateModified: initialData.fetchedAt,
+				author: {
+					"@type": "Person",
+					name: SITE.name,
+					url: SITE.url,
+				},
+			},
+			{
+				"@type": "BreadcrumbList",
+				itemListElement: [
+					{
+						"@type": "ListItem",
+						position: 1,
+						name: "Home",
+						item: SITE.url,
+					},
+					{
+						"@type": "ListItem",
+						position: 2,
+						name: "Investment Compass",
+						item: `${SITE.url}/investment`,
+					},
+				],
+			},
+		],
 	};
 
 	return (

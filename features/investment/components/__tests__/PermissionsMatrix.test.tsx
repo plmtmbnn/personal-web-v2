@@ -148,4 +148,25 @@ describe("PermissionsMatrix Component", () => {
 		expect(container.textContent).toContain("Correlation guard");
 		expect(container.textContent).toContain("15-20%");
 	});
+
+	it("translates FAVORED and SAFE-HAVEN BID sector gate prefixes", () => {
+		const gatedPermissions: PermissionsMatrixData = {
+			...mockPermissions,
+			ihsgSectorGates: [
+				"FAVORED: Energy & Metals (safe-haven tailwind).",
+				"SAFE-HAVEN BID: Healthcare defensives holding steady.",
+				"STRICT AVOID: Rate-sensitive property developers.",
+			],
+		};
+
+		const { container } = render(
+			<PermissionsMatrix permissions={gatedPermissions} />,
+		);
+
+		expect(container.textContent).toContain("Favored");
+		expect(container.textContent).toContain("Safe-haven bid");
+		expect(container.textContent).toContain("Avoid");
+		expect(container.textContent).not.toContain("FAVORED:");
+		expect(container.textContent).not.toContain("SAFE-HAVEN BID:");
+	});
 });

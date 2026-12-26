@@ -1,5 +1,4 @@
 export type DueDatePreset = "today" | "tomorrow" | "week" | "custom";
-export type ReminderTTL = "day" | "week" | "month";
 
 export interface Reminder {
 	id: string;
@@ -7,5 +6,4 @@ export interface Reminder {
 	createdAt: string;
 	dueDate: string;
 	expiresAt?: string;
-	ttl?: ReminderTTL | string;
 }

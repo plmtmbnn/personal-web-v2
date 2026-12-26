@@ -60,6 +60,10 @@ All AI coding assistants (Antigravity, Claude Code, Cursor, Codex, Gemini) must 
 12. **Crypto Swing Explorer (`crypto-dual-v2`, `/utils/crypto-explorer`)**:
     - `crypto-research.ts` uses nearest confirmed 5-bar swing resistance (`findNearestResistance`, blue-sky only when clear), swing peak-to-trough contractions, session-aligned `ALT/BTC` RS, `slope200Pct >= -0.1`, `close > prevClose` on support reclaims, perp basis overheat veto (`> 0.5%`), basis/OI crowding penalties, and gap-down stop fills (`Math.min(open, stop)`) reusing `CRYPTO_SPOT_FEES` in replay.
     - `crypto-research-store.ts` propagates `forceRefresh` to `fetchBinanceVisionKlines`. `crypto-risk.ts` returns zero size when `maxExposurePct <= 0` and includes `slippagePct / 2` per side in `calculateCryptoPickMetrics`. `crypto-verdict.ts` enforces `MIN_CRYPTO_NET_RR` on full-universe confirmed setups, and `crypto-derivatives.ts` trims `rawSymbol` before `k`-prefix normalization.
+13. **Admin Blog, Quick Reminders, and Root Hero (`/admin/blog`, `/admin/reminders`, `/`)**:
+    - `/admin/blog` and `/admin/blog/editor/[[...id]]` enforce `noIndex: true`, single `<h1>`, Zod input/bulk schemas, `sanitizePostgrestSearch`, CSV formula neutralization (`buildBlogCsv`), SSR table streaming (`colSpan={9}`), and `BlogForm` draft recovery preserving `is_private`.
+    - `/admin/reminders` enforces `noIndex: true`, `smembers` + expired-ID `srem` cleanup excluding `admin:reminder:ids`, per-ID undo timers with rollback/error banner, `Asia/Jakarta`-safe date resolution, `<form>`/`<fieldset>` accessibility, and `error.tsx`.
+    - `/` renders `HomeView` as a pure Server Component with `getImageProps` art-directed backgrounds, `<dt>`-first `<dl>` semantics, `text-4xl! sm:text-5xl! lg:text-6xl!` hero heading, `lg:min-h-[100dvh]` (no clipping), single-brand `<title>`, and `PERSON_SCHEMA` in `RootLayout` over clean `bg-slate-50/80`.
 
 
 <!-- antislop:start -->

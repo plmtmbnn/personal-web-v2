@@ -48,6 +48,7 @@ export function ResearchEvidence({
 	response,
 	loading,
 	error,
+	headingLevel = "h3",
 	onRetry,
 }: {
 	symbol: string;
@@ -55,8 +56,11 @@ export function ResearchEvidence({
 	response: ResearchEvidenceResponse | null;
 	loading: boolean;
 	error: boolean;
+	headingLevel?: "h2" | "h3";
 	onRetry: () => void;
 }) {
+	const SectionHeading = headingLevel;
+	const SubHeading = headingLevel === "h2" ? "h3" : "h4";
 	const item = response?.evidence ?? null;
 	const criteriaEntries = item ? Object.entries(item.criteria) : [];
 	const passedCount = criteriaEntries.filter(
@@ -106,9 +110,9 @@ export function ResearchEvidence({
 		>
 			<div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
 				<div>
-					<h3 className="text-sm font-bold text-slate-900">
+					<SectionHeading className="text-sm font-bold text-slate-900">
 						260-session VCP structure and replay
-					</h3>
+					</SectionHeading>
 					<p className="text-xs text-slate-600">
 						Stage-2 trend template, contraction geometry, and historical
 						outcomes
@@ -258,9 +262,9 @@ export function ResearchEvidence({
 
 					{response.outcomes.length > 0 && (
 						<div className="border-t border-slate-100 pt-3 space-y-1.5">
-							<h4 className="text-xs font-bold text-slate-900">
+							<SubHeading className="text-xs font-bold text-slate-900">
 								Recent breakout outcomes ({response.outcomes.length})
-							</h4>
+							</SubHeading>
 							<p className="text-xs text-slate-600">
 								Forward returns and simulated results depend on available
 								prices. History can omit delisted stocks and corporate actions.

@@ -8,22 +8,23 @@ import {
 	format,
 	parseISO,
 } from "date-fns";
+import { createMetadata } from "@/lib/shared/metadata";
 import { requireAuth } from "@/features/auth/server";
 import TasksView from "@/features/tasks/components/agenda/TasksView";
 import { getTasks } from "@/features/tasks/actions/tasks";
 import { getJakartaDateString } from "@/features/tasks/utils";
 import { completionWeekOffset, isTaskDate } from "@/features/tasks/dates";
 
-export const metadata = {
-	title: "Daily Tasks | Personal Hub",
-	description: "Manage your daily objectives and tracking progress.",
-};
+export const metadata = createMetadata({
+	title: "Daily Objectives",
+	description: "Manage daily priorities and weekly objectives.",
+	path: "/tasks",
+	noIndex: true,
+});
 
 interface PageProps {
 	searchParams: Promise<{
 		date?: string;
-		priority?: string;
-		completed?: string;
 		completed_week_offset?: string;
 	}>;
 }

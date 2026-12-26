@@ -1,18 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import StockDetailDrawer from "../components/analyst/StockDetailDrawer";
+import StockAnalystView from "../components/analyst/StockAnalystView";
 import type { ProcessedStock } from "../types";
 
-const openAddPickModalMock = vi.fn();
-const setSelectedStockMock = vi.fn();
-
-vi.mock("../context/ScreenerContext", () => ({
-	useScreener: () => ({
-		selectedStock: null,
-		setSelectedStock: setSelectedStockMock,
-		openAddPickModal: openAddPickModalMock,
-	}),
-}));
+const simulateTradeMock = vi.fn();
 
 function makeStock(overrides: Partial<ProcessedStock> = {}): ProcessedStock {
 	return {
@@ -60,22 +51,18 @@ function makeStock(overrides: Partial<ProcessedStock> = {}): ProcessedStock {
 		TurnoverTier: "Mega",
 		BidOfferPressure: 60,
 		AvgValuePerTx: 25_333_333,
-		AvgTicketRatio10D: 1.4,
 		NegoRatio: 0,
 		ARALimitPrice: 7200,
-		ARBLimitPrice: 5600,
+		ARBLimitPrice: 4800,
 		ARARisk: "Normal",
 		VWAP: 6080,
 		CloseToVwapPct: 0.33,
-		ForeignParticipationPct: 20,
-		ForeignGrossSharePct: 30,
-		FreeFloatPct: 40,
-		RemarksInfo: {
-			boardCode: "1",
-			isWatchlistFca: false,
-			isAccelerationBoard: false,
-			specialNotations: [],
-		},
+		RVOL: 1.8,
+		ForeignStreakDays: 4,
+		ForeignNet5D: 210_000_000_000,
+		High10D: 6150,
+		Low10D: 5800,
+		Return5D: 4.5,
 		History10D: [
 			{
 				d: "2026-12-10",
@@ -85,7 +72,7 @@ function makeStock(overrides: Partial<ProcessedStock> = {}): ProcessedStock {
 				v: 30_000_000,
 				val: 180_000_000_000,
 				f: 9000,
-				fn: -12_000_000_000,
+				fn: -20_000_000_000,
 			},
 			{
 				d: "2026-12-11",
@@ -102,12 +89,12 @@ function makeStock(overrides: Partial<ProcessedStock> = {}): ProcessedStock {
 	};
 }
 
-describe("StockDetailDrawer", () => {
+describe("StockAnalystView", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
 
-	it("eager-loads 260D VCP research and shows No swing entry when damaged", async () => {
+	it("renders an h1 heading in page layout and shows No swing entry when 260D research is damaged", async () => {
 		const fetchMock = vi.fn(async () => ({
 			ok: true,
 			json: async () => ({
@@ -151,12 +138,37 @@ describe("StockDetailDrawer", () => {
 		vi.stubGlobal("fetch", fetchMock);
 
 		render(
-			<StockDetailDrawer
+			<StockAnalystView
 				stock={makeStock({ StockCode: "DMGD", Opportunity: "Momentum" })}
+				layout="page"
 				stockSession="2026-12-11"
-				onClose={vi.fn()}
+				onSimulateTrade={simulateTradeMock}
+				titleId="page-stock-title"
 			/>,
 		);
+
+		expect(
+			screen.getByRole("heading", { level: 1, name: "DMGD" }),
+		).toBeTruthy();
+		expect(
+			screen.getByRole("heading", {
+				level: 2,
+				name: "Swing verdict and action plan",
+			}),
+		).toBeTruthy();
+		expect(
+			screen.getByRole("heading", {
+				level: 2,
+				name: "260-session VCP structure and replay",
+			}),
+		).toBeTruthy();
+		expect(screen.getByText("Sessions: 2026-12-10 to 2026-12-11")).toBeTruthy();
+		expect(
+			screen.getByRole("link", { name: /Position & DCA Sizer/i }),
+		).toBeTruthy();
+		expect(
+			screen.queryByRole("link", { name: /Open Swing Trade Hub/i }),
+		).toBeNull();
 
 		await waitFor(() => {
 			expect(screen.getByText("Close is below falling SMA200.")).toBeTruthy();
@@ -168,7 +180,6 @@ describe("StockDetailDrawer", () => {
 		expect(screen.getAllByText("No swing entry").length).toBeGreaterThanOrEqual(
 			1,
 		);
-		expect(screen.queryByText("TACTICAL BUY")).toBeNull();
 		expect(
 			screen.getByRole("button", { name: /Simulate custom trade/i }),
 		).toBeTruthy();
@@ -192,8 +203,9 @@ describe("StockDetailDrawer", () => {
 		);
 
 		render(
-			<StockDetailDrawer
+			<StockAnalystView
 				stock={makeStock({ StockCode: "DEVX", Close: 6050 })}
+				layout="page"
 				stockSession="2026-12-11"
 				swingCandidate={{
 					symbol: "DEVX",
@@ -206,16 +218,16 @@ describe("StockDetailDrawer", () => {
 					distanceToPivotPct: 0.83,
 					foreignNet5d: 120_000_000_000,
 				}}
-				onClose={vi.fn()}
+				onSimulateTrade={simulateTradeMock}
+				titleId="page-stock-title"
 			/>,
 		);
 
 		expect(screen.getByText("Developing VCP base")).toBeTruthy();
-		// 6100 + 3 * (6100 - 5900) = 6700 (valid 25-rupiah tick)
 		expect(screen.getByText("Rp 6.700")).toBeTruthy();
 
 		fireEvent.click(screen.getByRole("button", { name: /Plan in simulator/i }));
-		expect(openAddPickModalMock).toHaveBeenCalledWith(
+		expect(simulateTradeMock).toHaveBeenCalledWith(
 			expect.objectContaining({
 				StockCode: "DEVX",
 				TradePlan: expect.objectContaining({
@@ -223,7 +235,6 @@ describe("StockDetailDrawer", () => {
 					entryHigh: 6100,
 					stopLoss: 5900,
 					target1: 6700,
-					// Gross 3.0R shrinks to 1.91R net after 1-tick slippage per leg + 0.40% IDX fees.
 					isTradableSetup: false,
 					avoidReason: "Projected fee-adjusted Net R is below 2.0R.",
 				}),
@@ -258,7 +269,7 @@ describe("StockDetailDrawer", () => {
 		);
 
 		render(
-			<StockDetailDrawer
+			<StockAnalystView
 				stock={makeStock({
 					StockCode: "FCAX",
 					Remarks: "--MO1SD2F70300A121-----------X",
@@ -269,8 +280,10 @@ describe("StockDetailDrawer", () => {
 						specialNotations: ["X"],
 					},
 				})}
+				layout="page"
 				stockSession="2026-12-11"
-				onClose={vi.fn()}
+				onSimulateTrade={simulateTradeMock}
+				titleId="page-stock-title"
 			/>,
 		);
 
@@ -291,7 +304,7 @@ describe("StockDetailDrawer", () => {
 		});
 	});
 
-	it("allows searching and switching stocks and links to the standalone ticker page", async () => {
+	it("allows searching and switching stocks via StockSwitcher", () => {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () => ({
@@ -313,18 +326,15 @@ describe("StockDetailDrawer", () => {
 		});
 
 		render(
-			<StockDetailDrawer
+			<StockAnalystView
 				stock={bmri}
+				layout="page"
 				availableStocks={[bmri, bbca]}
 				onSelectStock={onSelectStock}
-				onClose={vi.fn()}
+				onSimulateTrade={simulateTradeMock}
+				titleId="page-stock-title"
 			/>,
 		);
-
-		const pageLink = screen.getByRole("link", {
-			name: "Open BMRI full page",
-		});
-		expect(pageLink.getAttribute("href")).toBe("/utils/stock-explorer/BMRI");
 
 		const searchInput = screen.getByRole("combobox", {
 			name: "Search and switch stock",

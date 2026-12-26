@@ -13,13 +13,44 @@ export type ActionResponse<T = any> = {
 	error?: any;
 };
 
+import { isSafeImageUrl, sanitizePostgrestSearch } from "@/features/blog/utils";
 import { slugify } from "./utils/slugify";
 
+const uuidSchema = z.string().uuid();
+const idsSchema = z.array(uuidSchema).min(1).max(100);
+const categorySchema = z.string().trim().min(1).max(60);
+
 const blogMetadataSchema = z.strictObject({
-	category: z.string().trim().min(1).max(120).optional(),
+	category: categorySchema.optional(),
 	published: z.boolean().optional(),
 	is_headline: z.boolean().optional(),
 	is_private: z.boolean().optional(),
+});
+
+const saveBlogSchema = z.object({
+	id: uuidSchema.optional(),
+	title: z.string().trim().min(1, "Title is required").max(200),
+	slug: z.string().trim().max(200).optional(),
+	description: z.string().trim().max(500).optional().default(""),
+	content: z.string().optional().default(""),
+	date: z
+		.string()
+		.regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD format")
+		.optional()
+		.or(z.literal("")),
+	published: z.boolean().optional().default(false),
+	category: categorySchema.optional().default("General"),
+	image_url: z
+		.string()
+		.trim()
+		.max(1000)
+		.refine((val) => val === "" || isSafeImageUrl(val), {
+			message: "Cover image URL must use https:// or a site-relative path",
+		})
+		.nullable()
+		.optional(),
+	is_headline: z.boolean().optional().default(false),
+	is_private: z.boolean().optional().default(false),
 });
 
 /**
@@ -51,12 +82,19 @@ export async function getBlogsAdmin(
 		limit = 5,
 	} = params;
 
+	const safePage = Number.isFinite(page) ? Math.max(1, Math.trunc(page)) : 1;
+	const safeLimit = Number.isFinite(limit)
+		? Math.min(50, Math.max(1, Math.trunc(limit)))
+		: 5;
+	const safeSearch = sanitizePostgrestSearch(search);
+
 	const supabase = await createClient();
 	let query = supabase.from("blogs").select("*", { count: "exact" });
 
-	// Filtering by search
-	if (search) {
-		query = query.or(`title.ilike.%${search}%,description.ilike.%${search}%`);
+	if (safeSearch) {
+		query = query.or(
+			`title.ilike.%${safeSearch}%,description.ilike.%${safeSearch}%`,
+		);
 	}
 
 	// Filtering by status
@@ -80,26 +118,33 @@ export async function getBlogsAdmin(
 	query = query.order("created_at", { ascending: sort === "oldest" });
 
 	// Pagination
-	const from = (page - 1) * limit;
-	const to = from + limit - 1;
+	const from = (safePage - 1) * safeLimit;
+	const to = from + safeLimit - 1;
 	query = query.range(from, to);
 
 	const { data, error, count } = await query;
 
 	if (error) {
 		console.error("Error fetching admin blogs:", error);
-		return { blogs: [], totalCount: 0 };
+		throw new Error("Failed to load blog entries");
 	}
 
 	return {
-		blogs: data as Blog[],
+		blogs: (data || []) as Blog[],
 		totalCount: count || 0,
 	};
 }
 
-/**
- * Update specific blog metadata fields (category, is_headline, etc.)
- */
+function revalidateBlogPaths(slugs: (string | null | undefined)[]) {
+	revalidatePath("/admin");
+	revalidatePath("/blog");
+	revalidatePath("/admin/blog");
+	revalidatePath("/sitemap.xml");
+	for (const slug of new Set(slugs.filter((s): s is string => Boolean(s)))) {
+		revalidatePath(`/blog/${slug}`);
+	}
+}
+
 export async function updateBlogMetadata(
 	id: string,
 	updates: Partial<Blog>,
@@ -109,6 +154,10 @@ export async function updateBlogMetadata(
 		return { success: false, message: "Unauthorized" };
 	}
 
+	if (!uuidSchema.safeParse(id).success) {
+		return { success: false, message: "Invalid blog ID" };
+	}
+
 	const parsed = blogMetadataSchema.safeParse(updates);
 	if (!parsed.success || Object.keys(parsed.data).length === 0) {
 		return { success: false, message: "Invalid blog metadata" };
@@ -116,22 +165,23 @@ export async function updateBlogMetadata(
 	const supabase = await createClient();
 
 	try {
-		const { error } = await supabase
+		const { data, error } = await supabase
 			.from("blogs")
 			.update(parsed.data)
-			.eq("id", id);
+			.eq("id", id)
+			.select("slug")
+			.single();
 
 		if (error) {
 			console.error("Supabase error updating blog metadata:", error);
-			return { success: false, message: error.message };
+			return { success: false, message: "Failed to update blog metadata" };
 		}
 
-		revalidatePath("/blog");
-		revalidatePath("/admin/blog");
+		revalidateBlogPaths([data?.slug]);
 
 		return { success: true, message: "Updated successfully" };
-	} catch (error: any) {
-		return { success: false, message: error.message || "An error occurred" };
+	} catch {
+		return { success: false, message: "An error occurred" };
 	}
 }
 
@@ -156,37 +206,50 @@ export async function saveBlog(
 		return { success: false, message: "Unauthorized" };
 	}
 
-	const supabase = await createClient();
+	const parsed = saveBlogSchema.safeParse(formData);
+	if (!parsed.success) {
+		return {
+			success: false,
+			message: parsed.error.issues[0]?.message || "Invalid blog payload",
+		};
+	}
 
-	const title = formData.title || "Untitled Blog";
-	const slug = formData.slug || slugify(title);
+	const supabase = await createClient();
+	const v = parsed.data;
+	const slug = slugify(v.slug || v.title) || `post-${Date.now()}`;
 
 	const blogData = {
-		title,
+		title: v.title,
 		slug,
-		description: formData.description || "",
-		content: formData.content || "",
-		date: formData.date || new Date().toISOString().split("T")[0],
-		published: formData.published ?? false,
-		category: formData.category || "General",
-		image_url: formData.image_url || null,
-		is_headline: formData.is_headline ?? false,
-		is_private: formData.is_private ?? false,
+		description: v.description,
+		content: v.content,
+		date: v.date || new Date().toISOString().split("T")[0],
+		published: v.published,
+		category: v.category,
+		image_url: v.image_url || null,
+		is_headline: v.is_headline,
+		is_private: v.is_private,
 	};
 
 	try {
 		let result = null;
+		let previousSlug: string | undefined;
 
-		if (formData.id) {
-			// Update existing
+		if (v.id) {
+			const { data: existing } = await supabase
+				.from("blogs")
+				.select("slug")
+				.eq("id", v.id)
+				.single();
+			previousSlug = existing?.slug;
+
 			result = await supabase
 				.from("blogs")
 				.update(blogData)
-				.eq("id", formData.id)
+				.eq("id", v.id)
 				.select()
 				.single();
 		} else {
-			// Create new
 			result = await supabase
 				.from("blogs")
 				.insert([blogData])
@@ -196,61 +259,65 @@ export async function saveBlog(
 
 		if (result.error) {
 			console.error("Supabase error saving blog:", result.error);
+			const message =
+				result.error.code === "23505"
+					? "A blog post with this permalink already exists."
+					: "Failed to save blog post.";
 			return {
 				success: false,
-				message: result.error.message,
-				error: result.error,
+				message,
 			};
 		}
 
-		revalidatePath("/blog");
-		revalidatePath("/admin/blog");
-		revalidatePath(`/blog/${slug}`);
+		revalidateBlogPaths([slug, previousSlug]);
 
 		return {
 			success: true,
-			message: formData.id
-				? "Blog updated successfully"
-				: "Blog created successfully",
+			message: v.id ? "Blog updated successfully" : "Blog created successfully",
 			data: result.data as Blog,
 		};
-	} catch (error: any) {
+	} catch (error) {
 		console.error("Unexpected error saving blog:", error);
 		return {
 			success: false,
-			message: error.message || "An unexpected error occurred",
+			message: "An unexpected error occurred",
 		};
 	}
 }
 
-/**
- * Delete a blog post by ID.
- */
 export async function deleteBlog(id: string): Promise<ActionResponse> {
 	const isAdmin = await checkAdmin();
 	if (!isAdmin) {
 		return { success: false, message: "Unauthorized" };
 	}
 
+	if (!uuidSchema.safeParse(id).success) {
+		return { success: false, message: "Invalid blog ID" };
+	}
+
 	const supabase = await createClient();
 
 	try {
-		const { error } = await supabase.from("blogs").delete().eq("id", id);
+		const { data, error } = await supabase
+			.from("blogs")
+			.delete()
+			.eq("id", id)
+			.select("slug")
+			.single();
 
 		if (error) {
 			console.error("Supabase error deleting blog:", error);
-			return { success: false, message: error.message, error };
+			return { success: false, message: "Failed to delete blog post" };
 		}
 
-		revalidatePath("/blog");
-		revalidatePath("/admin/blog");
+		revalidateBlogPaths([data?.slug]);
 
 		return { success: true, message: "Blog deleted successfully" };
-	} catch (error: any) {
+	} catch (error) {
 		console.error("Unexpected error deleting blog:", error);
 		return {
 			success: false,
-			message: error.message || "An unexpected error occurred",
+			message: "An unexpected error occurred",
 		};
 	}
 }
@@ -300,58 +367,64 @@ export async function bulkToggleStatus(
 	const isAdmin = await checkAdmin();
 	if (!isAdmin) return { success: false, message: "Unauthorized" };
 
-	if (!ids.length) return { success: false, message: "No IDs provided" };
+	const parsedIds = idsSchema.safeParse(ids);
+	if (!parsedIds.success) {
+		return { success: false, message: "Invalid blog selection" };
+	}
 
 	const supabase = await createClient();
 
 	try {
-		const { error } = await supabase
+		const { data, error } = await supabase
 			.from("blogs")
 			.update({ published: publish })
-			.in("id", ids);
+			.in("id", parsedIds.data)
+			.select("slug");
 
-		if (error) return { success: false, message: error.message };
+		if (error) return { success: false, message: "Failed to update posts" };
 
-		revalidatePath("/blog");
-		revalidatePath("/admin/blog");
+		revalidateBlogPaths((data || []).map((row) => row.slug));
 
 		return {
 			success: true,
-			message: `${ids.length} post(s) ${publish ? "published" : "unpublished"}.`,
+			message: `${parsedIds.data.length} post(s) ${publish ? "published" : "unpublished"}.`,
 		};
-	} catch (error: any) {
-		return { success: false, message: error.message || "Unexpected error" };
+	} catch {
+		return { success: false, message: "Unexpected error" };
 	}
 }
 
-/**
- * Bulk delete a set of blog posts by ID.
- */
 export async function bulkDeleteBlogs(ids: string[]): Promise<ActionResponse> {
 	const isAdmin = await checkAdmin();
 	if (!isAdmin) return { success: false, message: "Unauthorized" };
 
-	if (!ids.length) return { success: false, message: "No IDs provided" };
+	const parsedIds = idsSchema.safeParse(ids);
+	if (!parsedIds.success) {
+		return { success: false, message: "Invalid blog selection" };
+	}
 
 	const supabase = await createClient();
 
 	try {
-		const { error } = await supabase.from("blogs").delete().in("id", ids);
+		const { data, error } = await supabase
+			.from("blogs")
+			.delete()
+			.in("id", parsedIds.data)
+			.select("slug");
 
-		if (error) return { success: false, message: error.message };
+		if (error) return { success: false, message: "Failed to delete posts" };
 
-		revalidatePath("/blog");
-		revalidatePath("/admin/blog");
+		revalidateBlogPaths((data || []).map((row) => row.slug));
 
-		return { success: true, message: `${ids.length} post(s) deleted.` };
-	} catch (error: any) {
-		return { success: false, message: error.message || "Unexpected error" };
+		return {
+			success: true,
+			message: `${parsedIds.data.length} post(s) deleted.`,
+		};
+	} catch {
+		return { success: false, message: "Unexpected error" };
 	}
 }
 
-/**
- * Bulk update the category for a set of blog posts.
- */
 export async function bulkUpdateCategory(
 	ids: string[],
 	category: string,
@@ -359,26 +432,31 @@ export async function bulkUpdateCategory(
 	const isAdmin = await checkAdmin();
 	if (!isAdmin) return { success: false, message: "Unauthorized" };
 
-	if (!ids.length) return { success: false, message: "No IDs provided" };
+	const parsedIds = idsSchema.safeParse(ids);
+	const parsedCategory = categorySchema.safeParse(category);
+	if (!parsedIds.success || !parsedCategory.success) {
+		return { success: false, message: "Invalid selection or category" };
+	}
 
 	const supabase = await createClient();
 
 	try {
-		const { error } = await supabase
+		const { data, error } = await supabase
 			.from("blogs")
-			.update({ category })
-			.in("id", ids);
+			.update({ category: parsedCategory.data })
+			.in("id", parsedIds.data)
+			.select("slug");
 
-		if (error) return { success: false, message: error.message };
+		if (error)
+			return { success: false, message: "Failed to update categories" };
 
-		revalidatePath("/blog");
-		revalidatePath("/admin/blog");
+		revalidateBlogPaths((data || []).map((row) => row.slug));
 
 		return {
 			success: true,
-			message: `${ids.length} post(s) moved to "${category}".`,
+			message: `${parsedIds.data.length} post(s) moved to "${parsedCategory.data}".`,
 		};
-	} catch (error: any) {
-		return { success: false, message: error.message || "Unexpected error" };
+	} catch {
+		return { success: false, message: "Unexpected error" };
 	}
 }

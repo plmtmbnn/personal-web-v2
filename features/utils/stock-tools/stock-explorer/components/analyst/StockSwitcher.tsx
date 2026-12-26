@@ -103,6 +103,11 @@ export default function StockSwitcher({
 		}
 	};
 
+	const activeOptionId =
+		open && matches[activeIndex]
+			? `stock-switcher-option-${matches[activeIndex].StockCode}`
+			: undefined;
+
 	return (
 		<div ref={containerRef} className="relative flex items-center gap-1.5">
 			<div className="relative flex-1 min-w-0">
@@ -122,19 +127,22 @@ export default function StockSwitcher({
 					placeholder={`Switch stock (${currentTicker})`}
 					aria-label="Search and switch stock"
 					aria-expanded={open}
+					aria-controls="stock-switcher-listbox"
+					aria-activedescendant={activeOptionId}
 					aria-autocomplete="list"
 					role="combobox"
-					className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+					className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-base sm:text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20"
 				/>
 
 				{open && (
 					<div
+						id="stock-switcher-listbox"
 						role="listbox"
 						aria-label="Matching stocks"
 						className="absolute left-0 right-0 top-[calc(100%+6px)] z-30 max-h-72 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl"
 					>
 						{matches.length === 0 ? (
-							<p className="px-3 py-2.5 text-xs text-slate-500">
+							<p className="px-3 py-2.5 text-xs text-slate-600">
 								No matching IDX ticker found.
 							</p>
 						) : (
@@ -145,6 +153,7 @@ export default function StockSwitcher({
 								return (
 									<button
 										key={item.StockCode}
+										id={`stock-switcher-option-${item.StockCode}`}
 										type="button"
 										role="option"
 										aria-selected={isCurrent}
@@ -159,7 +168,7 @@ export default function StockSwitcher({
 											<span className="text-xs font-bold text-slate-900">
 												{item.StockCode}
 											</span>
-											<span className="ml-2 text-xs text-slate-500 truncate">
+											<span className="ml-2 text-xs text-slate-600 truncate">
 												{item.StockName}
 											</span>
 										</div>

@@ -334,4 +334,63 @@ describe("ScenarioSandbox Component", () => {
 
 		expect(container.textContent).toContain("7,654");
 	});
+
+	it("redacts NFCI numeric values when redactNfci is true and syncs unmodified defaults on refresh", () => {
+		const dataWithNfci: InvestmentCompassData = {
+			...mockData,
+			markets: {
+				...mockData.markets,
+				macro: {
+					...mockData.markets.macro,
+					NFCI: {
+						id: "NFCI",
+						name: "NFCI",
+						frequency: "W",
+						units: "Index",
+						data: [
+							{ date: "2026-11-24", value: -0.35 },
+							{ date: "2026-12-01", value: -0.42 },
+						],
+					},
+				},
+			},
+		};
+
+		const { container, rerender } = render(
+			<ScenarioSandbox
+				data={dataWithNfci}
+				liveOutput={mockLiveOutput}
+				initialOpen={true}
+				redactNfci={true}
+			/>,
+		);
+
+		expect(container.textContent).not.toContain("-0.42");
+
+		const updatedData: InvestmentCompassData = {
+			...dataWithNfci,
+			markets: {
+				...dataWithNfci.markets,
+				quotes: {
+					...dataWithNfci.markets.quotes,
+					DXY: {
+						...dataWithNfci.markets.quotes.DXY,
+						last: 105.2,
+					},
+				},
+			},
+		};
+
+		rerender(
+			<ScenarioSandbox
+				data={updatedData}
+				liveOutput={mockLiveOutput}
+				initialOpen={true}
+				redactNfci={true}
+			/>,
+		);
+
+		expect(container.textContent).toContain("105.2");
+		expect(container.textContent).toContain("Current data");
+	});
 });

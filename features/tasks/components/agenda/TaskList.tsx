@@ -47,6 +47,7 @@ interface TaskListProps {
 	todayTasks: Task[];
 	upcomingTasks: Task[];
 	completedTasks: Task[];
+	cancelledTasks?: Task[];
 }
 
 interface TaskBuckets {
@@ -94,6 +95,7 @@ export default function TaskList({
 	todayTasks,
 	upcomingTasks,
 	completedTasks,
+	cancelledTasks = [],
 }: TaskListProps) {
 	const router = useRouter();
 	const day = useTaskDay();
@@ -415,15 +417,15 @@ export default function TaskList({
 								</div>
 								<div>
 									<div className="flex items-center gap-2">
-										<h3 className="text-xl font-black text-rose-950 uppercase tracking-tight leading-tight">
+										<h3 className="text-xl font-bold text-rose-950 uppercase tracking-tight leading-tight">
 											Overdue Tasks
 										</h3>
-										<span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-rose-100 text-rose-700 border border-rose-200">
+										<span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-rose-100 text-rose-800 border border-rose-200">
 											{displayOverdueTasks.length}{" "}
 											{displayOverdueTasks.length === 1 ? "task" : "tasks"}
 										</span>
 									</div>
-									<p className="text-[10px] font-bold text-rose-500 uppercase tracking-widest mt-0.5">
+									<p className="text-[11px] font-semibold text-rose-700 uppercase tracking-wider mt-0.5">
 										Action required to resolve backlog
 									</p>
 								</div>
@@ -455,16 +457,16 @@ export default function TaskList({
 							</div>
 							<div>
 								<div className="flex items-center gap-2">
-									<h3 className="text-xl font-black text-slate-900 uppercase tracking-tight leading-tight">
+									<h3 className="text-xl font-bold text-slate-900 uppercase tracking-tight leading-tight">
 										Focus (Today)
 									</h3>
-									<span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-orange-50 text-orange-600 border border-orange-200/60">
+									<span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-orange-50 text-orange-700 border border-orange-200/60">
 										{displayTodayTasks.length}{" "}
 										{displayTodayTasks.length === 1 ? "task" : "tasks"}
 									</span>
 								</div>
-								<p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
-									High-priority execution
+								<p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider mt-0.5">
+									Today&apos;s priorities
 								</p>
 							</div>
 						</div>
@@ -524,16 +526,16 @@ export default function TaskList({
 							</div>
 							<div>
 								<div className="flex items-center gap-2">
-									<h3 className="text-xl font-black text-slate-900 uppercase tracking-tight leading-tight">
-										Upcoming Awareness
+									<h3 className="text-xl font-bold text-slate-900 uppercase tracking-tight leading-tight">
+										Upcoming
 									</h3>
-									<span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-600 border border-indigo-200/60">
+									<span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200/60">
 										{displayUpcomingTasks.length}{" "}
 										{displayUpcomingTasks.length === 1 ? "task" : "tasks"}
 									</span>
 								</div>
-								<p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
-									Strategic foresight
+								<p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider mt-0.5">
+									Scheduled milestones
 								</p>
 							</div>
 						</div>
@@ -542,33 +544,36 @@ export default function TaskList({
 						<div className="flex items-center gap-1 bg-slate-50 p-1 rounded-xl border border-slate-200/80">
 							<button
 								type="button"
+								aria-pressed={upcomingRange === "week"}
 								onClick={() => setUpcomingRange("week")}
-								className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+								className={`min-h-11 px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
 									upcomingRange === "week"
 										? "bg-white text-slate-900 shadow-xs border border-slate-200/80"
-										: "text-slate-500 hover:text-slate-900"
+										: "text-slate-600 hover:text-slate-900"
 								}`}
 							>
 								7 Days
 							</button>
 							<button
 								type="button"
+								aria-pressed={upcomingRange === "month"}
 								onClick={() => setUpcomingRange("month")}
-								className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+								className={`min-h-11 px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
 									upcomingRange === "month"
 										? "bg-white text-slate-900 shadow-xs border border-slate-200/80"
-										: "text-slate-500 hover:text-slate-900"
+										: "text-slate-600 hover:text-slate-900"
 								}`}
 							>
 								1 Month
 							</button>
 							<button
 								type="button"
+								aria-pressed={upcomingRange === "all"}
 								onClick={() => setUpcomingRange("all")}
-								className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+								className={`min-h-11 px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
 									upcomingRange === "all"
 										? "bg-white text-slate-900 shadow-xs border border-slate-200/80"
-										: "text-slate-500 hover:text-slate-900"
+										: "text-slate-600 hover:text-slate-900"
 								}`}
 							>
 								All
@@ -606,13 +611,15 @@ export default function TaskList({
 									))
 								) : (
 									<div className="text-center py-14 bg-slate-50/70 border border-slate-200 rounded-[2rem] border-dashed p-6">
-										<Inbox className="w-10 h-10 text-slate-300 mx-auto mb-2.5 opacity-40" />
-										<p className="text-xs text-slate-500 font-bold uppercase tracking-[0.15em]">
-											No upcoming objectives detected
+										<Inbox
+											className="w-10 h-10 text-slate-400 mx-auto mb-2.5"
+											aria-hidden="true"
+										/>
+										<p className="text-xs text-slate-700 font-bold uppercase tracking-wider">
+											No upcoming tasks scheduled
 										</p>
-										<p className="text-[11px] text-slate-400 font-medium mt-1">
-											Schedule future milestones to keep track of strategic
-											goals.
+										<p className="text-xs text-slate-600 font-medium mt-1">
+											Add due dates to plan upcoming work.
 										</p>
 									</div>
 								)}
@@ -634,15 +641,15 @@ export default function TaskList({
 							</div>
 							<div>
 								<div className="flex items-center gap-2">
-									<h3 className="text-xl font-black text-slate-900 uppercase tracking-tight leading-tight">
+									<h3 className="text-xl font-bold text-slate-900 uppercase tracking-tight leading-tight">
 										Completed Tasks
 									</h3>
-									<span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-600 border border-emerald-200/60">
+									<span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200/60">
 										{displayCompletedTasks.length}{" "}
 										{displayCompletedTasks.length === 1 ? "task" : "tasks"}
 									</span>
 								</div>
-								<p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
+								<p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider mt-0.5">
 									Execution History
 								</p>
 							</div>
@@ -653,12 +660,15 @@ export default function TaskList({
 							<button
 								type="button"
 								onClick={() => setCompletedWeekOffset(completedWeekOffset - 1)}
-								className="p-1 hover:bg-white rounded-lg text-slate-500 hover:text-slate-900 transition-colors cursor-pointer active:scale-90"
+								className="min-w-11 min-h-11 inline-flex items-center justify-center hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
 								aria-label="Previous week"
 							>
-								<ChevronLeft className="w-4 h-4 stroke-[2.5]" />
+								<ChevronLeft
+									className="w-4 h-4 stroke-[2.5]"
+									aria-hidden="true"
+								/>
 							</button>
-							<span className="text-[10px] font-black uppercase tracking-wider text-slate-700 px-1 min-w-[90px] text-center">
+							<span className="text-[11px] font-bold uppercase tracking-wider text-slate-700 px-1 min-w-[90px] text-center">
 								{format(selectedWeekStart, "dd MMM")} -{" "}
 								{format(selectedWeekEnd, "dd MMM")}
 							</span>
@@ -666,10 +676,13 @@ export default function TaskList({
 								type="button"
 								onClick={() => setCompletedWeekOffset(completedWeekOffset + 1)}
 								disabled={completedWeekOffset >= 0}
-								className="p-1 hover:bg-white rounded-lg text-slate-500 hover:text-slate-900 transition-colors cursor-pointer disabled:opacity-30 disabled:hover:bg-transparent active:scale-90"
+								className="min-w-11 min-h-11 inline-flex items-center justify-center hover:bg-white rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer disabled:opacity-30 disabled:hover:bg-transparent active:scale-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
 								aria-label="Next week"
 							>
-								<ChevronRight className="w-4 h-4 stroke-[2.5]" />
+								<ChevronRight
+									className="w-4 h-4 stroke-[2.5]"
+									aria-hidden="true"
+								/>
 							</button>
 						</div>
 					</div>
@@ -688,14 +701,45 @@ export default function TaskList({
 							))
 						) : (
 							<div className="text-center py-16 bg-slate-50 border border-slate-200 rounded-[2.5rem] border-dashed">
-								<CheckCircle2 className="w-10 h-10 text-slate-300 mx-auto mb-3 opacity-30" />
-								<p className="text-xs text-slate-400 font-bold uppercase tracking-[0.2em]">
+								<CheckCircle2
+									className="w-10 h-10 text-slate-400 mx-auto mb-3"
+									aria-hidden="true"
+								/>
+								<p className="text-xs text-slate-600 font-bold uppercase tracking-wider">
 									No completed tasks found in this range.
 								</p>
 							</div>
 						)}
 					</div>
 				</section>
+
+				{cancelledTasks.length > 0 && (
+					<section
+						id="cancelled-section"
+						className="pt-4 border-t border-slate-100"
+					>
+						<div className="flex items-center gap-2 mb-4">
+							<h3 className="text-lg font-bold text-slate-900 uppercase tracking-tight">
+								Cancelled Tasks
+							</h3>
+							<span className="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
+								{cancelledTasks.length}
+							</span>
+						</div>
+						<div className="space-y-3">
+							{cancelledTasks.map((task: Task, index: number) => (
+								<TaskItem
+									key={task.id}
+									task={task}
+									index={index}
+									onUpdate={handleUpdate}
+									onDelete={handleDeleteRequest}
+									onArchive={handleArchive}
+								/>
+							))}
+						</div>
+					</section>
+				)}
 			</div>
 		</DragDropContext>
 	);

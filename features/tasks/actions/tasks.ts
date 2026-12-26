@@ -121,11 +121,12 @@ export async function getTasks(options?: {
  */
 export async function getSubtasks(parentId: string): Promise<Task[]> {
 	if (!(await checkAdmin())) return [];
+	const validParentId = taskIdSchema.parse(parentId);
 
 	const { data, error } = await (await createAdminClient())
 		.from("tasks")
 		.select("*")
-		.eq("parent_id", parentId)
+		.eq("parent_id", validParentId)
 		.order("position", { ascending: true })
 		.order("created_at", { ascending: true });
 
@@ -317,13 +318,6 @@ export async function addBatchTasks(
 	return data as Task[];
 }
 
-/**
- * Update task status.
- */
-export async function updateTaskStatus(taskId: string, status: TaskStatus) {
-	await updateTask(taskId, { status });
-}
-
 export async function updateTask(taskId: string, updates: Partial<Task>) {
 	await requireTasksAdmin();
 	taskIdSchema.parse(taskId);
@@ -508,11 +502,12 @@ export async function removeTaskDependency(
  */
 export async function getTaskDependencies(taskId: string): Promise<Task[]> {
 	if (!(await checkAdmin())) return [];
+	const validTaskId = taskIdSchema.parse(taskId);
 
 	const { data: deps, error } = await (await createAdminClient())
 		.from("task_dependencies")
 		.select("depends_on")
-		.eq("task_id", taskId);
+		.eq("task_id", validTaskId);
 
 	if (error || !deps || deps.length === 0) return [];
 

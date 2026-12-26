@@ -6,6 +6,7 @@ import {
 	X,
 	ExternalLink,
 	BookmarkPlus,
+	Calculator,
 	Target,
 	ShieldAlert,
 	BarChart3,
@@ -77,13 +78,15 @@ function formatCompassContext(
 export interface StockAnalystViewProps {
 	stock: ProcessedStock;
 	layout: "drawer" | "page";
+	isAdmin?: boolean;
 	availableStocks?: ProcessedStock[];
 	stockSession?: string | null;
 	swingCandidate?: SwingCandidate | DevelopingCandidate | null;
+	initialResearch?: ResearchEvidenceResponse | null;
 	compassCondition?: SwingCompassCondition | null;
 	compassBridge?: CompassBridgeSummary | null;
 	onSelectStock?: (stock: ProcessedStock) => void;
-	onSimulateTrade: (stockWithPlan: ProcessedStock) => void;
+	onSimulateTrade?: (stockWithPlan: ProcessedStock) => void;
 	onClose?: () => void;
 	closeButtonRef?: React.RefObject<HTMLButtonElement | null>;
 	titleId?: string;
@@ -92,9 +95,11 @@ export interface StockAnalystViewProps {
 export default function StockAnalystView({
 	stock,
 	layout,
+	isAdmin = false,
 	availableStocks = [],
 	stockSession = null,
 	swingCandidate = null,
+	initialResearch = null,
 	compassCondition = null,
 	compassBridge = null,
 	onSelectStock,
@@ -107,7 +112,7 @@ export default function StockAnalystView({
 
 	const [researchResponse, setResearchResponse] =
 		useState<ResearchEvidenceResponse | null>(
-			() => researchSessionCache.get(ticker) ?? null,
+			() => researchSessionCache.get(ticker) ?? initialResearch ?? null,
 		);
 	const [researchLoading, setResearchLoading] = useState(false);
 	const [researchError, setResearchError] = useState(false);
@@ -119,6 +124,13 @@ export default function StockAnalystView({
 	}, [ticker]);
 
 	useEffect(() => {
+		if (initialResearch && retryToken === 0) {
+			researchSessionCache.set(ticker, initialResearch);
+			setResearchResponse(initialResearch);
+			setResearchLoading(false);
+			setResearchError(false);
+			return;
+		}
 		const cached = researchSessionCache.get(ticker);
 		if (cached && retryToken === 0) {
 			setResearchResponse(cached);
@@ -199,17 +211,21 @@ export default function StockAnalystView({
 
 	const isPage = layout === "page";
 
+	const Heading = isPage ? "h1" : "h2";
+	const SectionHeading = isPage ? "h2" : "h3";
+	const SubHeading = isPage ? "h3" : "h4";
+
 	const headerContent = (
 		<div className="space-y-3">
 			<div className="flex flex-wrap items-start justify-between gap-3">
 				<div className="min-w-0 space-y-1">
 					<div className="flex items-center gap-2 flex-wrap">
-						<h2
+						<Heading
 							id={titleId}
 							className="text-2xl font-bold text-slate-900 tracking-tight"
 						>
 							{stock.StockCode}
-						</h2>
+						</Heading>
 						<span
 							className={`px-2 py-0.5 rounded-lg text-xs font-bold tabular-nums border ${
 								stock.ChangePct > 0
@@ -256,27 +272,29 @@ export default function StockAnalystView({
 				</div>
 
 				<div className="flex flex-wrap items-center gap-1.5 shrink-0">
-					<button
-						type="button"
-						onClick={() =>
-							onSimulateTrade({
-								...stock,
-								TradePlan: verdict.simulatorPlan,
-							})
-						}
-						className={
-							verdict.posture === "no_entry"
-								? "inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-blue-700 cursor-pointer"
-								: "inline-flex min-h-11 items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 cursor-pointer"
-						}
-					>
-						<BookmarkPlus aria-hidden="true" className="size-4" />
-						<span>
-							{verdict.posture === "no_entry"
-								? "Simulate custom trade"
-								: "Plan in simulator"}
-						</span>
-					</button>
+					{onSimulateTrade && (
+						<button
+							type="button"
+							onClick={() =>
+								onSimulateTrade({
+									...stock,
+									TradePlan: verdict.simulatorPlan,
+								})
+							}
+							className={
+								verdict.posture === "no_entry"
+									? "inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-blue-700 cursor-pointer"
+									: "inline-flex min-h-11 items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 cursor-pointer"
+							}
+						>
+							<BookmarkPlus aria-hidden="true" className="size-4" />
+							<span>
+								{verdict.posture === "no_entry"
+									? "Simulate custom trade"
+									: "Plan in simulator"}
+							</span>
+						</button>
+					)}
 					{!isPage && (
 						<Link
 							href={`/utils/stock-explorer/${encodeURIComponent(stock.StockCode)}`}
@@ -321,9 +339,9 @@ export default function StockAnalystView({
 						<Compass aria-hidden="true" className="size-4" />
 					</div>
 					<div>
-						<h3 className="text-sm font-bold text-slate-900">
+						<SectionHeading className="text-sm font-bold text-slate-900">
 							Swing verdict and action plan
-						</h3>
+						</SectionHeading>
 						<p className="text-xs text-slate-600">
 							{showVerdictSkeleton
 								? "Checking 260-session VCP research..."
@@ -470,7 +488,7 @@ export default function StockAnalystView({
 					{verdict.warnings.map((warning) => (
 						<span
 							key={warning}
-							className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-900"
+							className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900"
 						>
 							{warning}
 						</span>
@@ -487,6 +505,7 @@ export default function StockAnalystView({
 			response={researchResponse}
 			loading={researchLoading}
 			error={researchError}
+			headingLevel={isPage ? "h2" : "h3"}
 			onRetry={triggerRetry}
 		/>
 	);
@@ -502,9 +521,9 @@ export default function StockAnalystView({
 						<BarChart3 aria-hidden="true" className="size-4" />
 					</div>
 					<div>
-						<h3 className="text-sm font-bold text-slate-900">
+						<SectionHeading className="text-sm font-bold text-slate-900">
 							10-session flow and execution tape
-						</h3>
+						</SectionHeading>
 						<p className="text-xs text-slate-600">
 							Closing session summary, foreign flow, and BEI limits
 						</p>
@@ -634,14 +653,20 @@ export default function StockAnalystView({
 							})}
 						</div>
 					</div>
+					{historySessions.length > 0 && (
+						<p className="sm:col-span-2 text-xs text-slate-600 tabular-nums font-mono">
+							Sessions: {historySessions[0].d} to{" "}
+							{historySessions[historySessions.length - 1].d}
+						</p>
+					)}
 				</div>
 			)}
 
 			<div className="space-y-3">
 				<div className="flex flex-wrap items-center justify-between gap-2">
-					<h4 className="text-xs font-bold text-slate-800">
+					<SubHeading className="text-xs font-bold text-slate-800">
 						Session price action and BEI bounds ({limits.ruleLabel})
-					</h4>
+					</SubHeading>
 					<span
 						className={`text-xs font-semibold px-2 py-0.5 rounded-lg ${
 							stock.ARARisk === "ARA"
@@ -800,17 +825,26 @@ export default function StockAnalystView({
 			aria-label="External verification and microstructure links"
 			className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-3"
 		>
-			<h3 className="text-sm font-bold text-slate-900">
+			<SectionHeading className="text-sm font-bold text-slate-900">
 				Verify chart, disclosures, and tape
-			</h3>
+			</SectionHeading>
 			<div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
 				<Link
-					href={`/admin/swing-trade?ticker=${encodeURIComponent(stock.StockCode)}`}
+					href="/utils/stock-crypto-calculator"
 					className="inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700 !no-underline"
 				>
-					<span>Open Swing Trade Hub</span>
-					<Activity aria-hidden="true" className="size-4 text-slate-600" />
+					<span>Position &amp; DCA Sizer</span>
+					<Calculator aria-hidden="true" className="size-4 text-slate-600" />
 				</Link>
+				{isAdmin && (
+					<Link
+						href={`/admin/swing-trade?ticker=${encodeURIComponent(stock.StockCode)}`}
+						className="inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700 !no-underline"
+					>
+						<span>Open Swing Trade Hub</span>
+						<Activity aria-hidden="true" className="size-4 text-slate-600" />
+					</Link>
+				)}
 				<a
 					href={`https://www.tradingview.com/chart/?symbol=IDX%3A${encodeURIComponent(stock.StockCode)}`}
 					target="_blank"

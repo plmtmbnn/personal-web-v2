@@ -126,7 +126,11 @@ export default function MacroLens({
 				changeSuffix: " bps 20D",
 				desc: dfii10
 					? "TIPS yield, true real cost of capital."
-					: "Computed real cost of capital (10Y Yield - Core PCE).",
+					: pce
+						? "Computed real cost of capital (10Y Yield - Core PCE)."
+						: cpi
+							? "Computed real cost of capital (10Y Yield - Headline CPI)."
+							: "US 10-year real yield proxy.",
 				isInverse: true,
 				historicalMsg:
 					realYieldVal != null && realYieldVal > 2.0

@@ -30,6 +30,13 @@ import type {
 import dynamic from "next/dynamic";
 import PersonalBestsSwipeCard from "./PersonalBestsSwipeCard";
 import { checkAdmin } from "@/features/auth/actions";
+import {
+	formatDurationClock,
+	formatPaceClock,
+	formatSecondsToClock,
+	getRunningEmptyState,
+	parseLocalRunDate,
+} from "../utils/splits";
 
 const ActivityDetailModal = dynamic(() => import("./ActivityDetailModal"), {
 	ssr: false,
@@ -69,6 +76,7 @@ function PaceRing({
 
 	return (
 		<svg
+			aria-hidden="true"
 			width={size}
 			height={size}
 			viewBox={`0 0 ${size} ${size}`}
@@ -111,7 +119,7 @@ function PaceRing({
 export function RunningSkeleton() {
 	return (
 		<main
-			className="min-h-screen bg-slate-50/80 bg-dot-pattern relative pb-32 sm:pb-36 overflow-x-hidden"
+			className="min-h-screen bg-slate-50/80 relative pb-32 sm:pb-36 overflow-x-hidden"
 			role="status"
 			aria-live="polite"
 			aria-label="Loading running activities"
@@ -119,7 +127,9 @@ export function RunningSkeleton() {
 			<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 space-y-6 sm:space-y-8 relative z-10">
 				<div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs">
 					{/* Breadcrumb Navigation */}
-					<div className="flex items-center gap-1.5 mb-4">
+					<div className="flex items-center gap-1.5 mb-4 min-h-11">
+						<div className="h-3 w-10 bg-slate-200 rounded animate-pulse" />
+						<div className="w-3.5 h-3.5 bg-slate-200 rounded animate-pulse" />
 						<div className="h-3 w-16 bg-slate-200 rounded animate-pulse" />
 						<div className="w-3.5 h-3.5 bg-slate-200 rounded animate-pulse" />
 						<div className="h-3 w-14 bg-slate-200 rounded animate-pulse" />
@@ -164,7 +174,7 @@ export function RunningSkeleton() {
 											<div className="h-3 w-44 bg-slate-200 rounded" />
 										</div>
 									</div>
-									<div className="h-6 w-24 rounded-full bg-slate-200 shrink-0" />
+									<div className="h-6 w-24 rounded-lg bg-slate-200 shrink-0" />
 								</div>
 
 								{/* Volume Metrics 2-Col Box */}
@@ -309,17 +319,23 @@ export function RunningSkeleton() {
 						</div>
 
 						{/* Search + Filter + Sort row */}
-						<div className="border-t border-slate-100 pt-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-							<div className="h-9 w-full lg:max-w-xs bg-slate-100 rounded-xl animate-pulse" />
+						<div className="border-t border-slate-100 pt-3.5 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
+							<div className="w-full lg:max-w-xs space-y-1.5">
+								<div className="h-3.5 w-24 bg-slate-200 rounded animate-pulse" />
+								<div className="h-11 w-full bg-slate-100 rounded-xl animate-pulse" />
+							</div>
 							<div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
 								{[1, 2, 3, 4, 5].map((f) => (
 									<div
 										key={f}
-										className="h-8 w-20 rounded-xl bg-slate-100 border border-slate-200/60 animate-pulse shrink-0"
+										className="h-11 w-20 rounded-xl bg-slate-100 border border-slate-200/60 animate-pulse shrink-0"
 									/>
 								))}
 							</div>
-							<div className="h-9 w-32 bg-slate-100 rounded-xl animate-pulse" />
+							<div className="space-y-1.5">
+								<div className="h-3.5 w-14 bg-slate-200 rounded animate-pulse" />
+								<div className="h-11 w-32 bg-slate-100 rounded-xl animate-pulse" />
+							</div>
 						</div>
 					</div>
 
@@ -384,10 +400,6 @@ export default function RunningView({
 	initialData?: StravaDataResult;
 	isLoading?: boolean;
 }) {
-	if (isLoading) {
-		return <RunningSkeleton />;
-	}
-
 	const [mounted, setMounted] = useState(false);
 	const [isAdmin, setIsAdmin] = useState(false);
 	const [dataState, setDataState] = useState<StravaDataResult | undefined>(
@@ -407,6 +419,7 @@ export default function RunningView({
 	const [statusMessage, setStatusMessage] = useState<{
 		type: "success" | "error";
 		text: string;
+		durationMs?: number;
 	} | null>(null);
 
 	const handleLiveSync = async () => {
@@ -485,42 +498,38 @@ export default function RunningView({
 			setStatusMessage({
 				type: "success",
 				text: "Strava connected. Activities are ready.",
+				durationMs: 5000,
 			});
-			const timer = setTimeout(() => setStatusMessage(null), 5000);
-			return () => clearTimeout(timer);
 		} else if (error) {
 			setStatusMessage({
 				type: "error",
 				text: `Strava authentication failed: ${decodeURIComponent(error)}`,
+				durationMs: 8000,
 			});
-			const timer = setTimeout(() => setStatusMessage(null), 8000);
-			return () => clearTimeout(timer);
 		}
 	}, [searchParams, mounted]);
 
 	useEffect(() => {
 		if (!statusMessage) return;
-		const timer = setTimeout(() => setStatusMessage(null), 6000);
+		const timer = setTimeout(
+			() => setStatusMessage(null),
+			statusMessage.durationMs ?? 6000,
+		);
 		return () => clearTimeout(timer);
 	}, [statusMessage]);
 
 	// Calculate derived values
 	const rawRuns: StravaRunActivity[] = dataState?.runs || [];
 	const stats = dataState?.stats;
+	const emptyState = getRunningEmptyState(dataState);
 	const isConfigured = dataState?.isConfigured || false;
 	const hasToken = dataState?.hasToken || false;
 	const showConnectPrompt = isAdmin && isConfigured && !hasToken;
 	const isConnected = isConfigured && hasToken;
-	const runsIsNull = dataState?.runs === null;
-	const hasRunData = Array.isArray(rawRuns) && rawRuns.length > 0;
+	const runsIsNull = emptyState === "SYNC_ERROR";
+	const hasRunData = emptyState === "HAS_DATA";
 	const hasStats = stats !== null && stats !== undefined;
-
-	const currentClientId = dataState?.clientId || initialData?.clientId;
-	const currentSiteUrl = dataState?.siteUrl || initialData?.siteUrl;
-	const oauthUrl =
-		currentClientId && currentSiteUrl
-			? `https://www.strava.com/oauth/authorize?client_id=${currentClientId}&redirect_uri=${currentSiteUrl}/api/strava/callback&response_type=code&scope=activity:read_all`
-			: null;
+	const connectHref = "/api/strava/connect";
 
 	// Deep link auto-open when URL has ?activity=<id>
 	useEffect(() => {
@@ -614,10 +623,10 @@ export default function RunningView({
 
 			// Search Query
 			if (!q) return true;
-			const formattedDate = format(
-				new Date(run.start_date_local.replace(/Z$/, "")),
-				"MMMM dd yyyy",
-			).toLowerCase();
+			const parsed = parseLocalRunDate(run.start_date_local);
+			const formattedDate = parsed
+				? format(parsed, "MMMM dd yyyy").toLowerCase()
+				: "";
 			return run.name.toLowerCase().includes(q) || formattedDate.includes(q);
 		});
 
@@ -625,14 +634,14 @@ export default function RunningView({
 		return filtered.sort((a, b) => {
 			if (sortBy === "date-desc") {
 				return (
-					new Date(b.start_date_local).getTime() -
-					new Date(a.start_date_local).getTime()
+					(parseLocalRunDate(b.start_date_local)?.getTime() ?? 0) -
+					(parseLocalRunDate(a.start_date_local)?.getTime() ?? 0)
 				);
 			}
 			if (sortBy === "date-asc") {
 				return (
-					new Date(a.start_date_local).getTime() -
-					new Date(b.start_date_local).getTime()
+					(parseLocalRunDate(a.start_date_local)?.getTime() ?? 0) -
+					(parseLocalRunDate(b.start_date_local)?.getTime() ?? 0)
 				);
 			}
 			if (sortBy === "distance-desc") {
@@ -690,17 +699,12 @@ export default function RunningView({
 		const totalHours = Math.floor(totalSeconds / 3600);
 		const totalMinutes = Math.floor((totalSeconds % 3600) / 60);
 
-		const fastMin = Math.floor(minPaceSeconds / 60);
-		const fastSec = Math.floor(minPaceSeconds % 60)
-			.toString()
-			.padStart(2, "0");
-
 		return {
 			maxDistanceKm: (maxDistance.distance / 1000).toFixed(1),
 			fastestPace: Number.isFinite(minPaceSeconds)
-				? `${fastMin}:${fastSec} /km`
+				? `${formatSecondsToClock(minPaceSeconds)} /km`
 				: "N/A",
-			maxElevationM: `${maxElevation.total_elevation_gain} m`,
+			maxElevationM: `${Math.round(maxElevation.total_elevation_gain)} m`,
 			totalLoggedTime: `${totalHours}h ${totalMinutes}m`,
 			totalLoggedKm: (totalMeters / 1000).toFixed(1),
 		};
@@ -717,12 +721,9 @@ export default function RunningView({
 		const totalKm = totalMeters / 1000;
 		if (totalKm === 0) return { paceMinutes: 0, formatted: "N/A" };
 		const paceSecondsPerKm = Math.round(totalTimeSeconds / totalKm);
-		const paceMinutes = paceSecondsPerKm / 60;
-		const min = Math.floor(paceSecondsPerKm / 60);
-		const sec = (paceSecondsPerKm % 60).toString().padStart(2, "0");
 		return {
-			paceMinutes,
-			formatted: `${min}:${sec}`,
+			paceMinutes: paceSecondsPerKm / 60,
+			formatted: formatSecondsToClock(paceSecondsPerKm),
 		};
 	}, [rawRuns]);
 
@@ -741,8 +742,12 @@ export default function RunningView({
 		distanceFilter !== "all" ||
 		sortBy !== "date-desc";
 
+	if (isLoading) {
+		return <RunningSkeleton />;
+	}
+
 	return (
-		<main className="min-h-screen bg-slate-50/80 bg-dot-pattern relative pb-32 sm:pb-36 overflow-x-hidden">
+		<main className="min-h-screen bg-slate-50/80 relative pb-32 sm:pb-36 overflow-x-hidden">
 			<div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 space-y-6 sm:space-y-8 relative z-10">
 				{/* Status Banners */}
 				{statusMessage && (
@@ -775,15 +780,25 @@ export default function RunningView({
 					className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs"
 				>
 					{/* Breadcrumb Navigation */}
-					<nav className="flex items-center gap-1.5 mb-4 text-xs font-semibold text-slate-600">
+					<nav
+						aria-label="Breadcrumb"
+						className="flex items-center gap-1.5 mb-4 text-xs font-semibold text-slate-600"
+					>
+						<Link
+							href="/"
+							className="inline-flex min-h-11 items-center hover:text-slate-900 transition-colors !no-underline"
+						>
+							Home
+						</Link>
+						<ChevronRight className="w-3.5 h-3.5 shrink-0" />
 						<Link
 							href="/adventures"
-							className="inline-flex min-h-11 items-center hover:text-slate-700 transition-colors !no-underline"
+							className="inline-flex min-h-11 items-center hover:text-slate-900 transition-colors !no-underline"
 						>
 							Adventures
 						</Link>
 						<ChevronRight className="w-3.5 h-3.5 shrink-0" />
-						<span className="text-slate-700">Running</span>
+						<span className="text-slate-900 font-bold">Running</span>
 					</nav>
 
 					<div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
@@ -792,19 +807,19 @@ export default function RunningView({
 							<h1 className="text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-slate-900 leading-tight">
 								Running Performance
 							</h1>
-							<p className="text-sm sm:text-base text-slate-500 font-medium mt-2 max-w-xl leading-relaxed">
+							<p className="text-sm sm:text-base text-slate-600 font-medium mt-2 max-w-xl leading-relaxed">
 								Recent Strava runs, running totals, and personal records.
 							</p>
 						</div>
 
-						{/* Telemetry Quick Strip (Responsive: full-width 3-stat box on mobile, row on desktop) */}
+						{/* Telemetry Quick Strip */}
 						<div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4 shrink-0">
 							<div className="grid grid-cols-3 divide-x divide-slate-100 bg-slate-50/80 border border-slate-200/70 rounded-2xl p-3 sm:bg-transparent sm:border-0 sm:p-0 sm:flex sm:items-center sm:gap-5">
 								<div className="text-center px-2 sm:px-0">
 									<p className="text-xl sm:text-2xl font-extrabold text-slate-900 tabular-nums font-mono">
 										{totalRuns}
 									</p>
-									<p className="text-[9px] font-black uppercase tracking-widest text-slate-600 mt-0.5 break-words">
+									<p className="text-[10px] font-bold uppercase tracking-widest text-slate-600 mt-0.5 break-words">
 										Total Runs
 									</p>
 								</div>
@@ -812,7 +827,7 @@ export default function RunningView({
 									<p className="text-xl sm:text-2xl font-extrabold text-emerald-600 tabular-nums font-mono">
 										{kmPerYear}
 									</p>
-									<p className="text-[9px] font-black uppercase tracking-widest text-slate-600 mt-0.5 break-words">
+									<p className="text-[10px] font-bold uppercase tracking-widest text-slate-600 mt-0.5 break-words">
 										KM This Year
 									</p>
 								</div>
@@ -820,7 +835,7 @@ export default function RunningView({
 									<p className="text-xl sm:text-2xl font-extrabold text-teal-600 tabular-nums font-mono">
 										{avgPaceData.formatted}
 									</p>
-									<p className="text-[9px] font-black uppercase tracking-widest text-slate-600 mt-0.5 break-words">
+									<p className="text-[10px] font-bold uppercase tracking-widest text-slate-600 mt-0.5 break-words">
 										Recent pace /km
 									</p>
 								</div>
@@ -866,10 +881,10 @@ export default function RunningView({
 											<Activity className="w-4 h-4" />
 										</div>
 										<div>
-											<h3 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight">
+											<h2 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight">
 												Training Load & Intel
-											</h3>
-											<p className="text-[10.5px] text-slate-500 font-medium">
+											</h2>
+											<p className="text-[11px] text-slate-600 font-medium">
 												Latest runs and session benchmarks
 											</p>
 										</div>
@@ -935,10 +950,10 @@ export default function RunningView({
 												</div>
 											</div>
 											<div className="text-right shrink-0">
-												<p className="text-lg sm:text-xl font-black text-slate-900 font-mono tracking-tight">
+												<p className="text-lg sm:text-xl font-bold text-slate-900 font-mono tracking-tight">
 													{avgPaceData.formatted}
 												</p>
-												<span className="text-[9.5px] font-bold text-slate-600 uppercase tracking-wider">
+												<span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider">
 													min/km
 												</span>
 											</div>
@@ -1062,7 +1077,7 @@ export default function RunningView({
 															}}
 														/>
 													</div>
-													<span className="text-[9px] font-black text-slate-600 w-5 tabular-nums">
+													<span className="text-[10px] font-bold text-slate-600 w-5 tabular-nums">
 														{distanceCounts[cat.key]}
 													</span>
 												</div>
@@ -1107,36 +1122,19 @@ export default function RunningView({
 										<Activity className="w-4 h-4" />
 									</div>
 									<div>
-										<h3 className="text-base font-extrabold text-slate-900 tracking-tight">
+										<h2 className="text-base font-extrabold text-slate-900 tracking-tight">
 											Running Activities
-										</h3>
-										<p className="text-[10px] font-semibold text-slate-600">
+										</h2>
+										<p className="text-[11px] font-semibold text-slate-600">
 											Showing {displayedRuns.length} of{" "}
 											{filteredAndSortedRuns.length} activities
 										</p>
 									</div>
 								</div>
-
-								{isAdmin && (
-									<button
-										type="button"
-										onClick={handleLiveSync}
-										disabled={isSyncing}
-										className="inline-flex min-h-11 items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:border-emerald-300 text-slate-700 hover:text-emerald-700 text-xs font-bold transition-all shadow-2xs hover:shadow-xs active:scale-95 disabled:opacity-50 disabled:pointer-events-none cursor-pointer self-start sm:self-auto"
-										title="Refresh activities from Strava"
-									>
-										<RefreshCw
-											className={`w-3.5 h-3.5 text-emerald-600 ${
-												isSyncing ? "animate-spin" : ""
-											}`}
-										/>
-										<span>{isSyncing ? "Syncing..." : "Sync Now"}</span>
-									</button>
-								)}
 							</div>
 
 							{/* Search + Filter + Sort row */}
-							<div className="border-t border-slate-100 pt-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+							<div className="border-t border-slate-100 pt-3.5 flex flex-col lg:flex-row lg:items-end justify-between gap-3">
 								<div className="relative w-full lg:max-w-xs">
 									<label
 										htmlFor="running-search"
@@ -1151,7 +1149,7 @@ export default function RunningView({
 										value={searchQuery}
 										onChange={(e) => handleSearchChange(e.target.value)}
 										placeholder="Search runs by title or date..."
-										className="w-full min-h-11 bg-slate-50/80 border border-slate-200/80 rounded-xl pl-10 pr-12 py-2 text-sm font-medium text-slate-800 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-[border-color,box-shadow]"
+										className="w-full min-h-11 bg-slate-50/80 border border-slate-200/80 rounded-xl pl-10 pr-12 py-2 text-base sm:text-sm font-medium text-slate-800 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-[border-color,box-shadow]"
 									/>
 									{searchQuery && (
 										<button
@@ -1198,13 +1196,12 @@ export default function RunningView({
 									})}
 								</fieldset>
 
-								<div className="flex items-center gap-2 self-end lg:self-auto shrink-0">
+								<div className="flex items-end gap-2 self-end lg:self-auto shrink-0">
 									{hasActiveFilters && (
 										<button
 											type="button"
 											onClick={resetFilters}
-											className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-bold text-slate-500 hover:text-slate-900 bg-white border border-slate-200/80 rounded-xl hover:border-slate-300 transition-all active:scale-95 shadow-xs cursor-pointer"
-											title="Reset search and filters"
+											className="inline-flex min-h-11 items-center gap-1 px-3 py-2 text-xs font-bold text-slate-600 hover:text-slate-900 bg-white border border-slate-200/80 rounded-xl hover:border-slate-300 transition-all active:scale-95 shadow-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600"
 										>
 											<X className="w-3.5 h-3.5" />
 											<span>Reset</span>
@@ -1223,7 +1220,7 @@ export default function RunningView({
 											onChange={(e) =>
 												handleSortChange(e.target.value as SortOption)
 											}
-											className="appearance-none min-h-11 bg-white border border-slate-200/80 rounded-xl pl-3 pr-8 py-2 text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-[border-color,box-shadow] shadow-xs cursor-pointer"
+											className="appearance-none min-h-11 bg-white border border-slate-200/80 rounded-xl pl-3 pr-8 py-2 text-base sm:text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-[border-color,box-shadow] shadow-xs cursor-pointer"
 										>
 											<option value="date-desc">Newest First</option>
 											<option value="date-asc">Oldest First</option>
@@ -1242,28 +1239,22 @@ export default function RunningView({
 							<div className="space-y-8">
 								<div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
 									{displayedRuns.map((run, idx) => {
-										const date = new Date(
-											run.start_date_local.replace(/Z$/, ""),
-										);
-										const formattedDate = format(date, "MMM dd, yyyy");
+										const date = parseLocalRunDate(run.start_date_local);
+										const formattedDate = date
+											? format(date, "MMM dd, yyyy")
+											: "Date unavailable";
 										const distanceKm = (run.distance / 1000).toFixed(2);
-
-										// Pace calculation
-										const paceSeconds =
+										const clockPace = formatPaceClock(
+											run.distance,
+											run.moving_time,
+										);
+										const paceMin =
 											run.distance > 0
-												? run.moving_time / (run.distance / 1000)
-												: 0;
-										const paceMin = Math.floor(paceSeconds / 60);
-										const paceSec = Math.floor(paceSeconds % 60)
-											.toString()
-											.padStart(2, "0");
-
-										// Duration formatting
-										const hrs = Math.floor(run.moving_time / 3600);
-										const mins = Math.floor((run.moving_time % 3600) / 60);
-										const secs = run.moving_time % 60;
-										const formattedDuration =
-											hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m ${secs}s`;
+												? run.moving_time / (run.distance / 1000) / 60
+												: 99;
+										const formattedDuration = formatDurationClock(
+											run.moving_time,
+										);
 
 										const hasElevation =
 											typeof run.total_elevation_gain === "number" &&
@@ -1275,25 +1266,22 @@ export default function RunningView({
 										);
 
 										return (
-											<motion.div
+											<motion.button
 												key={run.id}
+												type="button"
 												initial={
 													safeReduceMotion ? false : { opacity: 0, y: 15 }
 												}
 												animate={{ opacity: 1, y: 0 }}
-												transition={{ delay: 0.04 * idx, duration: 0.35 }}
+												transition={
+													safeReduceMotion
+														? { duration: 0 }
+														: { delay: 0.04 * idx, duration: 0.35 }
+												}
 												onClick={() => handleOpenActivity(run)}
-												role="button"
-												tabIndex={0}
-												onKeyDown={(e) => {
-													if (e.key === "Enter" || e.key === " ") {
-														e.preventDefault();
-														handleOpenActivity(run);
-													}
-												}}
-												className="p-5 sm:p-6 bg-white border border-slate-200/80 hover:border-slate-300 rounded-3xl transition-all duration-300 group flex flex-col justify-between h-full shadow-xs hover:shadow-lg hover:shadow-slate-200/60 hover:-translate-y-1 relative overflow-hidden cursor-pointer text-left focus:outline-hidden focus:ring-2 focus:ring-emerald-500/40 active:scale-[0.99]"
+												className="w-full p-5 sm:p-6 bg-white border border-slate-200/80 hover:border-slate-300 rounded-3xl transition-all duration-300 group flex flex-col justify-between h-full shadow-xs hover:shadow-lg hover:shadow-slate-200/60 hover:-translate-y-1 relative overflow-hidden cursor-pointer text-left focus-visible:outline-2 focus-visible:outline-emerald-600 active:scale-[0.99]"
 											>
-												{/* Top Header: Icon + Title & Date + Arrow button */}
+												{/* Top Header */}
 												<div>
 													<div className="flex items-start justify-between gap-3 mb-4">
 														<div className="flex items-center gap-3 min-w-0">
@@ -1320,11 +1308,11 @@ export default function RunningView({
 														</div>
 													</div>
 
-													{/* 3-Metric Recessed Instrument Tray (NO truncation, high contrast numbers) */}
+													{/* 3-Metric Recessed Instrument Tray */}
 													<div className="p-3 sm:p-3.5 rounded-2xl bg-slate-50/70 border border-slate-200/60 grid grid-cols-3 divide-x divide-slate-200/60 group-hover:bg-slate-50 transition-colors">
 														{/* Distance */}
 														<div className="pr-2.5 sm:pr-3 space-y-0.5 min-w-0">
-															<span className="text-[9px] font-black uppercase tracking-widest text-slate-600 block truncate">
+															<span className="text-[10px] font-bold uppercase tracking-widest text-slate-600 block truncate">
 																Distance
 															</span>
 															<div className="flex items-baseline gap-0.5">
@@ -1339,24 +1327,24 @@ export default function RunningView({
 
 														{/* Pace */}
 														<div className="px-2.5 sm:px-3 space-y-0.5 min-w-0">
-															<span className="text-[9px] font-black uppercase tracking-widest text-slate-600 block truncate">
+															<span className="text-[10px] font-bold uppercase tracking-widest text-slate-600 block truncate">
 																Pace
 															</span>
 															<div className="flex items-baseline gap-0.5">
 																<span className="text-lg sm:text-xl font-extrabold text-slate-900 tabular-nums font-mono leading-none">
-																	{run.distance > 0
-																		? `${paceMin}:${paceSec}`
-																		: "N/A"}
+																	{clockPace}
 																</span>
-																<span className="text-[10px] font-bold text-slate-600">
-																	/km
-																</span>
+																{clockPace !== "N/A" && (
+																	<span className="text-[10px] font-bold text-slate-600">
+																		/km
+																	</span>
+																)}
 															</div>
 														</div>
 
 														{/* Duration */}
 														<div className="pl-2.5 sm:pl-3 space-y-0.5 min-w-0">
-															<span className="text-[9px] font-black uppercase tracking-widest text-slate-600 block truncate">
+															<span className="text-[10px] font-bold uppercase tracking-widest text-slate-600 block truncate">
 																Duration
 															</span>
 															<div className="flex items-baseline">
@@ -1374,10 +1362,12 @@ export default function RunningView({
 														{hasElevation ? (
 															<span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-emerald-50/80 border border-emerald-100/80 text-[10px] font-bold text-emerald-700">
 																<Mountain className="w-3 h-3 text-emerald-600 shrink-0" />
-																<span>+{run.total_elevation_gain}m</span>
+																<span>
+																	+{Math.round(run.total_elevation_gain)}m
+																</span>
 															</span>
 														) : (
-															<span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100/80 text-[10px] font-bold text-slate-500">
+															<span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100/80 text-[10px] font-bold text-slate-600">
 																No climb data
 															</span>
 														)}
@@ -1392,7 +1382,7 @@ export default function RunningView({
 														)}
 													</div>
 
-													<span className="text-[10px] font-mono font-bold text-slate-600 group-hover:text-slate-600 transition-colors uppercase tracking-wider shrink-0">
+													<span className="text-[10px] font-mono font-bold text-slate-600 group-hover:text-slate-800 transition-colors uppercase tracking-wider shrink-0">
 														{paceMin < 5
 															? "Fast"
 															: paceMin < 6
@@ -1400,7 +1390,7 @@ export default function RunningView({
 																: "Steady"}
 													</span>
 												</div>
-											</motion.div>
+											</motion.button>
 										);
 									})}
 								</div>
@@ -1413,15 +1403,15 @@ export default function RunningView({
 											onClick={() =>
 												setVisibleCount((prev) => prev + PAGE_SIZE)
 											}
-											className="inline-flex min-h-11 items-center gap-2 px-6 py-3 rounded-2xl bg-white border border-slate-200/80 hover:border-slate-300 text-slate-800 hover:text-emerald-700 text-xs font-extrabold transition-[border-color,color,box-shadow,transform] shadow-xs hover:shadow-md active:scale-95 cursor-pointer"
+											className="inline-flex min-h-11 items-center gap-2 px-6 py-3 rounded-2xl bg-white border border-slate-200/80 hover:border-slate-300 text-slate-800 hover:text-emerald-700 text-xs font-extrabold transition-[border-color,color,box-shadow,transform] shadow-xs hover:shadow-md active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600"
 										>
 											<span>Load More Activities</span>
-											<span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+											<span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
 												+{filteredAndSortedRuns.length - visibleCount} remaining
 											</span>
 										</button>
 									) : (
-										<span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-slate-100 border border-slate-200/60 text-[11px] font-bold text-slate-500">
+										<span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-lg bg-slate-100 border border-slate-200/60 text-[11px] font-bold text-slate-600">
 											<CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
 											All {filteredAndSortedRuns.length} recent activities shown
 										</span>
@@ -1429,7 +1419,7 @@ export default function RunningView({
 								</div>
 							</div>
 						) : (
-							/* Empty Search / Filter State (Guideline Section 9) */
+							/* Empty Search / Filter State */
 							<motion.div
 								initial={safeReduceMotion ? false : { opacity: 0, scale: 0.95 }}
 								animate={{ opacity: 1, scale: 1 }}
@@ -1441,14 +1431,14 @@ export default function RunningView({
 								<h3 className="text-base font-extrabold text-slate-900 mb-1">
 									No matching runs found
 								</h3>
-								<p className="text-xs text-slate-500 font-medium mb-6">
+								<p className="text-xs text-slate-600 font-medium mb-6">
 									No running activities matched your search query or selected
 									distance filter.
 								</p>
 								<button
 									type="button"
 									onClick={resetFilters}
-									className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-[background-color,transform] active:scale-95 shadow-xs cursor-pointer"
+									className="inline-flex min-h-11 items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-[background-color,transform] active:scale-95 shadow-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600"
 								>
 									Reset Filters
 								</button>
@@ -1460,23 +1450,29 @@ export default function RunningView({
 					<motion.div
 						initial={safeReduceMotion ? false : { opacity: 0, scale: 0.95 }}
 						animate={{ opacity: 1, scale: 1 }}
-						className="mt-12 text-center py-20 bg-white border border-slate-200/80 rounded-3xl shadow-sm"
+						className="mt-12 text-center py-20 px-6 bg-white border border-slate-200/80 rounded-3xl shadow-sm"
 					>
 						<div className="w-20 h-20 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-5 border border-slate-200/60">
 							<Activity className="w-10 h-10 text-slate-600" />
 						</div>
-						<p className="text-base font-extrabold text-slate-900 mb-2">
-							{isConfigured ? "Ready to Connect" : "Setup Required"}
-						</p>
+						<h2 className="text-base font-extrabold text-slate-900 mb-2">
+							{!isAdmin
+								? "Strava feed offline"
+								: isConfigured
+									? "Ready to Connect"
+									: "Setup Required"}
+						</h2>
 						<p className="text-xs text-slate-600 max-w-md mx-auto font-medium leading-relaxed mb-6">
-							{isConfigured
-								? "Connect your Strava account to automatically sync your running activities, track your progress, and visualize your endurance journey."
-								: "Strava integration is not yet configured. Set up your API credentials to start tracking your running achievements."}
+							{!isAdmin
+								? "Live running telemetry is temporarily unavailable. All-time personal records remain visible above."
+								: isConfigured
+									? "Connect your Strava account to automatically sync your running activities, track your progress, and visualize your endurance journey."
+									: "Strava integration is not yet configured. Set up your API credentials to start tracking your running achievements."}
 						</p>
-						{showConnectPrompt && oauthUrl && (
+						{showConnectPrompt && (
 							<a
-								href={oauthUrl}
-								className="inline-flex items-center gap-2 px-7 py-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-[background-color,transform,box-shadow] duration-200 !no-underline"
+								href={connectHref}
+								className="inline-flex min-h-11 items-center gap-2 px-7 py-3.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold text-xs uppercase tracking-wider rounded-xl shadow-md hover:shadow-lg hover:-translate-y-0.5 transition-[background-color,transform,box-shadow] duration-200 !no-underline focus-visible:outline-2 focus-visible:outline-emerald-600"
 							>
 								<Activity className="w-4 h-4" />
 								Connect Strava Account
@@ -1484,7 +1480,7 @@ export default function RunningView({
 						)}
 					</motion.div>
 				) : runsIsNull ? (
-					/* 3. API Sync Error State (Guideline Section 9) */
+					/* 3. API Sync Error State */
 					<motion.div
 						initial={safeReduceMotion ? false : { opacity: 0, scale: 0.95 }}
 						animate={{ opacity: 1, scale: 1 }}
@@ -1493,9 +1489,9 @@ export default function RunningView({
 						<div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-4 border border-amber-100">
 							<ShieldAlert className="w-6 h-6" />
 						</div>
-						<h3 className="text-base font-extrabold text-slate-900 mb-1">
+						<h2 className="text-base font-extrabold text-slate-900 mb-1">
 							Unable to Load Activities
-						</h3>
+						</h2>
 						<p className="text-xs text-slate-600 font-medium mb-6 leading-relaxed">
 							Temporary Strava API synchronization issue. Try refreshing in a
 							moment.
@@ -1506,19 +1502,21 @@ export default function RunningView({
 									type="button"
 									onClick={handleLiveSync}
 									disabled={isSyncing}
-									className="inline-flex items-center gap-2 px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-[background-color,transform] active:scale-95 shadow-xs cursor-pointer"
+									className="inline-flex min-h-11 items-center gap-2 px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-[background-color,transform] active:scale-95 shadow-xs cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600"
 								>
 									<RefreshCw
-										className={`w-3.5 h-3.5 ${isSyncing ? "animate-spin" : ""}`}
+										className={`w-3.5 h-3.5 ${
+											isSyncing && !safeReduceMotion ? "animate-spin" : ""
+										}`}
 									/>
 									<span>{isSyncing ? "Syncing..." : "Retry Sync"}</span>
 								</button>
 							)}
 
-							{isAdmin && oauthUrl && (
+							{isAdmin && isConfigured && (
 								<a
-									href={oauthUrl}
-									className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-[background-color,transform] active:scale-95 shadow-xs !no-underline"
+									href={connectHref}
+									className="inline-flex min-h-11 items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-[background-color,transform] active:scale-95 shadow-xs !no-underline focus-visible:outline-2 focus-visible:outline-emerald-600"
 								>
 									<Activity className="w-3.5 h-3.5" />
 									<span>Reconnect Strava</span>
@@ -1534,24 +1532,26 @@ export default function RunningView({
 						className="mt-12 text-center py-16 px-6 bg-white border border-slate-200/80 rounded-3xl shadow-xs max-w-md mx-auto"
 					>
 						<div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center mx-auto mb-4">
-							<Activity className="w-6 h-6 animate-pulse" />
+							<Activity className="w-6 h-6" />
 						</div>
-						<h3 className="text-base font-extrabold text-slate-900 mb-1">
+						<h2 className="text-base font-extrabold text-slate-900 mb-1">
 							Recent activities unavailable
-						</h3>
+						</h2>
 						<p className="text-xs text-slate-600 font-medium mb-4">
-							Your profile shows {stats.all_run_totals.count} total runs on
-							Strava. Refresh this page to check again.
+							Strava profile shows {stats.all_run_totals.count} total runs.
+							Refresh this page to check again.
 						</p>
 						{isAdmin && (
 							<button
 								type="button"
 								onClick={handleLiveSync}
 								disabled={isSyncing}
-								className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-[background-color,transform] active:scale-95 cursor-pointer"
+								className="inline-flex min-h-11 items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-[background-color,transform] active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600"
 							>
 								<RefreshCw
-									className={`w-3.5 h-3.5 ${isSyncing ? "animate-spin" : ""}`}
+									className={`w-3.5 h-3.5 ${
+										isSyncing && !safeReduceMotion ? "animate-spin" : ""
+									}`}
 								/>
 								<span>Sync Now</span>
 							</button>
@@ -1562,19 +1562,19 @@ export default function RunningView({
 					<motion.div
 						initial={safeReduceMotion ? false : { opacity: 0, scale: 0.95 }}
 						animate={{ opacity: 1, scale: 1 }}
-						className="mt-12 text-center py-20 bg-white border border-slate-200/80 rounded-3xl shadow-xs max-w-md mx-auto"
+						className="mt-12 text-center py-20 px-6 bg-white border border-slate-200/80 rounded-3xl shadow-xs max-w-md mx-auto"
 					>
 						<div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center mx-auto mb-4">
 							<Activity className="w-6 h-6" />
 						</div>
-						<h3 className="text-base font-extrabold text-slate-900 mb-2">
-							Connected & Ready!
-						</h3>
+						<h2 className="text-base font-extrabold text-slate-900 mb-2">
+							Connected and ready
+						</h2>
 						<p className="text-xs text-slate-600 font-medium max-w-md mx-auto mb-4 leading-relaxed">
-							Your account is connected. Start running and activities will sync
-							automatically.
+							Strava integration is connected. Recent runs will appear here once
+							synced.
 						</p>
-						<div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold uppercase tracking-wider">
+						<div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold uppercase tracking-wider">
 							<CheckCircle className="w-3.5 h-3.5 text-emerald-600" />
 							<span>Synced with Strava</span>
 						</div>

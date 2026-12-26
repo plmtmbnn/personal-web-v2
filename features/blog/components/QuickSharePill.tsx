@@ -42,8 +42,8 @@ export default function QuickSharePill({ title }: QuickSharePillProps) {
 			<button
 				type="button"
 				onClick={handleNativeShare}
-				className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-950 border border-slate-200/80 text-[10px] font-bold uppercase tracking-wider transition-[background-color,color] active:scale-95 shadow-2xs cursor-pointer"
-				title="Share or copy article link"
+				aria-label="Share or copy article link"
+				className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 hover:text-slate-950 border border-slate-200/80 text-xs font-bold transition-[background-color,color] active:scale-95 shadow-2xs cursor-pointer"
 			>
 				<AnimatePresence mode="wait" initial={false}>
 					{copied ? (
@@ -52,9 +52,9 @@ export default function QuickSharePill({ title }: QuickSharePillProps) {
 							initial={reduceMotion ? false : { opacity: 0, scale: 0.8 }}
 							animate={{ opacity: 1, scale: 1 }}
 							exit={{ opacity: 0, scale: 0.8 }}
-							className="inline-flex items-center gap-1 text-emerald-600 font-bold"
+							className="inline-flex items-center gap-1.5 text-emerald-600 font-bold"
 						>
-							<Check className="w-3 h-3" />
+							<Check className="w-3.5 h-3.5" aria-hidden="true" />
 							<span>Copied</span>
 						</motion.span>
 					) : (
@@ -63,9 +63,12 @@ export default function QuickSharePill({ title }: QuickSharePillProps) {
 							initial={reduceMotion ? false : { opacity: 0, scale: 0.8 }}
 							animate={{ opacity: 1, scale: 1 }}
 							exit={{ opacity: 0, scale: 0.8 }}
-							className="inline-flex items-center gap-1"
+							className="inline-flex items-center gap-1.5"
 						>
-							<Share2 className="w-3 h-3 text-slate-500" />
+							<Share2
+								className="w-3.5 h-3.5 text-slate-500"
+								aria-hidden="true"
+							/>
 							<span>Share</span>
 						</motion.span>
 					)}
@@ -75,14 +78,13 @@ export default function QuickSharePill({ title }: QuickSharePillProps) {
 			<button
 				type="button"
 				onClick={handleCopy}
-				className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-900 border border-slate-200/80 transition-[background-color,color] active:scale-90 shadow-2xs cursor-pointer"
-				title="Copy article link"
+				className="inline-flex items-center justify-center w-11 h-11 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200/80 transition-[background-color,color] active:scale-90 shadow-2xs cursor-pointer"
 				aria-label="Copy article link"
 			>
 				{copied ? (
-					<Check className="w-3.5 h-3.5 text-emerald-600" />
+					<Check className="w-4 h-4 text-emerald-600" aria-hidden="true" />
 				) : (
-					<Link2 className="w-3.5 h-3.5" />
+					<Link2 className="w-4 h-4" aria-hidden="true" />
 				)}
 			</button>
 		</div>

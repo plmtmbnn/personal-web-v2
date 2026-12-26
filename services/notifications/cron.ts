@@ -70,7 +70,9 @@ export async function runTaskReminders() {
 	const taskList = tasks
 		.map((task) => {
 			const rescheduleText =
-				task.reschedule_count > 0 ? ` (🔄 ${task.reschedule_count})` : "";
+				task.reschedule_count > 0
+					? ` (rescheduled x${task.reschedule_count})`
+					: "";
 			return `- ${task.title}${rescheduleText}`;
 		})
 		.join("\n");

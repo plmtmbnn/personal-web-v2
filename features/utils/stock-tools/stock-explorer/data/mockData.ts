@@ -386,6 +386,3 @@ export const getIdxSector = (stockCode: string, stockName = ""): Sector => {
 
 	return "Unclassified";
 };
-
-/** @deprecated Kept as alias for getIdxSector during migration */
-export const getMockSector = getIdxSector;

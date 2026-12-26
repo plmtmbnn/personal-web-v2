@@ -1,4 +1,5 @@
 import { ENV_GLOBAL } from "@/lib/core/env";
+import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { getInvestmentCompass } from "@/features/investment/actions";
 import { syncFred } from "@/features/investment/macro/fred-sync";
@@ -106,6 +107,15 @@ export async function GET(request: Request) {
 			}
 		}
 
+		const macroResult = await macroSync;
+		if (macroResult.state === "synced" || macroResult.state === "partial") {
+			try {
+				revalidateTag("macro-research", { expire: 0 });
+			} catch {
+				// Ignore outside Next request cache context (e.g. direct unit tests)
+			}
+		}
+
 		return NextResponse.json({
 			success: true,
 			message: `Snapshot recorded for ${today}`,
@@ -115,7 +125,7 @@ export async function GET(request: Request) {
 			stockSync,
 			research,
 			cryptoSync: await cryptoSync,
-			macroSync: await macroSync,
+			macroSync: macroResult,
 		});
 	} catch (error: any) {
 		console.error("[Cron:Snapshot] Failed:", error);

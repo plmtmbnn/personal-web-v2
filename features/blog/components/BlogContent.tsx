@@ -80,8 +80,8 @@ function CopyButton({ code }: { code: string }) {
 		<button
 			type="button"
 			onClick={handleCopy}
-			title={copied ? "Copied!" : "Copy code"}
-			className="absolute top-3 right-3 z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/10 text-white/70 hover:text-white transition-[background-color,border-color,color] text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+			aria-label={copied ? "Copied code" : "Copy code"}
+			className="absolute top-2.5 right-2.5 z-10 min-h-11 min-w-11 flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 border border-white/10 text-white/80 hover:text-white transition-[background-color,border-color,color] text-[10px] font-bold uppercase tracking-wider cursor-pointer"
 		>
 			<AnimatePresence mode="wait" initial={false}>
 				{copied ? (
@@ -112,6 +112,35 @@ function CopyButton({ code }: { code: string }) {
 	);
 }
 
+// Strip [!TYPE] marker from the first text node while preserving inner markdown formatting
+function stripAlertPrefix(
+	node: React.ReactNode,
+	state: { stripped: boolean },
+): React.ReactNode {
+	if (state.stripped || node == null || typeof node === "boolean") return node;
+	if (typeof node === "string") {
+		const updated = node.replace(
+			/^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i,
+			"",
+		);
+		if (updated !== node) state.stripped = true;
+		return updated;
+	}
+	if (Array.isArray(node)) {
+		return node.map((child) => stripAlertPrefix(child, state));
+	}
+	if (React.isValidElement(node)) {
+		const props = node.props as { children?: React.ReactNode };
+		if (!props?.children) return node;
+		return React.cloneElement(
+			node,
+			undefined,
+			stripAlertPrefix(props.children, state),
+		);
+	}
+	return node;
+}
+
 export default function BlogContent({ content }: BlogContentProps) {
 	const normalizedContent = normalizeMarkdown(content);
 
@@ -133,18 +162,22 @@ export default function BlogContent({ content }: BlogContentProps) {
 				remarkPlugins={REMARK_PLUGINS}
 				rehypePlugins={REHYPE_PLUGINS}
 				components={{
-					code({ className, children, ...props }: any) {
+					pre({ children }: any) {
+						return <>{children}</>;
+					},
+					code({ node: _node, className, children, ...props }: any) {
 						const match = /language-(\w+)/.exec(className || "");
 						const codeString = String(children).replace(/\n$/, "");
+						const isMultiline = codeString.includes("\n");
 
 						if (match) {
 							return (
-								<div className="relative w-full overflow-hidden rounded-2xl !my-8 shadow-sm border border-slate-800 bg-[#282c34] max-h-[32rem] group/code not-prose">
+								<div className="relative w-full overflow-hidden rounded-2xl !my-8 shadow-sm border border-slate-800 bg-[#282c34] group/code not-prose">
 									<CopyButton code={codeString} />
-									<div className="absolute top-3 left-3 z-10 text-[10px] font-black uppercase tracking-widest text-white/40 select-none">
+									<div className="absolute top-4 left-4 z-10 text-[10px] font-bold uppercase tracking-widest text-white/50 select-none">
 										{match[1]}
 									</div>
-									<div className="overflow-auto max-h-[32rem]">
+									<div className="overflow-x-auto">
 										<SyntaxHighlighter
 											style={oneDark as any}
 											language={match[1]}
@@ -164,6 +197,17 @@ export default function BlogContent({ content }: BlogContentProps) {
 											{codeString}
 										</SyntaxHighlighter>
 									</div>
+								</div>
+							);
+						}
+
+						if (isMultiline) {
+							return (
+								<div className="relative w-full overflow-hidden rounded-2xl !my-8 shadow-sm border border-slate-800 bg-[#282c34] group/code not-prose">
+									<CopyButton code={codeString} />
+									<pre className="m-0 p-6 pt-14 text-sm leading-relaxed text-slate-100 font-mono overflow-x-auto bg-transparent border-0">
+										<code>{codeString}</code>
+									</pre>
 								</div>
 							);
 						}
@@ -196,7 +240,7 @@ export default function BlogContent({ content }: BlogContentProps) {
 					},
 
 					// Headings: add scroll margin and id anchor
-					h2({ id, children, ...props }: any) {
+					h2({ node: _node, id, children, ...props }: any) {
 						const text = getTextFromChildren(children);
 						const headingId = id || slugifyHeading(text);
 						return (
@@ -218,7 +262,7 @@ export default function BlogContent({ content }: BlogContentProps) {
 							</h2>
 						);
 					},
-					h3({ id, children, ...props }: any) {
+					h3({ node: _node, id, children, ...props }: any) {
 						const text = getTextFromChildren(children);
 						const headingId = id || slugifyHeading(text);
 						return (
@@ -242,7 +286,7 @@ export default function BlogContent({ content }: BlogContentProps) {
 					},
 
 					// Blockquotes and GitHub alert callouts
-					blockquote({ children, ...props }: any) {
+					blockquote({ node: _node, children, ...props }: any) {
 						const text = getTextFromChildren(children).trim();
 
 						// Detect [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION]
@@ -252,11 +296,9 @@ export default function BlogContent({ content }: BlogContentProps) {
 
 						if (alertMatch) {
 							const type = alertMatch[1].toUpperCase();
-							// Strip the alert tag from the beginning
-							const contentText = text.replace(
-								/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i,
-								"",
-							);
+							const strippedChildren = stripAlertPrefix(children, {
+								stripped: false,
+							});
 
 							const configs: Record<
 								string,
@@ -315,8 +357,8 @@ export default function BlogContent({ content }: BlogContentProps) {
 										/>
 										<span className={config.titleClass}>{config.label}</span>
 									</div>
-									<div className="text-sm leading-relaxed pl-6 font-medium">
-										{contentText}
+									<div className="text-sm leading-relaxed pl-6 font-medium [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_a]:underline [&_a]:font-bold">
+										{strippedChildren}
 									</div>
 								</div>
 							);

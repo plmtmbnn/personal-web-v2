@@ -77,3 +77,10 @@ test("back export keeps every current message and address inside the postcard", 
 	}
 	fontHost.remove();
 });
+
+test("formatVisitDate handles invalid dates gracefully without undefined output", () => {
+	expect(formatVisitDate(undefined)).toBe("Logged");
+	expect(formatVisitDate("2026-13")).toBe("2026-13");
+	expect(formatVisitDate("2026")).toBe("2026");
+	expect(formatVisitDate("2025-11")).toBe("Nov 2025");
+});

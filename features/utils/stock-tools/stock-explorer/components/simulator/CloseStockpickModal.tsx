@@ -106,6 +106,15 @@ export function CloseStockpickModal({
 		}
 	}, [pick]);
 
+	useEffect(() => {
+		if (!isOpen) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key === "Escape" && !saving) onClose();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [isOpen, saving, onClose]);
+
 	if (!isOpen || !pick) return null;
 
 	const totalShares = (pick.quantityLots || 1) * 100;
@@ -137,8 +146,17 @@ export function CloseStockpickModal({
 	};
 
 	return (
-		<div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-			<div className="bg-white rounded-3xl border border-slate-200/80 shadow-2xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden">
+		<div
+			className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+			onClick={saving ? undefined : onClose}
+		>
+			<div
+				role="dialog"
+				aria-modal="true"
+				aria-label={`Close ${pick.stockCode} paper position`}
+				className="bg-white rounded-3xl border border-slate-200/80 shadow-2xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden"
+				onClick={(e) => e.stopPropagation()}
+			>
 				{/* Modal Header */}
 				<div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 bg-slate-50/50">
 					<div>

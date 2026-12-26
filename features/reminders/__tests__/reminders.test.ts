@@ -1,10 +1,24 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { createElement } from "react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	act,
+} from "@testing-library/react";
 import {
 	addReminder,
 	getReminders,
 	deleteReminder,
 	getReminderCount,
 } from "../actions";
+import {
+	formatReminderDueDate,
+	parseReminderText,
+	resolveDueDate,
+} from "../utils";
+import RemindersView from "../components/RemindersView";
 import { redis } from "@/lib/core/redis";
 import { checkAdmin } from "@/features/auth/actions";
 import { revalidatePath } from "next/cache";
@@ -18,6 +32,7 @@ vi.mock("@/lib/core/redis", () => ({
 		sadd: vi.fn(),
 		scard: vi.fn(),
 		srem: vi.fn(),
+		smembers: vi.fn().mockResolvedValue([]),
 	},
 }));
 
@@ -178,5 +193,102 @@ describe("Reminders Actions", () => {
 			expect(redis.keys).toHaveBeenCalledWith("admin:reminder:*");
 			expect(redis.sadd).toHaveBeenCalledWith("admin:reminder:ids", "k1", "k2");
 		});
+
+		it("excludes admin:reminder:ids when self-seeding", async () => {
+			vi.mocked(checkAdmin).mockResolvedValue(true);
+			vi.mocked(redis.scard).mockResolvedValue(0 as any);
+			vi.mocked(redis.keys).mockResolvedValue([
+				"admin:reminder:ids",
+				"admin:reminder:k1",
+			]);
+			vi.mocked(redis.sadd).mockResolvedValue(1 as any);
+
+			const count = await getReminderCount();
+			expect(count).toBe(1);
+			expect(redis.sadd).toHaveBeenCalledWith("admin:reminder:ids", "k1");
+		});
+	});
+
+	describe("getReminders() stale TTL cleanup", () => {
+		it("prunes expired indexed IDs from admin:reminder:ids", async () => {
+			vi.mocked(checkAdmin).mockResolvedValue(true);
+			vi.mocked(redis.smembers).mockResolvedValue(["active-1", "expired-2"]);
+			vi.mocked(redis.mget).mockResolvedValue([
+				{
+					id: "active-1",
+					text: "Active task",
+					createdAt: "2026-08-24T10:00:00.000Z",
+					dueDate: "2026-08-25T23:59:59.999Z",
+				},
+				null,
+			]);
+
+			const reminders = await getReminders();
+			expect(reminders).toHaveLength(1);
+			expect(redis.srem).toHaveBeenCalledWith(
+				"admin:reminder:ids",
+				"expired-2",
+			);
+		});
+	});
+});
+
+describe("Reminders utils & UI", () => {
+	afterEach(() => {
+		cleanup();
+		vi.useRealTimers();
+	});
+
+	it("parses date-only strings as UTC end-of-day and guards invalid dates", () => {
+		expect(resolveDueDate("2026-11-15")).toBe("2026-11-15T23:59:59.999Z");
+		expect(formatReminderDueDate("invalid-date").label).toBe("Invalid date");
+	});
+
+	it("strips trailing punctuation when linkifying URLs", () => {
+		const parts = parseReminderText("Check (https://example.com/docs).");
+		const urlPart = parts.find((p) => p.type === "url");
+		expect(urlPart).toMatchObject({
+			type: "url",
+			href: "https://example.com/docs",
+		});
+	});
+
+	it("keeps first pending delete timer when second reminder is completed", async () => {
+		vi.useFakeTimers();
+		vi.mocked(checkAdmin).mockResolvedValue(true);
+		vi.mocked(redis.del).mockResolvedValue(1 as any);
+
+		render(
+			createElement(RemindersView, {
+				initialReminders: [
+					{
+						id: "rem-1",
+						text: "First",
+						createdAt: "2026-12-26T00:00:00.000Z",
+						dueDate: "2026-12-26T23:59:59.999Z",
+					},
+					{
+						id: "rem-2",
+						text: "Second",
+						createdAt: "2026-12-26T00:00:00.000Z",
+						dueDate: "2026-12-26T23:59:59.999Z",
+					},
+				],
+			}),
+		);
+
+		fireEvent.click(
+			screen.getByRole("button", { name: "Complete reminder: First" }),
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Complete reminder: Second" }),
+		);
+
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(3600);
+		});
+
+		expect(redis.del).toHaveBeenCalledWith("admin:reminder:rem-1");
+		expect(redis.del).toHaveBeenCalledWith("admin:reminder:rem-2");
 	});
 });

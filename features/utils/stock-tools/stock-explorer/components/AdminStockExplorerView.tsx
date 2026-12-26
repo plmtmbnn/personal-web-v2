@@ -406,7 +406,7 @@ function formatCompactNumber(num: number): string {
 	if (num >= 1_000) {
 		return `${(num / 1_000).toFixed(1)}K`;
 	}
-	return num.toLocaleString();
+	return num.toLocaleString("id-ID");
 }
 
 export default function StockImportAdmin() {
@@ -873,9 +873,8 @@ export default function StockImportAdmin() {
 											Backup only
 										</span>
 									) : cacheStatus.available ? (
-										<span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-800 border border-emerald-200/80">
-											<span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-											<span>Active Cache</span>
+										<span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200/80">
+											<span>Active cache</span>
 										</span>
 									) : (
 										<span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-rose-50 text-rose-800 border border-rose-200/80">
@@ -971,28 +970,28 @@ export default function StockImportAdmin() {
 									</div>
 								</div>
 								<div className="flex items-baseline gap-1.5">
-									<p className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-										{cacheStatus.count.toLocaleString()}
+									<p className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
+										{cacheStatus.count.toLocaleString("en-US")}
 									</p>
-									<span className="text-xs font-bold text-slate-400">
+									<span className="text-xs font-bold text-slate-500">
 										equities
 									</span>
 								</div>
-								<p className="text-[11px] font-medium text-slate-500 mt-1 truncate">
+								<p className="text-xs font-medium text-slate-500 mt-1">
 									Active symbols indexed in Redis
 								</p>
 							</div>
 
 							<div className="p-4 bg-slate-50/80 rounded-2xl border border-slate-200/70 flex flex-col justify-between group hover:bg-slate-50 transition-colors min-w-0">
 								<div className="flex items-center justify-between mb-2">
-									<span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">
-										Trading Session
+									<span className="text-xs font-semibold text-slate-600">
+										Trading session
 									</span>
 									<div className="w-7 h-7 rounded-lg bg-white border border-slate-200/80 flex items-center justify-center text-emerald-600 shadow-2xs shrink-0">
 										<Calendar className="w-3.5 h-3.5" />
 									</div>
 								</div>
-								<p className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
+								<p className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
 									{formatTradingDate(cacheStatus.lastDate)}
 								</p>
 								<p className="text-[11px] font-medium text-slate-500 mt-1 truncate">
@@ -1182,7 +1181,7 @@ export default function StockImportAdmin() {
 						<div className="flex items-center gap-3 text-[11px] font-bold text-slate-500 font-mono">
 							{input.length > 0 && (
 								<span className="px-2 py-0.5 rounded-md bg-slate-200/70 text-slate-700">
-									{input.length.toLocaleString()} chars
+									{input.length.toLocaleString("en-US")} chars
 								</span>
 							)}
 							<span className="hidden sm:inline-flex items-center gap-1 text-slate-500">
@@ -1203,7 +1202,7 @@ export default function StockImportAdmin() {
 								<div className="flex flex-wrap items-center gap-2 text-xs">
 									<span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-100 text-emerald-900 font-extrabold text-[11px] border border-emerald-200/60 shadow-2xs">
 										<CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-										{previewData.totalCount.toLocaleString()} Instruments
+										{previewData.totalCount.toLocaleString("en-US")} Instruments
 										Detected
 									</span>
 									<span className="px-2.5 py-1 rounded-xl bg-white border border-emerald-200 text-emerald-800 font-bold text-[11px] shadow-2xs">
@@ -1292,8 +1291,8 @@ export default function StockImportAdmin() {
 														<td className="p-2 truncate max-w-[180px]">
 															{stock.StockName}
 														</td>
-														<td className="p-2 text-right font-mono font-bold">
-															{stock.Close.toLocaleString()}
+														<td className="p-2 text-right font-mono font-bold tabular-nums">
+															{stock.Close.toLocaleString("id-ID")}
 														</td>
 														<td
 															className={`p-2 text-right font-mono font-bold ${

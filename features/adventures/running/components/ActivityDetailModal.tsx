@@ -26,7 +26,10 @@ import type {
 } from "@/services/strava/service";
 import {
 	calculateActivitySplits,
+	formatDurationClock,
+	formatPaceClock,
 	formatStravaSplits,
+	parseLocalRunDate,
 	type ActivitySplit,
 } from "../utils/splits";
 
@@ -35,21 +38,20 @@ interface ActivityDetailModalProps {
 	onClose: () => void;
 }
 
-// Shared canvas typography constants
 const FONT = {
-	hero: "900 72px 'Montserrat', sans-serif",
-	heroUnit: "700 20px 'Montserrat', sans-serif",
-	title: "800 16px 'Montserrat', sans-serif",
-	subtitle: "700 11px 'Montserrat', sans-serif",
-	label: "800 9px 'Montserrat', sans-serif",
-	statValue: "900 22px 'Montserrat', sans-serif",
-	statLabel: "700 9px 'Montserrat', sans-serif",
-	splitKm: "900 11px 'Montserrat', sans-serif",
-	splitPace: "800 10px 'Montserrat', sans-serif",
-	splitHr: "700 9px 'Montserrat', sans-serif",
-	watermark: "600 9px 'Montserrat', sans-serif",
-	summaryBold: "900 13px 'Montserrat', sans-serif",
-	badge: "900 10px 'Montserrat', sans-serif",
+	hero: "800 72px 'Varela Round', system-ui, sans-serif",
+	heroUnit: "700 20px 'Varela Round', system-ui, sans-serif",
+	title: "700 16px 'Varela Round', system-ui, sans-serif",
+	subtitle: "700 11px 'Varela Round', system-ui, sans-serif",
+	label: "700 9px 'Varela Round', system-ui, sans-serif",
+	statValue: "800 22px 'Varela Round', system-ui, sans-serif",
+	statLabel: "700 9px 'Varela Round', system-ui, sans-serif",
+	splitKm: "700 11px 'JetBrains Mono', monospace",
+	splitPace: "700 10px 'JetBrains Mono', monospace",
+	splitHr: "700 9px 'JetBrains Mono', monospace",
+	watermark: "600 9px 'Varela Round', system-ui, sans-serif",
+	summaryBold: "800 13px 'Varela Round', system-ui, sans-serif",
+	badge: "700 10px 'Varela Round', system-ui, sans-serif",
 };
 
 type CanvasTheme = "light" | "dark";
@@ -199,7 +201,7 @@ function renderOverviewImageToCanvas(
 
 		if (derived.hasElevation) {
 			row2Stats.push({
-				value: `+${activity.total_elevation_gain}m`,
+				value: `+${Math.round(activity.total_elevation_gain)}m`,
 				label: "ELEVATION",
 			});
 		}
@@ -246,8 +248,7 @@ function renderSplitsImageToCanvas(
 	const pad = 24;
 	const splitRowH = 24;
 	const barH = 16;
-	const maxSplitsToShow = Math.min(splits.length, 40);
-	const splitsToRender = splits.slice(0, maxSplitsToShow);
+	const splitsToRender = splits;
 
 	// Multi-column: every 10 splits gets a new column
 	const colCount = Math.max(1, Math.ceil(splitsToRender.length / 10));
@@ -484,6 +485,7 @@ export default function ActivityDetailModal({
 	}, [activity, onClose]);
 
 	// Real splits from Strava API or fallback proportional splits
+	const isEstimatedSplits = !(rawSplits && rawSplits.length > 0);
 	const splits = useMemo(() => {
 		if (!activity) return [];
 		if (rawSplits && rawSplits.length > 0) {
@@ -496,28 +498,20 @@ export default function ActivityDetailModal({
 	const derivedData = useMemo(() => {
 		if (!activity) return null;
 
-		const localDateStr = activity.start_date_local.replace(/Z$/, "");
-		const date = new Date(localDateStr);
-		const formattedDate = format(date, "EEEE, MMMM d, yyyy");
-		const formattedTime = format(date, "h:mm a");
+		const date = parseLocalRunDate(activity.start_date_local);
+		const formattedDate = date
+			? format(date, "EEEE, MMMM d, yyyy")
+			: "Date unavailable";
+		const formattedTime = date ? format(date, "h:mm a") : "";
 		const distanceKm = (activity.distance / 1000).toFixed(2);
 
 		const paceSeconds =
 			activity.distance > 0
 				? activity.moving_time / (activity.distance / 1000)
 				: 0;
-		const paceMin = Math.floor(paceSeconds / 60);
-		const paceSec = Math.floor(paceSeconds % 60)
-			.toString()
-			.padStart(2, "0");
-		const formattedPace =
-			activity.distance > 0 ? `${paceMin}:${paceSec}/km` : "N/A";
-
-		const moveHrs = Math.floor(activity.moving_time / 3600);
-		const moveMins = Math.floor((activity.moving_time % 3600) / 60);
-		const moveSecs = activity.moving_time % 60;
-		const formattedMovingDuration =
-			moveHrs > 0 ? `${moveHrs}h ${moveMins}m` : `${moveMins}m ${moveSecs}s`;
+		const clockPace = formatPaceClock(activity.distance, activity.moving_time);
+		const formattedPace = clockPace === "N/A" ? "N/A" : `${clockPace}/km`;
+		const formattedMovingDuration = formatDurationClock(activity.moving_time);
 
 		const hasElevation =
 			typeof activity.total_elevation_gain === "number" &&
@@ -667,450 +661,504 @@ export default function ActivityDetailModal({
 		}
 	}, [activity, derivedData]);
 
-	if (!activity || !derivedData) return null;
-
-	const {
-		formattedDate,
-		formattedTime,
-		distanceKm,
-		paceSeconds,
-		formattedPace,
-		formattedMovingDuration,
-		hasElevation,
-		hasHeartRate,
-	} = derivedData;
+	const isOpen = Boolean(activity && derivedData);
+	const formattedDate = derivedData?.formattedDate ?? "";
+	const formattedTime = derivedData?.formattedTime ?? "";
+	const distanceKm = derivedData?.distanceKm ?? "0.00";
+	const paceSeconds = derivedData?.paceSeconds ?? 0;
+	const formattedPace = derivedData?.formattedPace ?? "N/A";
+	const formattedMovingDuration =
+		derivedData?.formattedMovingDuration ?? "0m 0s";
+	const hasElevation = derivedData?.hasElevation ?? false;
+	const hasHeartRate = derivedData?.hasHeartRate ?? false;
 
 	return (
 		<AnimatePresence>
-			<div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4">
-				{/* Backdrop with ambient blur */}
-				<motion.div
-					initial={safeReduceMotion ? false : { opacity: 0 }}
-					animate={{ opacity: 1 }}
-					exit={{ opacity: 0 }}
-					onClick={onClose}
-					className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm transition-opacity"
-				/>
+			{isOpen && activity && (
+				<div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4">
+					{/* Backdrop with ambient blur */}
+					<motion.div
+						initial={safeReduceMotion ? false : { opacity: 0 }}
+						animate={{ opacity: 1 }}
+						exit={{ opacity: 0 }}
+						onClick={onClose}
+						className="fixed inset-0 bg-slate-950/40 backdrop-blur-sm transition-opacity"
+					/>
 
-				{/* Floating Modal Frame */}
-				<motion.div
-					ref={modalRef}
-					role="dialog"
-					aria-modal="true"
-					aria-labelledby="activity-dialog-title"
-					initial={
-						safeReduceMotion ? false : { opacity: 0, scale: 0.95, y: 16 }
-					}
-					animate={{ opacity: 1, scale: 1, y: 0 }}
-					exit={{ opacity: 0, scale: 0.95, y: 16 }}
-					transition={{ type: "spring", damping: 28, stiffness: 350 }}
-					className="relative w-full max-w-md sm:max-w-lg max-h-[calc(100dvh-2rem)] bg-white rounded-[2rem] border border-slate-200/80 shadow-2xl overflow-hidden z-10 text-slate-900 flex flex-col"
-					onClick={(e) => e.stopPropagation()}
-				>
-					<div className="p-5 pb-3.5 border-b border-slate-200/80 bg-white relative z-20 shrink-0">
-						<div className="flex items-start justify-between gap-3">
-							<div className="flex items-center gap-3 min-w-0">
-								{/* Icon Badge */}
-								<div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center ring-4 ring-emerald-50 shrink-0 shadow-2xs">
-									<ActivityIcon className="w-5 h-5 stroke-[2.5]" />
-								</div>
-
-								<div className="min-w-0 space-y-0.5">
-									<div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
-										<Calendar className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-										<span className="truncate">
-											{formattedDate}, {formattedTime}
-										</span>
+					{/* Floating Modal Frame */}
+					<motion.div
+						ref={modalRef}
+						role="dialog"
+						aria-modal="true"
+						aria-labelledby="activity-dialog-title"
+						initial={
+							safeReduceMotion ? false : { opacity: 0, scale: 0.95, y: 16 }
+						}
+						animate={{ opacity: 1, scale: 1, y: 0 }}
+						exit={
+							safeReduceMotion
+								? { opacity: 0 }
+								: { opacity: 0, scale: 0.95, y: 16 }
+						}
+						transition={
+							safeReduceMotion
+								? { duration: 0 }
+								: { type: "spring", damping: 28, stiffness: 350 }
+						}
+						className="relative w-full max-w-md sm:max-w-lg max-h-[calc(100dvh-2rem)] bg-white rounded-[2rem] border border-slate-200/80 shadow-2xl overflow-hidden z-10 text-slate-900 flex flex-col"
+						onClick={(e) => e.stopPropagation()}
+					>
+						<div className="p-5 pb-3.5 border-b border-slate-200/80 bg-white relative z-20 shrink-0">
+							<div className="flex items-start justify-between gap-3">
+								<div className="flex items-center gap-3 min-w-0">
+									{/* Icon Badge */}
+									<div className="w-10 h-10 rounded-2xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center ring-4 ring-emerald-50 shrink-0 shadow-2xs">
+										<ActivityIcon className="w-5 h-5 stroke-[2.5]" />
 									</div>
-									<h3
-										id="activity-dialog-title"
-										className="text-base font-black text-slate-900 truncate leading-tight tracking-tight"
+
+									<div className="min-w-0 space-y-0.5">
+										<div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600">
+											<Calendar className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+											<span className="truncate">
+												{formattedTime
+													? `${formattedDate}, ${formattedTime}`
+													: formattedDate}
+											</span>
+										</div>
+										<h2
+											id="activity-dialog-title"
+											className="text-base font-bold text-slate-900 truncate leading-tight tracking-tight"
+										>
+											{activity.name}
+										</h2>
+									</div>
+								</div>
+
+								<div className="flex items-center gap-1 shrink-0">
+									<button
+										type="button"
+										onClick={handleShare}
+										className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:text-emerald-700 transition-colors cursor-pointer shrink-0 active:scale-95 focus-visible:outline-2 focus-visible:outline-emerald-600"
+										aria-label={
+											copiedLink ? "Activity link copied" : "Share activity"
+										}
 									>
-										{activity.name}
-									</h3>
+										{copiedLink ? (
+											<Check className="w-4 h-4 text-emerald-600 stroke-[2.5]" />
+										) : (
+											<Share2 className="w-4 h-4" />
+										)}
+									</button>
+
+									<button
+										ref={closeButtonRef}
+										type="button"
+										onClick={onClose}
+										className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer shrink-0 active:scale-95 focus-visible:outline-2 focus-visible:outline-emerald-600"
+										aria-label="Close modal"
+									>
+										<X className="w-4 h-4" />
+									</button>
 								</div>
 							</div>
 
-							<div className="flex items-center gap-1 shrink-0">
-								<button
-									type="button"
-									onClick={handleShare}
-									className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:text-emerald-700 transition-colors cursor-pointer shrink-0 active:scale-95 focus-visible:outline-2 focus-visible:outline-emerald-600"
-									aria-label="Share activity"
+							{/* Segmented Tab Controls & Copy Image Button */}
+							<div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 mt-3.5 pt-0.5">
+								{/* Segmented Pill Tabs */}
+								<div
+									role="tablist"
+									aria-label="Activity details"
+									className="flex items-center justify-center gap-1 p-1 bg-slate-100/90 rounded-[1.25rem] border border-slate-200/60 shadow-inner"
+									onKeyDown={(e) => {
+										if (
+											e.key === "ArrowLeft" ||
+											e.key === "ArrowRight" ||
+											e.key === "Home" ||
+											e.key === "End"
+										) {
+											e.preventDefault();
+											setActiveTab((prev) =>
+												prev === "overview" ? "splits" : "overview",
+											);
+										}
+									}}
 								>
-									{copiedLink ? (
-										<Check className="w-4 h-4 text-emerald-600 stroke-[2.5]" />
-									) : (
-										<Share2 className="w-4 h-4" />
-									)}
-								</button>
+									<button
+										type="button"
+										role="tab"
+										id="activity-tab-overview"
+										aria-selected={activeTab === "overview"}
+										aria-controls="activity-tabpanel"
+										tabIndex={activeTab === "overview" ? 0 : -1}
+										onClick={() => setActiveTab("overview")}
+										className={`relative inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-[color,transform] active:scale-95 cursor-pointer z-10 focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+											activeTab === "overview"
+												? "text-slate-900 shadow-sm ring-1 ring-slate-900/5"
+												: "text-slate-600 hover:text-slate-800"
+										}`}
+									>
+										{activeTab === "overview" && (
+											<motion.div
+												layoutId={
+													safeReduceMotion ? undefined : "activeRunTabBg"
+												}
+												className="absolute inset-0 bg-white rounded-xl -z-10"
+											/>
+										)}
+										<BarChart3 className="w-3.5 h-3.5" />
+										<span>Overview</span>
+									</button>
 
-								<button
-									ref={closeButtonRef}
-									type="button"
-									onClick={onClose}
-									className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:text-slate-900 transition-colors cursor-pointer shrink-0 active:scale-95 focus-visible:outline-2 focus-visible:outline-emerald-600"
-									aria-label="Close modal"
-								>
-									<X className="w-4 h-4" />
-								</button>
+									<button
+										type="button"
+										role="tab"
+										id="activity-tab-splits"
+										aria-selected={activeTab === "splits"}
+										aria-controls="activity-tabpanel"
+										tabIndex={activeTab === "splits" ? 0 : -1}
+										onClick={() => setActiveTab("splits")}
+										className={`relative inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-[color,transform] active:scale-95 cursor-pointer z-10 focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+											activeTab === "splits"
+												? "text-slate-900 shadow-sm ring-1 ring-slate-900/5"
+												: "text-slate-600 hover:text-slate-800"
+										}`}
+									>
+										{activeTab === "splits" && (
+											<motion.div
+												layoutId={
+													safeReduceMotion ? undefined : "activeRunTabBg"
+												}
+												className="absolute inset-0 bg-white rounded-xl -z-10"
+											/>
+										)}
+										<BarChart3 className="w-3.5 h-3.5" />
+										<span>Splits ({splits.length})</span>
+									</button>
+								</div>
+
+								{/* Theme Toggle + Copy Image */}
+								<div className="flex items-center justify-end gap-1">
+									<button
+										type="button"
+										onClick={() =>
+											setExportTheme((t) => (t === "light" ? "dark" : "light"))
+										}
+										className={`inline-flex min-w-11 min-h-11 items-center justify-center p-1.5 rounded-xl transition-[background-color,color,transform] active:scale-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 ${
+											exportTheme === "dark"
+												? "bg-slate-800 text-amber-300 shadow-xs"
+												: "bg-transparent text-slate-600 hover:text-slate-700 hover:bg-slate-100"
+										}`}
+										aria-label={`Export as ${exportTheme === "light" ? "dark" : "light"} theme`}
+									>
+										{exportTheme === "dark" ? (
+											<Moon className="w-3.5 h-3.5" />
+										) : (
+											<Sun className="w-3.5 h-3.5" />
+										)}
+									</button>
+
+									<button
+										type="button"
+										disabled={
+											isCopying || (activeTab === "splits" && isEstimatedSplits)
+										}
+										onClick={() => handleCopyImage(activeTab)}
+										className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-transparent hover:bg-slate-100 text-slate-900 hover:text-indigo-600 text-xs font-bold transition-[background-color,color,transform] active:scale-95 cursor-pointer disabled:opacity-50 disabled:pointer-events-none group focus-visible:outline-2 focus-visible:outline-emerald-600"
+									>
+										{isCopying ? (
+											<>
+												<Loader2 className="w-3.5 h-3.5 text-emerald-600 animate-spin" />
+												<span className="text-emerald-700 font-bold text-xs">
+													Generating...
+												</span>
+											</>
+										) : copiedTab === activeTab ? (
+											<>
+												<Check className="w-3.5 h-3.5 text-emerald-600 stroke-[3]" />
+												<span className="text-emerald-700 font-bold text-xs">
+													Copied sticker
+												</span>
+											</>
+										) : (
+											<>
+												<ImageIcon className="w-3.5 h-3.5 text-slate-800 group-hover:text-indigo-600 transition-colors stroke-[2.5]" />
+												<span className="text-xs font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
+													{activeTab === "overview"
+														? "Copy Sticker"
+														: "Copy Splits"}
+												</span>
+											</>
+										)}
+									</button>
+								</div>
 							</div>
 						</div>
 
-						{/* Segmented Tab Controls & Copy Image Button */}
-						<div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 mt-3.5 pt-0.5">
-							{/* Segmented Pill Tabs */}
-							<div className="flex items-center justify-center gap-1 p-1 bg-slate-100/90 rounded-[1.25rem] border border-slate-200/60 shadow-inner">
-								<button
-									type="button"
-									onClick={() => setActiveTab("overview")}
-									className={`relative inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-[color,transform] active:scale-95 cursor-pointer z-10 ${
-										activeTab === "overview"
-											? "text-slate-900 shadow-sm ring-1 ring-slate-900/5"
-											: "text-slate-500 hover:text-slate-800"
-									}`}
-								>
-									{activeTab === "overview" && (
-										<motion.div
-											layoutId="activeRunTabBg"
-											className="absolute inset-0 bg-white rounded-xl -z-10"
-										/>
-									)}
-									<BarChart3 className="w-3.5 h-3.5" />
-									<span>Overview</span>
-								</button>
-
-								<button
-									type="button"
-									onClick={() => setActiveTab("splits")}
-									className={`relative inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black transition-[color,transform] active:scale-95 cursor-pointer z-10 ${
-										activeTab === "splits"
-											? "text-slate-900 shadow-sm ring-1 ring-slate-900/5"
-											: "text-slate-500 hover:text-slate-800"
-									}`}
-								>
-									{activeTab === "splits" && (
-										<motion.div
-											layoutId="activeRunTabBg"
-											className="absolute inset-0 bg-white rounded-xl -z-10"
-										/>
-									)}
-									<BarChart3 className="w-3.5 h-3.5" />
-									<span>Splits ({splits.length} km)</span>
-								</button>
-							</div>
-
-							{/* Theme Toggle + Copy Image */}
-							<div className="flex items-center justify-end gap-1">
-								{/* Light/Dark Theme Toggle */}
-								<button
-									type="button"
-									onClick={() =>
-										setExportTheme((t) => (t === "light" ? "dark" : "light"))
-									}
-									className={`inline-flex min-w-11 min-h-11 items-center justify-center p-1.5 rounded-xl transition-[background-color,color,transform] active:scale-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600 ${
-										exportTheme === "dark"
-											? "bg-slate-800 text-amber-300 shadow-xs"
-											: "bg-transparent text-slate-600 hover:text-slate-700 hover:bg-slate-100"
-									}`}
-									title={`Export as ${exportTheme === "light" ? "dark" : "light"} theme`}
-									aria-label={`Export as ${exportTheme === "light" ? "dark" : "light"} theme`}
-								>
-									{exportTheme === "dark" ? (
-										<Moon className="w-3.5 h-3.5" />
-									) : (
-										<Sun className="w-3.5 h-3.5" />
-									)}
-								</button>
-
-								{/* Copy Transparent PNG Image Button */}
-								<button
-									type="button"
-									disabled={isCopying}
-									onClick={() => handleCopyImage(activeTab)}
-									className="inline-flex min-h-11 items-center gap-1.5 px-3 py-1.5 rounded-xl bg-transparent hover:bg-slate-100 text-slate-900 hover:text-indigo-600 text-xs font-black transition-[background-color,color,transform] active:scale-95 cursor-pointer disabled:opacity-50 disabled:pointer-events-none group"
-									title="Copy transparent PNG sticker to clipboard"
-								>
-									{isCopying ? (
-										<>
-											<Loader2 className="w-3.5 h-3.5 text-emerald-600 animate-spin" />
-											<span className="text-emerald-700 font-black text-xs">
-												Generating...
-											</span>
-										</>
-									) : copiedTab === activeTab ? (
-										<>
-											<Check className="w-3.5 h-3.5 text-emerald-600 stroke-[3]" />
-											<span className="text-emerald-700 font-black text-xs">
-												Copied Sticker!
-											</span>
-										</>
-									) : (
-										<>
-											<ImageIcon className="w-3.5 h-3.5 text-slate-800 group-hover:text-indigo-600 transition-colors stroke-[2.5]" />
-											<span className="text-xs font-black text-slate-900 group-hover:text-indigo-600 transition-colors">
-												{activeTab === "overview"
-													? "Copy Sticker"
-													: "Copy Splits"}
-											</span>
-										</>
-									)}
-								</button>
-							</div>
-						</div>
-					</div>
-
-					<div className="p-5 space-y-3.5 min-h-0 flex-1 overflow-y-auto">
-						{activeTab === "overview" ? (
-							<div className="space-y-4">
-								{/* 1. High-Priority Floating Hero Widget */}
-								<div className="relative rounded-[2rem] bg-slate-900 p-6 border border-slate-800 shadow-xl overflow-hidden group hover:shadow-2xl hover:border-slate-700/80 transition-all duration-500">
-									<div className="flex items-start justify-between gap-4 relative z-10">
-										<div className="space-y-1">
-											<span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 flex items-center gap-1.5">
-												<Route className="w-4 h-4 text-emerald-400" />
-												Distance
-											</span>
-											<div className="flex items-baseline gap-1.5">
-												<span className="text-5xl font-black text-white font-mono tracking-tighter leading-none drop-shadow-sm">
-													{distanceKm}
+						<div
+							id="activity-tabpanel"
+							role="tabpanel"
+							aria-labelledby={
+								activeTab === "overview"
+									? "activity-tab-overview"
+									: "activity-tab-splits"
+							}
+							className="p-5 space-y-3.5 min-h-0 flex-1 overflow-y-auto"
+						>
+							{activeTab === "overview" ? (
+								<div className="space-y-4">
+									{/* 1. High-Priority Floating Hero Widget */}
+									<div className="relative rounded-[2rem] bg-slate-900 p-6 border border-slate-800 shadow-xl overflow-hidden group hover:shadow-2xl hover:border-slate-700/80 transition-all duration-500">
+										<div className="flex items-start justify-between gap-4 relative z-10">
+											<div className="space-y-1">
+												<span className="text-[11px] font-bold uppercase tracking-widest text-slate-300 flex items-center gap-1.5">
+													<Route className="w-4 h-4 text-emerald-400" />
+													Distance
 												</span>
-												<span className="text-sm font-black text-emerald-400 font-mono tracking-tight">
-													km
+												<div className="flex items-baseline gap-1.5">
+													<span className="text-4xl sm:text-5xl font-bold text-white font-mono tracking-tight leading-none">
+														{distanceKm}
+													</span>
+													<span className="text-sm font-bold text-emerald-400 font-mono tracking-tight">
+														km
+													</span>
+												</div>
+											</div>
+
+											<div className="text-right space-y-1">
+												<span className="text-[11px] font-bold uppercase tracking-widest text-slate-300 flex items-center justify-end gap-1.5">
+													<Clock className="w-4 h-4 text-blue-400" />
+													Moving Time
 												</span>
+												<p className="text-2xl sm:text-3xl font-bold text-white font-mono tracking-tight leading-none">
+													{formattedMovingDuration}
+												</p>
 											</div>
 										</div>
 
-										<div className="text-right space-y-1">
-											<span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 flex items-center justify-end gap-1.5">
-												<Clock className="w-4 h-4 text-blue-400" />
-												Moving Time
-											</span>
-											<p className="text-3xl font-black text-white font-mono tracking-tighter leading-none drop-shadow-sm">
-												{formattedMovingDuration}
-											</p>
+										{/* Highlight Strip */}
+										<div className="mt-5 pt-3.5 border-t border-slate-800/80 flex items-center justify-between gap-2 relative z-10">
+											<div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/10 text-white border border-white/10">
+												<Gauge className="w-3 h-3 text-emerald-400" />
+												<span>
+													{!isEstimatedSplits && fastestSplit
+														? `Best Split: KM ${fastestSplit.split} (${fastestSplit.paceFormatted}/km)`
+														: "Strava activity summary"}
+												</span>
+											</div>
+											<div className="text-xs font-bold text-slate-200 font-mono tracking-tight">
+												Avg <span className="text-white">{formattedPace}</span>
+											</div>
 										</div>
 									</div>
 
-									{/* Alert / Highlight Badge */}
-									<div className="mt-5 pt-3.5 border-t border-slate-800/80 flex items-center justify-between gap-2 relative z-10">
-										<div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold bg-white/10 text-white border border-white/5 backdrop-blur-md">
-											<Gauge className="w-3 h-3 text-emerald-400" />
-											<span>
-												{fastestSplit
-													? `Best Split: KM ${fastestSplit.split} at ${fastestSplit.paceFormatted}/km`
-													: "Pace Consistency: Stable"}
+									{/* 2. Clean Core Metrics Grid */}
+									<div
+										className={`grid grid-cols-1 ${
+											hasHeartRate ? "sm:grid-cols-3" : "sm:grid-cols-2"
+										} gap-3`}
+									>
+										{/* Average Pace */}
+										<div className="group p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs hover:shadow-md hover:border-amber-200/80 hover:-translate-y-0.5 transition-all duration-300 space-y-1.5">
+											<span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 group-hover:text-amber-600 transition-colors flex items-center gap-1.5">
+												<Gauge className="w-4 h-4 text-amber-500 group-hover:scale-110 transition-transform" />
+												Avg Pace
 											</span>
+											<p className="text-lg sm:text-xl font-bold text-slate-900 font-mono tracking-tight">
+												{formattedPace}
+											</p>
 										</div>
-										<div className="text-[12px] font-bold text-slate-300 font-mono tracking-tight">
-											Avg <span className="text-white">{formattedPace}</span>
+
+										{/* Elevation Gain */}
+										<div className="group p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs hover:shadow-md hover:border-purple-200/80 hover:-translate-y-0.5 transition-all duration-300 space-y-1.5">
+											<span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 group-hover:text-purple-600 transition-colors flex items-center gap-1.5">
+												<Mountain className="w-4 h-4 text-purple-500 group-hover:scale-110 transition-transform" />
+												Elevation
+											</span>
+											<p className="text-lg sm:text-xl font-bold text-slate-900 font-mono tracking-tight">
+												{hasElevation
+													? `+${Math.round(activity.total_elevation_gain)} m`
+													: "Flat"}
+											</p>
 										</div>
+
+										{/* Heart Rate */}
+										{hasHeartRate && (
+											<div className="group p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs hover:shadow-md hover:border-rose-200/80 hover:-translate-y-0.5 transition-all duration-300 space-y-1.5">
+												<span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 group-hover:text-rose-600 transition-colors flex items-center gap-1.5">
+													<Flame className="w-4 h-4 text-rose-500 group-hover:scale-110 transition-transform" />
+													Avg HR
+												</span>
+												<p className="text-lg sm:text-xl font-bold text-slate-900 font-mono tracking-tight">
+													{Math.round(activity.average_heartrate!)}{" "}
+													<span className="text-xs font-semibold text-slate-600">
+														bpm
+													</span>
+												</p>
+											</div>
+										)}
 									</div>
 								</div>
+							) : (
+								<div className="space-y-3">
+									{isEstimatedSplits && !isLoadingSplits && (
+										<div className="p-3 rounded-xl bg-amber-50 border border-amber-200/80 text-xs font-semibold text-amber-900">
+											Estimated pacing breakdown. Strava per-kilometer split
+											data is unavailable for this run.
+										</div>
+									)}
 
-								{/* 2. Clean Core Metrics Grid */}
-								<div
-									className={`grid grid-cols-1 ${
-										hasHeartRate ? "sm:grid-cols-3" : "sm:grid-cols-2"
-									} gap-3`}
-								>
-									{/* Average Pace */}
-									<div className="group p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs hover:shadow-md hover:border-amber-200/80 hover:-translate-y-0.5 transition-all duration-300 space-y-1.5">
-										<span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-amber-500 transition-colors flex items-center gap-1.5">
-											<Gauge className="w-4 h-4 text-amber-500 group-hover:scale-110 transition-transform" />
-											Avg Pace
-										</span>
-										<p className="text-lg sm:text-xl font-black text-slate-900 font-mono tracking-tight">
-											{formattedPace}
-										</p>
-									</div>
-
-									{/* Elevation Gain */}
-									<div className="group p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs hover:shadow-md hover:border-purple-200/80 hover:-translate-y-0.5 transition-all duration-300 space-y-1.5">
-										<span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-purple-500 transition-colors flex items-center gap-1.5">
-											<Mountain className="w-4 h-4 text-purple-500 group-hover:scale-110 transition-transform" />
-											Elevation
-										</span>
-										<p className="text-lg sm:text-xl font-black text-slate-900 font-mono tracking-tight">
-											{hasElevation
-												? `+${activity.total_elevation_gain} m`
-												: "Flat"}
-										</p>
-									</div>
-
-									{/* Heart Rate (if available) */}
-									{hasHeartRate && (
-										<div className="group p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs hover:shadow-md hover:border-rose-200/80 hover:-translate-y-0.5 transition-all duration-300 space-y-1.5">
-											<span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 group-hover:text-rose-500 transition-colors flex items-center gap-1.5">
-												<Flame className="w-4 h-4 text-rose-500 animate-pulse group-hover:scale-110 transition-transform" />
-												Avg HR
+									{/* Summary Header Card */}
+									<div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-center justify-between gap-2 text-xs">
+										<div className="flex items-center gap-1.5">
+											<span className="w-2 h-2 rounded-full bg-emerald-500" />
+											<span className="font-bold text-slate-600">Fastest:</span>
+											<span className="font-mono font-bold text-emerald-700">
+												{fastestSplit
+													? `KM ${fastestSplit.split} (${fastestSplit.paceFormatted}/km)`
+													: "N/A"}
 											</span>
-											<p className="text-lg sm:text-xl font-black text-slate-900 font-mono tracking-tight">
-												{Math.round(activity.average_heartrate!)}{" "}
-												<span className="text-xs font-bold text-slate-400">
-													bpm
-												</span>
-											</p>
+										</div>
+										<div className="flex items-center gap-1.5 font-bold text-slate-600">
+											<span>Avg:</span>
+											<span className="font-mono font-bold text-slate-900">
+												{formattedPace}
+											</span>
+										</div>
+									</div>
+
+									{/* Splits Vertical List */}
+									{isLoadingSplits && isEstimatedSplits ? (
+										<div className="py-8 flex flex-col items-center justify-center gap-2 text-slate-600 text-xs font-bold">
+											<Loader2 className="w-5 h-5 text-emerald-600 animate-spin" />
+											<span>Loading Strava splits...</span>
+										</div>
+									) : (
+										<div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1">
+											{splits.map((item) => {
+												const paceSpread = Math.max(
+													maxSplitPaceSec - minSplitPaceSec,
+													1,
+												);
+												const paceRatio =
+													1 - (item.paceSeconds - minSplitPaceSec) / paceSpread;
+												const barWidthPercent = Math.max(
+													42,
+													Math.min(100, 45 + paceRatio * 55),
+												);
+
+												const isFasterThanAvg = item.paceSeconds <= paceSeconds;
+												const barBg = item.isFastest
+													? "bg-emerald-500 text-white shadow-xs"
+													: isFasterThanAvg
+														? "bg-purple-500 text-white"
+														: "bg-amber-400 text-slate-950";
+
+												return (
+													<motion.div
+														initial={
+															safeReduceMotion ? false : { opacity: 0, y: 10 }
+														}
+														animate={{ opacity: 1, y: 0 }}
+														transition={
+															safeReduceMotion
+																? { duration: 0 }
+																: {
+																		duration: 0.3,
+																		delay: Math.min(item.split * 0.04, 0.4),
+																	}
+														}
+														key={item.split}
+														className="group p-2.5 rounded-2xl bg-white border border-slate-200/70 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center gap-3"
+													>
+														{/* KM Badge */}
+														<div className="w-10 shrink-0 text-left">
+															<span className="font-bold text-slate-900 text-xs font-mono group-hover:text-indigo-600 transition-colors">
+																KM {item.split}
+															</span>
+															{item.distanceKm < 1.0 && (
+																<span className="text-[10px] text-slate-600 font-semibold block">
+																	{item.distanceKm}k
+																</span>
+															)}
+														</div>
+
+														{/* Pill Progress Bar Container */}
+														<div className="flex-1 bg-slate-100 rounded-xl h-7 relative overflow-hidden flex items-center px-2.5 border border-slate-200/60">
+															<motion.div
+																initial={
+																	safeReduceMotion ? false : { width: 0 }
+																}
+																animate={{ width: `${barWidthPercent}%` }}
+																transition={
+																	safeReduceMotion
+																		? { duration: 0 }
+																		: {
+																				duration: 0.4,
+																				delay: Math.min(item.split * 0.04, 0.4),
+																			}
+																}
+																className={`absolute left-0 top-0 bottom-0 rounded-xl ${barBg}`}
+															/>
+
+															{/* Overlaid Pace Info */}
+															<div className="relative z-10 flex items-center justify-between w-full text-[11px] font-bold font-mono">
+																<span className="flex items-center gap-1.5">
+																	<span>{item.paceFormatted}</span>
+																	<span className="text-[10px] opacity-85 font-semibold">
+																		/km
+																	</span>
+																	{item.isFastest && (
+																		<span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950 text-amber-300 text-[9px] font-bold uppercase tracking-wider shadow-xs">
+																			<Flame className="w-2.5 h-2.5 fill-amber-300" />
+																			Top
+																		</span>
+																	)}
+																</span>
+															</div>
+														</div>
+
+														{/* Right Metric: HR or Moving Duration */}
+														{item.heartrate ? (
+															<div className="w-16 shrink-0 flex items-center justify-end gap-1 text-[11px] font-bold text-rose-600 font-mono">
+																<Flame className="w-3.5 h-3.5 text-rose-500 fill-rose-500 shrink-0 group-hover:scale-110 transition-transform" />
+																<span>{item.heartrate}</span>
+																<span className="text-[10px] text-slate-600 font-normal">
+																	bpm
+																</span>
+															</div>
+														) : (
+															<div className="w-14 shrink-0 text-right text-[11px] font-bold text-slate-600 font-mono">
+																{item.movingTimeFormatted}
+															</div>
+														)}
+													</motion.div>
+												);
+											})}
 										</div>
 									)}
 								</div>
-							</div>
-						) : (
-							<div className="space-y-3">
-								{/* Summary Header Card */}
-								<div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-center justify-between gap-2 text-xs">
-									<div className="flex items-center gap-1.5">
-										<span className="w-2 h-2 rounded-full bg-emerald-500" />
-										<span className="font-bold text-slate-500">Fastest:</span>
-										<span className="font-mono font-black text-emerald-700">
-											{fastestSplit
-												? `KM ${fastestSplit.split} (${fastestSplit.paceFormatted}/km)`
-												: "N/A"}
-										</span>
-									</div>
-									<div className="flex items-center gap-1.5 font-bold text-slate-500">
-										<span>Avg:</span>
-										<span className="font-mono font-black text-slate-900">
-											{formattedPace}
-										</span>
-									</div>
-								</div>
+							)}
+						</div>
 
-								{/* Splits Vertical List */}
-								{isLoadingSplits && splits.length === 0 ? (
-									<div className="py-8 flex flex-col items-center justify-center gap-2 text-slate-400 text-xs font-bold">
-										<Loader2 className="w-5 h-5 text-emerald-600 animate-spin" />
-										<span>Loading real Strava splits...</span>
-									</div>
-								) : (
-									<div className="space-y-1.5 max-h-[300px] overflow-y-auto pr-1">
-										{splits.map((item) => {
-											const paceSpread = Math.max(
-												maxSplitPaceSec - minSplitPaceSec,
-												1,
-											);
-											const paceRatio =
-												1 - (item.paceSeconds - minSplitPaceSec) / paceSpread;
-											const barWidthPercent = Math.max(
-												42,
-												Math.min(100, 45 + paceRatio * 55),
-											);
-
-											const isFasterThanAvg = item.paceSeconds <= paceSeconds;
-											const barBg = item.isFastest
-												? "bg-emerald-500 text-white shadow-xs"
-												: isFasterThanAvg
-													? "bg-purple-500 text-white"
-													: "bg-amber-400 text-slate-950";
-
-											return (
-												<motion.div
-													initial={{ opacity: 0, y: 10 }}
-													animate={{ opacity: 1, y: 0 }}
-													transition={{
-														duration: 0.3,
-														delay: Math.min(item.split * 0.04, 0.4),
-													}}
-													key={item.split}
-													className="group p-2.5 rounded-2xl bg-white border border-slate-200/70 shadow-2xs hover:shadow-md hover:-translate-y-0.5 transition-all flex items-center gap-3"
-												>
-													{/* KM Badge */}
-													<div className="w-10 shrink-0 text-left">
-														<span className="font-black text-slate-900 text-xs font-mono group-hover:text-indigo-600 transition-colors">
-															KM {item.split}
-														</span>
-														{item.distanceKm < 1.0 && (
-															<span className="text-[9px] text-slate-400 font-bold block">
-																{item.distanceKm}k
-															</span>
-														)}
-													</div>
-
-													{/* Pill Progress Bar Container */}
-													<div className="flex-1 bg-slate-100 rounded-xl h-7 relative overflow-hidden flex items-center px-2.5 border border-slate-200/60">
-														<motion.div
-															initial={{ width: 0 }}
-															animate={{ width: `${barWidthPercent}%` }}
-															transition={{
-																duration: 0.4,
-																delay: Math.min(item.split * 0.04, 0.4),
-															}}
-															className={`absolute left-0 top-0 bottom-0 rounded-xl ${barBg}`}
-														/>
-
-														{/* Overlaid Pace Info */}
-														<div className="relative z-10 flex items-center justify-between w-full text-[11px] font-black font-mono">
-															<span className="flex items-center gap-1.5 drop-shadow-2xs">
-																<span>{item.paceFormatted}</span>
-																<span className="text-[9px] opacity-80 font-bold">
-																	/km
-																</span>
-																{item.isFastest && (
-																	<span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-slate-950 text-amber-300 text-[8px] font-black uppercase tracking-wider shadow-xs">
-																		<Flame className="w-2.5 h-2.5 fill-amber-300" />{" "}
-																		Top
-																	</span>
-																)}
-															</span>
-														</div>
-													</div>
-
-													{/* Right Metric: HR or Moving Duration */}
-													{item.heartrate ? (
-														<div className="w-16 shrink-0 flex items-center justify-end gap-1 text-[11px] font-black text-rose-600 font-mono">
-															<Flame className="w-3.5 h-3.5 text-rose-500 fill-rose-500 shrink-0 group-hover:scale-110 transition-transform" />
-															<span>{item.heartrate}</span>
-															<span className="text-[9px] text-slate-400 font-normal">
-																bpm
-															</span>
-														</div>
-													) : (
-														<div className="w-14 shrink-0 text-right text-[11px] font-bold text-slate-500 font-mono">
-															{item.movingTimeFormatted}
-														</div>
-													)}
-												</motion.div>
-											);
-										})}
-									</div>
-								)}
-							</div>
-						)}
-					</div>
-
-					<div className="p-4 border-t border-slate-100 bg-white/80 backdrop-blur-md flex shrink-0 items-center justify-between gap-3">
-						<button
-							type="button"
-							onClick={onClose}
-							className="min-h-11 px-4 py-2 rounded-2xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer active:scale-95"
-						>
-							Close
-						</button>
-
-						<div className="flex items-center gap-2">
-							{/* Direct Copy Activity Link Button */}
+						<div className="p-4 border-t border-slate-100 bg-white flex shrink-0 items-center justify-between gap-3">
+							<span
+								role="status"
+								aria-live="polite"
+								className="text-xs font-semibold text-emerald-700"
+							>
+								{copiedLink ? "Activity link copied." : ""}
+							</span>
 							<button
 								type="button"
-								onClick={handleShare}
-								className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black shadow-xs hover:shadow-sm active:scale-95 transition-[background-color,box-shadow,transform] cursor-pointer"
-								title="Copy direct link to this activity"
+								onClick={onClose}
+								className="min-h-11 px-5 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer active:scale-95 focus-visible:outline-2 focus-visible:outline-emerald-600"
 							>
-								{copiedLink ? (
-									<>
-										<Check className="w-3.5 h-3.5 text-emerald-400 stroke-[3]" />
-										<span className="text-emerald-400">Link Copied!</span>
-									</>
-								) : (
-									<>
-										<Share2 className="w-3.5 h-3.5" />
-										<span>Copy Link</span>
-									</>
-								)}
+								Close
 							</button>
 						</div>
-					</div>
-				</motion.div>
-			</div>
+					</motion.div>
+				</div>
+			)}
 		</AnimatePresence>
 	);
 }

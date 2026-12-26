@@ -1,5 +1,14 @@
+import type { Metadata } from "next";
+import { createMetadata } from "@/lib/shared/metadata";
 import { requireAuth } from "@/features/auth/server";
 import { connection } from "next/server";
+
+export const metadata: Metadata = createMetadata({
+	title: "Stock Registry Manager",
+	description: "Administrative IDX market registry and cache controls.",
+	path: "/utils/stock-explorer/admin",
+	noIndex: true,
+});
 
 /**
  * Stock Admin Server Layout:

@@ -45,24 +45,29 @@ import {
 	Check,
 	Lock,
 } from "lucide-react";
-import { format, formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import CustomModal from "@/features/shared/components/CustomModal";
 import {
 	AdminToastProvider,
 	useAdminToast,
 } from "@/features/shared/components/AdminToast";
-import { getCategoryStyles } from "@/features/blog/utils";
+import {
+	CATEGORIES,
+	buildBlogCsv,
+	formatBlogDate,
+	getCategoryStyles,
+} from "@/features/blog/utils";
 import { Skeleton } from "@/features/shared/components/Skeleton";
 
 const PAGE_SIZE_OPTIONS = [5, 10, 25] as const;
-const CATEGORIES = [
-	"Tech",
-	"Running",
-	"Finance",
-	"Investment",
-	"General",
-] as const;
+
+function safeRelativeDate(dateStr: string): string {
+	if (!dateStr) return "";
+	const d = new Date(dateStr);
+	if (Number.isNaN(d.getTime())) return dateStr;
+	return formatDistanceToNow(d, { addSuffix: true });
+}
 
 interface BlogStats {
 	total: number;
@@ -82,23 +87,6 @@ interface AdminBlogListProps {
 	currentCategory: string;
 	currentPageSize: number;
 	blogStats: BlogStats;
-}
-
-// Responsive layout media query hook
-function useMediaQuery(query: string): boolean {
-	const [matches, setMatches] = useState(false);
-
-	useEffect(() => {
-		const media = window.matchMedia(query);
-		setMatches(media.matches);
-
-		const listener = () => setMatches(media.matches);
-		media.addEventListener("change", listener);
-
-		return () => media.removeEventListener("change", listener);
-	}, [query]);
-
-	return matches;
 }
 
 // Category dropdown selector
@@ -152,8 +140,9 @@ function CategoryDropdown({
 				disabled={disabled || isLoading}
 				aria-expanded={isOpen}
 				aria-haspopup="listbox"
-				className={`group inline-flex items-center gap-1.5 border font-black uppercase tracking-wider rounded-full transition-[border-color,color,background-color] duration-200 cursor-pointer outline-none focus:ring-2 focus:ring-blue-500/20 active:scale-95 disabled:opacity-50 disabled:pointer-events-none ${getCategoryStyles(currentCat)} ${
-					size === "sm" ? "px-2.5 py-1 text-[9px]" : "px-3 py-1.5 text-[10px]"
+				aria-label={`Category: ${currentCat}`}
+				className={`group min-h-9 inline-flex items-center gap-1.5 border font-semibold uppercase tracking-wider rounded-full transition-[border-color,color,background-color] duration-200 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 active:scale-95 disabled:opacity-50 disabled:pointer-events-none ${getCategoryStyles(currentCat)} ${
+					size === "sm" ? "px-2.5 py-1 text-[10px]" : "px-3 py-1.5 text-xs"
 				}`}
 			>
 				<span
@@ -172,7 +161,7 @@ function CategoryDropdown({
 					<Loader2 className="w-3 h-3 animate-spin text-current ml-0.5" />
 				) : (
 					<ChevronDown
-						className={`w-3 h-3 opacity-60 transition-transform duration-200 ${
+						className={`w-3 h-3 opacity-70 transition-transform duration-200 ${
 							isOpen ? "rotate-180" : ""
 						}`}
 					/>
@@ -186,7 +175,7 @@ function CategoryDropdown({
 						animate={{ opacity: 1, scale: 1, y: 4 }}
 						exit={{ opacity: 0, scale: 0.95, y: -4 }}
 						transition={{ type: "spring", stiffness: 400, damping: 28 }}
-						className="absolute left-0 top-full z-50 min-w-[145px] bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-2xl shadow-xl shadow-slate-900/10 p-1.5 space-y-0.5 mt-1"
+						className="absolute left-0 top-full z-50 min-w-[155px] bg-white border border-slate-200 rounded-2xl shadow-xl shadow-slate-900/10 p-1.5 space-y-0.5 mt-1"
 						role="listbox"
 					>
 						{CATEGORIES.map((cat) => {
@@ -209,10 +198,10 @@ function CategoryDropdown({
 										onChange(cat);
 										setIsOpen(false);
 									}}
-									className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold uppercase tracking-wider transition-[background-color,color] cursor-pointer ${
+									className={`w-full min-h-10 flex items-center justify-between px-2.5 py-1.5 rounded-xl text-xs font-semibold uppercase tracking-wider transition-[background-color,color] cursor-pointer ${
 										isSelected
 											? "bg-slate-900 text-white shadow-xs"
-											: "text-slate-700 hover:bg-slate-100/80 hover:text-slate-950 active:scale-[0.98]"
+											: "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:scale-[0.98]"
 									}`}
 								>
 									<div className="flex items-center gap-2">
@@ -250,8 +239,6 @@ function AdminBlogListInner({
 	const { toast } = useAdminToast();
 	const [isPending, startTransition] = useTransition();
 	const reduceMotion = useReducedMotion();
-
-	const isMobile = useMediaQuery("(max-width: 768px)");
 
 	const [isDeleting, setIsDeleting] = useState<string | null>(null);
 	const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -464,32 +451,12 @@ function AdminBlogListInner({
 	};
 
 	const handleExportCSV = () => {
-		const headers = [
-			"id",
-			"title",
-			"slug",
-			"category",
-			"published",
-			"is_headline",
-			"date",
-			"description",
-		];
-		const rows = initialBlogs.map((b) => [
-			b.id,
-			`"${b.title.replace(/"/g, '""')}"`,
-			b.slug,
-			b.category,
-			b.published,
-			b.is_headline,
-			b.date,
-			`"${(b.description || "").replace(/"/g, '""')}"`,
-		]);
-		const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
-		const blob = new Blob([csv], { type: "text/csv" });
+		const csv = buildBlogCsv(initialBlogs);
+		const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
 		const url = URL.createObjectURL(blob);
 		const a = document.createElement("a");
 		a.href = url;
-		a.download = `blogs-export-${format(new Date(), "yyyy-MM-dd")}.csv`;
+		a.download = `blogs-export-${new Date().toISOString().slice(0, 10)}.csv`;
 		a.click();
 		URL.revokeObjectURL(url);
 		toast("CSV exported successfully.", "success");
@@ -537,10 +504,10 @@ function AdminBlogListInner({
 				isOpen={!!deleteModalId}
 				onClose={() => setDeleteModalId(null)}
 				onConfirm={confirmDelete}
-				title="Purge Knowledge Entry"
-				description="This action is irreversible. The entry will be permanently removed from the knowledge base and public view."
+				title="Delete Article"
+				description="This permanently removes the article from the knowledge base and public blog."
 				variant="danger"
-				confirmText="Confirm Purge"
+				confirmText="Delete"
 				isLoading={!!isDeleting}
 			/>
 
@@ -548,10 +515,10 @@ function AdminBlogListInner({
 				isOpen={bulkDeleteModal}
 				onClose={() => setBulkDeleteModal(false)}
 				onConfirm={handleBulkDelete}
-				title={`Purge ${selectedIds.size} Entries?`}
-				description="This is irreversible. All selected posts will be permanently removed."
+				title={`Delete ${selectedIds.size} Articles?`}
+				description="This permanently removes all selected articles from the blog."
 				variant="danger"
-				confirmText="Confirm Bulk Purge"
+				confirmText="Delete All"
 				isLoading={isBulkLoading}
 			/>
 
@@ -618,92 +585,93 @@ function AdminBlogListInner({
 						).map(({ label, value, color, activeColor, active, onClick }) => (
 							<button
 								key={label}
+								type="button"
+								aria-pressed={active}
 								onClick={onClick}
-								className={`flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-xl transition-[background-color,color,box-shadow] cursor-pointer ${
+								className={`min-h-11 flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-xl transition-[background-color,color,box-shadow] cursor-pointer ${
 									active
 										? activeColor
-										: "hover:bg-white/70 text-slate-600 opacity-80 hover:opacity-100"
+										: "hover:bg-white/80 text-slate-700 hover:text-slate-950"
 								}`}
 								title={`Filter by ${label}`}
 							>
 								<span
-									className={`text-sm sm:text-base font-black ${active ? "" : color}`}
+									className={`text-sm sm:text-base font-bold ${active ? "" : color}`}
 								>
 									{value}
 								</span>
-								<span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
+								<span className="text-xs font-semibold uppercase tracking-wider text-slate-600">
 									{label}
 								</span>
 							</button>
 						))}
 					</div>
 
-					{/* Export CSV */}
 					<div className="flex items-center gap-2">
 						<button
+							type="button"
 							onClick={handleExportCSV}
-							className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200/80 hover:border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold uppercase tracking-wider transition-[background-color,border-color] shadow-2xs active:scale-95 cursor-pointer"
+							aria-label="Export visible articles to CSV"
+							className="min-h-11 inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200/80 hover:border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold uppercase tracking-wider transition-[background-color,border-color] shadow-2xs active:scale-95 cursor-pointer"
 						>
-							<Download className="w-3.5 h-3.5 text-slate-500" />
+							<Download className="w-3.5 h-3.5 text-slate-600" />
 							<span className="hidden sm:inline">Export CSV</span>
 						</button>
 					</div>
 				</div>
 			</div>
 
-			{/* ═══════════════════════════════════════
-			    FILTER BAR
-			═══════════════════════════════════════ */}
 			<div className="p-4 sm:p-5 md:p-6 border-b border-slate-100 bg-slate-50/50 space-y-3 sm:space-y-4">
-				{/* Row 1: Search + Sort + Clear */}
 				<div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-4">
-					{/* Search */}
 					<div className="relative flex-1 w-full group">
-						<Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-indigo-600 transition-colors pointer-events-none z-10" />
+						<Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500 group-focus-within:text-indigo-600 transition-colors pointer-events-none z-10" />
 						<input
 							ref={searchInputRef}
 							type="text"
+							aria-label="Search articles by title or description"
 							placeholder="Search by title or description... (Press / to search)"
 							value={searchQuery}
 							onChange={(e) => setSearchQuery(e.target.value)}
-							className="w-full pl-10 pr-14 py-2.5 bg-white border border-slate-200/80 focus:border-indigo-500 rounded-xl text-sm font-bold text-slate-900 placeholder:text-slate-400 placeholder:font-normal focus:outline-none transition-[border-color,box-shadow] shadow-2xs"
+							className="w-full min-h-11 pl-10 pr-14 py-2.5 bg-white border border-slate-200/80 focus:border-indigo-500 rounded-xl text-sm font-semibold text-slate-900 placeholder:text-slate-500 placeholder:font-normal focus:outline-none transition-[border-color,box-shadow] shadow-2xs"
 						/>
 						{searchQuery ? (
 							<button
+								type="button"
 								onClick={() => setSearchQuery("")}
-								className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-700 transition-colors cursor-pointer z-10"
+								className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-9 min-h-9 inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 transition-colors cursor-pointer z-10"
 								aria-label="Clear search"
 							>
-								<X className="w-3.5 h-3.5" />
+								<X className="w-4 h-4" />
 							</button>
 						) : (
-							<kbd className="hidden sm:inline-flex absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[9px] font-mono text-slate-400 bg-slate-100 border border-slate-200/80 rounded shadow-2xs pointer-events-none z-10">
+							<kbd className="hidden sm:inline-flex absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono text-slate-600 bg-slate-100 border border-slate-200/80 rounded shadow-2xs pointer-events-none z-10">
 								/
 							</kbd>
 						)}
 					</div>
 
 					<div className="flex items-center gap-2 sm:gap-3 shrink-0">
-						{/* Sort toggle */}
 						<button
+							type="button"
 							onClick={() =>
 								updateParams({
 									sort: currentSort === "newest" ? "oldest" : "newest",
 									page: "1",
 								})
 							}
-							className="flex items-center gap-2 px-3.5 sm:px-4 py-2.5 bg-white border border-slate-200/80 rounded-xl text-[10px] font-extrabold uppercase tracking-wider text-slate-700 hover:bg-slate-50 transition-[background-color] shadow-2xs cursor-pointer"
+							aria-label={`Sort order: ${currentSort === "newest" ? "Newest First" : "Oldest First"}`}
+							className="min-h-11 flex items-center gap-2 px-3.5 sm:px-4 py-2.5 bg-white border border-slate-200/80 rounded-xl text-xs font-semibold uppercase tracking-wider text-slate-700 hover:bg-slate-50 transition-[background-color] shadow-2xs cursor-pointer"
 						>
-							<ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
+							<ArrowUpDown className="w-3.5 h-3.5 text-slate-600" />
 							<span className="hidden sm:inline">
 								{currentSort === "newest" ? "Newest First" : "Oldest First"}
 							</span>
 						</button>
 
-						{/* Clear all filters */}
 						<AnimatePresence>
 							{hasActiveFilters && (
 								<motion.button
+									type="button"
 									initial={reduceMotion ? false : { opacity: 0, scale: 0.9 }}
 									animate={{ opacity: 1, scale: 1 }}
 									exit={{ opacity: 0, scale: 0.9 }}
@@ -717,9 +685,9 @@ function AdminBlogListInner({
 											page: "1",
 										});
 									}}
-									className="flex items-center gap-1.5 px-3 py-2 bg-rose-50 border border-rose-200 rounded-xl text-[10px] font-extrabold uppercase tracking-wider text-rose-700 hover:bg-rose-100 transition-[background-color] shadow-xs cursor-pointer"
+									className="min-h-11 flex items-center gap-1.5 px-3 py-2 bg-rose-50 border border-rose-200 rounded-xl text-xs font-semibold uppercase tracking-wider text-rose-700 hover:bg-rose-100 transition-[background-color] shadow-xs cursor-pointer"
 								>
-									<X className="w-3 h-3 text-rose-700" />
+									<X className="w-3.5 h-3.5 text-rose-700" />
 									Clear
 								</motion.button>
 							)}
@@ -727,16 +695,17 @@ function AdminBlogListInner({
 					</div>
 				</div>
 
-				{/* Row 2: Category Filter Chips */}
 				<div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-					<span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+					<span className="text-xs font-semibold uppercase tracking-wider text-slate-600 mr-1">
 						Category
 					</span>
 					{(["all", ...CATEGORIES] as const).map((cat) => (
 						<button
 							key={cat}
+							type="button"
+							aria-pressed={currentCategory === cat}
 							onClick={() => updateParams({ category: cat, page: "1" })}
-							className={`px-2.5 sm:px-3 py-1 rounded-full text-[9px] font-extrabold uppercase tracking-wider border transition-[background-color,border-color,color] cursor-pointer ${
+							className={`min-h-9 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider border transition-[background-color,border-color,color] cursor-pointer ${
 								currentCategory === cat
 									? `${getCategoryStyles(cat)} ring-2 ring-offset-1 ring-current/20 shadow-xs`
 									: "bg-white border-slate-200/80 text-slate-700 hover:text-slate-950 hover:bg-slate-50"
@@ -748,92 +717,92 @@ function AdminBlogListInner({
 				</div>
 			</div>
 
-			{/* ═══════════════════════════════════════
-			    BULK ACTION BAR (Desktop only — mobile uses FAB)
-			═══════════════════════════════════════ */}
-			<AnimatePresence>
-				{someSelected && !isMobile && (
-					<motion.div
-						initial={reduceMotion ? false : { height: 0, opacity: 0 }}
-						animate={{ height: "auto", opacity: 1 }}
-						exit={{ height: 0, opacity: 0 }}
-						transition={{ duration: 0.2 }}
-						className="overflow-hidden"
-					>
-						<div className="px-6 py-3 bg-blue-50 border-b border-blue-100 flex flex-wrap items-center gap-3">
-							<span className="text-[10px] font-black uppercase tracking-widest text-blue-700">
-								{selectedIds.size} selected
-							</span>
-							<div className="h-4 w-px bg-blue-200" />
-
-							<button
-								onClick={() => handleBulkPublish(true)}
-								disabled={isBulkLoading}
-								className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 transition-[background-color] disabled:opacity-50"
-							>
-								Publish All
-							</button>
-							<button
-								onClick={() => handleBulkPublish(false)}
-								disabled={isBulkLoading}
-								className="px-3 py-1.5 bg-amber-500 text-white rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-[background-color] disabled:opacity-50"
-							>
-								Unpublish All
-							</button>
-
-							{/* Bulk category */}
-							<div className="flex items-center gap-2 bg-white border border-blue-200 rounded-xl px-2.5 py-1 shadow-xs">
-								<CategoryDropdown
-									value={bulkCategoryValue}
-									onChange={(newCategory) => setBulkCategoryValue(newCategory)}
-									disabled={isBulkLoading}
-								/>
-								<button
-									onClick={handleBulkCategory}
-									disabled={isBulkLoading}
-									className="px-2.5 py-1 bg-blue-600 text-white rounded-lg text-[9px] font-black uppercase tracking-widest hover:bg-blue-700 transition-[background-color] active:scale-95 disabled:opacity-50 cursor-pointer"
-								>
-									Apply
-								</button>
-							</div>
-
-							<button
-								onClick={() => setBulkDeleteModal(true)}
-								disabled={isBulkLoading}
-								className="px-3 py-1.5 bg-rose-600 text-white rounded-lg text-[10px] font-black uppercase tracking-widest hover:bg-rose-700 transition-[background-color] disabled:opacity-50 ml-auto"
-							>
-								<span className="flex items-center gap-1.5">
-									<Trash2 className="w-3 h-3" />
-									Delete {selectedIds.size}
+			<div className="hidden md:block">
+				<AnimatePresence>
+					{someSelected && (
+						<motion.div
+							initial={reduceMotion ? false : { height: 0, opacity: 0 }}
+							animate={{ height: "auto", opacity: 1 }}
+							exit={{ height: 0, opacity: 0 }}
+							transition={{ duration: 0.2 }}
+							className="overflow-hidden"
+						>
+							<div className="px-6 py-3 bg-blue-50 border-b border-blue-100 flex flex-wrap items-center gap-3">
+								<span className="text-xs font-bold uppercase tracking-wider text-blue-800">
+									{selectedIds.size} selected
 								</span>
-							</button>
+								<div className="h-4 w-px bg-blue-200" />
 
-							{isBulkLoading && (
-								<Loader2 className="w-4 h-4 text-blue-600 animate-spin" />
-							)}
-						</div>
-					</motion.div>
-				)}
-			</AnimatePresence>
+								<button
+									type="button"
+									onClick={() => handleBulkPublish(true)}
+									disabled={isBulkLoading}
+									className="min-h-10 px-3 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold uppercase tracking-wider hover:bg-emerald-700 transition-[background-color] disabled:opacity-50 cursor-pointer"
+								>
+									Publish All
+								</button>
+								<button
+									type="button"
+									onClick={() => handleBulkPublish(false)}
+									disabled={isBulkLoading}
+									className="min-h-10 px-3 py-1.5 bg-amber-600 text-white rounded-lg text-xs font-semibold uppercase tracking-wider hover:bg-amber-700 transition-[background-color] disabled:opacity-50 cursor-pointer"
+								>
+									Unpublish All
+								</button>
 
-			{/* ═══════════════════════════════════════
-			    CONTENT AREA (Desktop Table + Mobile Cards)
-			═══════════════════════════════════════ */}
+								<div className="flex items-center gap-2 bg-white border border-blue-200 rounded-xl px-2.5 py-1 shadow-xs">
+									<CategoryDropdown
+										value={bulkCategoryValue}
+										onChange={(newCategory) =>
+											setBulkCategoryValue(newCategory)
+										}
+										disabled={isBulkLoading}
+									/>
+									<button
+										type="button"
+										onClick={handleBulkCategory}
+										disabled={isBulkLoading}
+										className="min-h-9 px-3 py-1 bg-blue-600 text-white rounded-lg text-xs font-semibold uppercase tracking-wider hover:bg-blue-700 transition-[background-color] active:scale-95 disabled:opacity-50 cursor-pointer"
+									>
+										Apply
+									</button>
+								</div>
+
+								<button
+									type="button"
+									onClick={() => setBulkDeleteModal(true)}
+									disabled={isBulkLoading}
+									className="min-h-10 px-3 py-1.5 bg-rose-600 text-white rounded-lg text-xs font-semibold uppercase tracking-wider hover:bg-rose-700 transition-[background-color] disabled:opacity-50 ml-auto cursor-pointer"
+								>
+									<span className="flex items-center gap-1.5">
+										<Trash2 className="w-3.5 h-3.5" />
+										Delete {selectedIds.size}
+									</span>
+								</button>
+
+								{isBulkLoading && (
+									<Loader2 className="w-4 h-4 text-blue-600 animate-spin" />
+								)}
+							</div>
+						</motion.div>
+					)}
+				</AnimatePresence>
+			</div>
+
 			<div className="relative">
-				{/* Loading Overlay */}
 				<AnimatePresence>
 					{isPending && (
 						<motion.div
 							initial={reduceMotion ? false : { opacity: 0 }}
 							animate={{ opacity: 1 }}
 							exit={{ opacity: 0 }}
-							className="absolute inset-0 bg-white/60 backdrop-blur-[2px] z-20 flex flex-col items-center justify-center gap-4"
+							className="absolute inset-0 bg-white/75 z-20 flex flex-col items-center justify-center gap-3"
 						>
-							<div className="w-12 h-12 bg-white border border-slate-200 rounded-2xl flex items-center justify-center shadow-xl">
-								<Loader2 className="w-6 h-6 text-blue-600 animate-spin" />
+							<div className="w-11 h-11 bg-white border border-slate-200 rounded-2xl flex items-center justify-center shadow-md">
+								<Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
 							</div>
-							<p className="text-[10px] font-black uppercase tracking-[0.4em] text-slate-400">
-								Synchronizing...
+							<p className="text-xs font-semibold uppercase tracking-widest text-slate-600">
+								Updating list...
 							</p>
 						</motion.div>
 					)}
@@ -875,15 +844,16 @@ function AdminBlogListInner({
 				{/* ═══════════════════════════════════
 				    DESKTOP TABLE (hidden on mobile)
 				═══════════════════════════════════ */}
-				{!isMobile && initialBlogs.length > 0 && (
-					<div className="overflow-x-auto custom-scrollbar">
+				{initialBlogs.length > 0 && (
+					<div className="hidden md:block overflow-x-auto custom-scrollbar">
 						<table className="w-full text-left min-w-[1060px]">
 							<thead className="bg-slate-50 border-b border-slate-100">
-								<tr className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
+								<tr className="text-xs font-bold uppercase tracking-wider text-slate-600">
 									<th className="px-5 py-4 w-12">
 										<button
+											type="button"
 											onClick={toggleSelectAll}
-											className="text-slate-400 hover:text-blue-600 transition-colors"
+											className="text-slate-600 hover:text-blue-600 transition-colors cursor-pointer"
 											title={allSelected ? "Deselect all" : "Select all"}
 											aria-label={allSelected ? "Deselect all" : "Select all"}
 										>
@@ -895,12 +865,12 @@ function AdminBlogListInner({
 										</button>
 									</th>
 									<th className="px-4 py-4 text-center w-16">#</th>
-									<th className="px-6 py-4">Knowledge Entry</th>
+									<th className="px-6 py-4">Article</th>
 									<th className="px-6 py-4">Category</th>
 									<th className="px-6 py-4 text-center">Headline</th>
 									<th className="px-6 py-4 text-center">PIN Lock</th>
 									<th className="px-6 py-4 text-center">Status</th>
-									<th className="px-6 py-4">Publication</th>
+									<th className="px-6 py-4">Date</th>
 									<th className="px-6 py-4 text-right sticky right-0 bg-slate-50 z-20 shadow-[-12px_0_20px_-12px_rgba(0,0,0,0.08)]">
 										Actions
 									</th>
@@ -917,11 +887,11 @@ function AdminBlogListInner({
 													isSelected ? "bg-blue-50/40" : "hover:bg-blue-50/20"
 												}`}
 											>
-												{/* Checkbox */}
 												<td className="px-5 py-5">
 													<button
+														type="button"
 														onClick={() => toggleSelectOne(blog.id)}
-														className="text-slate-400 hover:text-blue-600 transition-colors"
+														className="text-slate-600 hover:text-blue-600 transition-colors cursor-pointer"
 														aria-label={`Select "${blog.title}"`}
 													>
 														{isSelected ? (
@@ -932,12 +902,10 @@ function AdminBlogListInner({
 													</button>
 												</td>
 
-												{/* Row number */}
-												<td className="px-4 py-5 text-center text-[10px] font-black text-slate-300">
+												<td className="px-4 py-5 text-center font-mono text-xs font-semibold text-slate-600">
 													{(currentPage - 1) * currentPageSize + idx + 1}
 												</td>
 
-												{/* Title + slug + image */}
 												<td className="px-6 py-5">
 													<div className="flex items-center gap-4">
 														<div className="relative w-12 h-12 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden flex-shrink-0">
@@ -951,7 +919,7 @@ function AdminBlogListInner({
 																	sizes="48px"
 																/>
 															) : (
-																<div className="w-full h-full flex items-center justify-center text-slate-300">
+																<div className="w-full h-full flex items-center justify-center text-slate-500">
 																	<ImageIcon className="w-5 h-5" />
 																</div>
 															)}
@@ -964,18 +932,17 @@ function AdminBlogListInner({
 																{blog.title}
 															</Link>
 															{blog.description && (
-																<p className="text-[10px] text-slate-400 mt-0.5 line-clamp-1 max-w-xs">
+																<p className="text-xs text-slate-600 mt-0.5 line-clamp-1 max-w-xs">
 																	{blog.description}
 																</p>
 															)}
-															<span className="text-[10px] font-mono text-slate-400 mt-0.5 truncate lowercase opacity-60">
+															<span className="text-xs font-mono text-slate-600 mt-0.5 truncate lowercase">
 																/{blog.slug}
 															</span>
 														</div>
 													</div>
 												</td>
 
-												{/* Category select */}
 												<td className="px-6 py-5">
 													<CategoryDropdown
 														value={blog.category}
@@ -989,10 +956,10 @@ function AdminBlogListInner({
 													/>
 												</td>
 
-												{/* Headline toggle */}
 												<td className="px-6 py-5">
 													<div className="flex justify-center">
 														<button
+															type="button"
 															onClick={() =>
 																handleUpdateMetadata(blog.id, {
 																	is_headline: !blog.is_headline,
@@ -1003,10 +970,10 @@ function AdminBlogListInner({
 																	? `Remove headline from "${blog.title}"`
 																	: `Set "${blog.title}" as headline`
 															}
-															className={`p-2 rounded-xl border transition-[background-color,border-color,color] duration-300 ${
+															className={`p-2 rounded-xl border transition-[background-color,border-color,color] duration-300 cursor-pointer ${
 																blog.is_headline
-																	? "bg-blue-50 border-blue-100 text-blue-600 shadow-sm"
-																	: "bg-white border-slate-100 text-slate-300 hover:text-blue-400 hover:bg-slate-50"
+																	? "bg-blue-50 border-blue-200 text-blue-600 shadow-sm"
+																	: "bg-white border-slate-200 text-slate-500 hover:text-blue-600 hover:bg-slate-50"
 															}`}
 														>
 															<Star
@@ -1016,10 +983,10 @@ function AdminBlogListInner({
 													</div>
 												</td>
 
-												{/* PIN Lock toggle */}
 												<td className="px-6 py-5">
 													<div className="flex justify-center">
 														<button
+															type="button"
 															onClick={() =>
 																handleUpdateMetadata(blog.id, {
 																	is_private: !blog.is_private,
@@ -1035,23 +1002,23 @@ function AdminBlogListInner({
 																	? "PIN Protection Active"
 																	: "No PIN Protection"
 															}
-															className={`p-2 rounded-xl border transition-[background-color,border-color,color] duration-300 ${
+															className={`p-2 rounded-xl border transition-[background-color,border-color,color] duration-300 cursor-pointer ${
 																blog.is_private
-																	? "bg-amber-50 border-amber-200 text-amber-600 shadow-sm"
-																	: "bg-white border-slate-100 text-slate-300 hover:text-amber-500 hover:bg-amber-50"
+																	? "bg-amber-50 border-amber-200 text-amber-700 shadow-sm"
+																	: "bg-white border-slate-200 text-slate-500 hover:text-amber-700 hover:bg-amber-50"
 															}`}
 														>
 															<Lock
-																className={`w-4 h-4 ${blog.is_private ? "text-amber-600 fill-amber-500/20" : ""}`}
+																className={`w-4 h-4 ${blog.is_private ? "text-amber-700 fill-amber-500/20" : ""}`}
 															/>
 														</button>
 													</div>
 												</td>
 
-												{/* Publish toggle */}
 												<td className="px-6 py-5">
 													<div className="flex items-center justify-center">
 														<button
+															type="button"
 															onClick={() =>
 																handleToggleStatus(blog.id, blog.published)
 															}
@@ -1061,10 +1028,10 @@ function AdminBlogListInner({
 																	? `Unpublish "${blog.title}"`
 																	: `Publish "${blog.title}"`
 															}
-															className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
+															className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 cursor-pointer ${
 																blog.published
 																	? "bg-emerald-500"
-																	: "bg-slate-200"
+																	: "bg-slate-300"
 															}`}
 														>
 															<span
@@ -1072,54 +1039,52 @@ function AdminBlogListInner({
 															/>
 															{togglingId === blog.id && (
 																<div className="absolute -right-6">
-																	<Loader2 className="w-3 h-3 text-blue-500 animate-spin" />
+																	<Loader2 className="w-3 h-3 text-blue-600 animate-spin" />
 																</div>
 															)}
 														</button>
 													</div>
 												</td>
 
-												{/* Date */}
 												<td className="px-6 py-5">
 													<div
-														className="flex items-center gap-2 text-xs font-medium text-slate-500 whitespace-nowrap group/date cursor-default"
-														title={formatDistanceToNow(new Date(blog.date), {
-															addSuffix: true,
-														})}
+														className="flex items-center gap-2 text-xs font-medium text-slate-600 whitespace-nowrap group/date cursor-default"
+														title={safeRelativeDate(blog.date)}
 													>
-														<Calendar className="w-3.5 h-3.5 opacity-40" />
+														<Calendar className="w-3.5 h-3.5 text-slate-500" />
 														<span className="group-hover/date:hidden">
-															{format(new Date(blog.date), "MMM d, yyyy")}
+															{formatBlogDate(blog.date)}
 														</span>
-														<span className="hidden group-hover/date:inline text-slate-400 text-[10px] font-bold">
-															{formatDistanceToNow(new Date(blog.date), {
-																addSuffix: true,
-															})}
+														<span className="hidden group-hover/date:inline text-slate-600 text-xs font-semibold">
+															{safeRelativeDate(blog.date)}
 														</span>
 													</div>
 												</td>
 
-												{/* Actions */}
 												<td
 													className={`px-6 py-5 sticky right-0 z-10 transition-colors shadow-[-12px_0_20px_-12px_rgba(0,0,0,0.08)] ${isSelected ? "bg-blue-50/40" : "bg-white group-hover:bg-blue-50/20"}`}
 												>
 													<div className="flex items-center justify-end gap-1">
 														<button
+															type="button"
 															onClick={() =>
 																setExpandedRow(isExpanded ? null : blog.id)
 															}
-															className={`p-2 rounded-lg transition-[background-color,color] ${isExpanded ? "text-blue-600 bg-blue-50" : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"}`}
+															aria-label={`Preview "${blog.title}"`}
+															className={`p-2 rounded-lg transition-[background-color,color] cursor-pointer ${isExpanded ? "text-blue-700 bg-blue-50" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}
 															title="Preview"
 														>
 															<FileText className="w-4 h-4" />
 														</button>
 														<button
+															type="button"
 															onClick={() => handleCopyLink(blog.slug, blog.id)}
-															className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+															aria-label={`Copy live link for "${blog.title}"`}
+															className="p-2 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-all cursor-pointer"
 															title="Copy Live Link"
 														>
 															{copiedId === blog.id ? (
-																<Check className="w-4 h-4 text-emerald-600 animate-pulse" />
+																<Check className="w-4 h-4 text-emerald-700" />
 															) : (
 																<Copy className="w-4 h-4" />
 															)}
@@ -1127,10 +1092,15 @@ function AdminBlogListInner({
 														<Link
 															href={`/blog/${blog.slug}`}
 															target="_blank"
+															aria-label={
+																blog.published
+																	? `View live post "${blog.title}"`
+																	: `Preview draft "${blog.title}"`
+															}
 															className={`p-2 rounded-lg transition-[background-color,color] ${
 																blog.published
-																	? "text-slate-400 hover:text-slate-900 hover:bg-slate-100"
-																	: "text-amber-500 hover:text-amber-700 hover:bg-amber-50"
+																	? "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+																	: "text-amber-700 hover:text-amber-900 hover:bg-amber-50"
 															}`}
 															title={
 																blog.published
@@ -1142,15 +1112,18 @@ function AdminBlogListInner({
 														</Link>
 														<Link
 															href={`/admin/blog/editor/${blog.id}`}
-															className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
+															aria-label={`Edit "${blog.title}"`}
+															className="p-2 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-all"
 															title="Edit Entry"
 														>
 															<Edit className="w-4 h-4" />
 														</Link>
 														<button
+															type="button"
 															onClick={() => setDeleteModalId(blog.id)}
-															className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
-															title="Purge"
+															aria-label={`Delete "${blog.title}"`}
+															className="p-2 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-all cursor-pointer"
+															title="Delete"
 														>
 															<Trash2 className="w-4 h-4" />
 														</button>
@@ -1166,7 +1139,7 @@ function AdminBlogListInner({
 														animate={{ opacity: 1 }}
 														exit={{ opacity: 0 }}
 													>
-														<td colSpan={8} className="px-0 py-0">
+														<td colSpan={9} className="px-0 py-0">
 															<motion.div
 																initial={reduceMotion ? false : { height: 0 }}
 																animate={{ height: "auto" }}
@@ -1191,31 +1164,31 @@ function AdminBlogListInner({
 																		</div>
 																	)}
 																	<div className="flex flex-col gap-1.5 min-w-0">
-																		<p className="text-xs font-bold text-slate-700">
+																		<p className="text-xs font-bold text-slate-800">
 																			{blog.title}
 																		</p>
 																		{blog.description ? (
-																			<p className="text-xs text-slate-500 leading-relaxed max-w-2xl">
+																			<p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
 																				{blog.description}
 																			</p>
 																		) : (
-																			<p className="text-xs text-slate-400 italic">
+																			<p className="text-xs text-slate-600 italic">
 																				No description provided.
 																			</p>
 																		)}
 																		<div className="flex items-center gap-3 mt-1">
 																			<span
-																				className={`px-2 py-0.5 rounded-full border text-[9px] font-black uppercase tracking-widest ${getCategoryStyles(blog.category)}`}
+																				className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold uppercase tracking-wider ${getCategoryStyles(blog.category)}`}
 																			>
 																				{blog.category}
 																			</span>
 																			<span
-																				className={`text-[9px] font-black uppercase tracking-widest ${blog.published ? "text-emerald-600" : "text-amber-600"}`}
+																				className={`text-[10px] font-semibold uppercase tracking-wider ${blog.published ? "text-emerald-700" : "text-amber-700"}`}
 																			>
 																				{blog.published ? "Published" : "Draft"}
 																			</span>
 																			{blog.is_headline && (
-																				<span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-blue-600">
+																				<span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-blue-700">
 																					<Star className="w-3 h-3 fill-blue-600" />
 																					Headline
 																				</span>
@@ -1236,11 +1209,8 @@ function AdminBlogListInner({
 					</div>
 				)}
 
-				{/* ═══════════════════════════════════
-				    MOBILE CARD LAYOUT (hidden on desktop)
-				═══════════════════════════════════ */}
-				{isMobile && initialBlogs.length > 0 && (
-					<div className="p-4 space-y-3">
+				{initialBlogs.length > 0 && (
+					<div className="md:hidden p-4 space-y-3">
 						{initialBlogs.map((blog, idx) => {
 							const isExpanded = expandedRow === blog.id;
 							const isSelected = selectedIds.has(blog.id);
@@ -1256,11 +1226,11 @@ function AdminBlogListInner({
 											: "border-slate-200 bg-white shadow-sm"
 									}`}
 								>
-									{/* Card Header: Checkbox + Title + Image */}
 									<div className="flex items-start gap-3">
 										<button
+											type="button"
 											onClick={() => toggleSelectOne(blog.id)}
-											className="mt-1 text-slate-400 hover:text-blue-600 transition-colors flex-shrink-0"
+											className="min-w-11 min-h-11 -m-2 inline-flex items-center justify-center text-slate-600 hover:text-blue-600 transition-colors flex-shrink-0"
 											aria-label={`Select "${blog.title}"`}
 										>
 											{isSelected ? (
@@ -1270,7 +1240,6 @@ function AdminBlogListInner({
 											)}
 										</button>
 
-										{/* Thumbnail */}
 										<div className="relative w-14 h-14 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex-shrink-0">
 											{blog.image_url ? (
 												<Image
@@ -1282,13 +1251,12 @@ function AdminBlogListInner({
 													sizes="56px"
 												/>
 											) : (
-												<div className="w-full h-full flex items-center justify-center text-slate-300">
+												<div className="w-full h-full flex items-center justify-center text-slate-500">
 													<ImageIcon className="w-5 h-5" />
 												</div>
 											)}
 										</div>
 
-										{/* Title + Meta */}
 										<div className="flex-1 min-w-0">
 											<Link
 												href={`/admin/blog/editor/${blog.id}`}
@@ -1296,13 +1264,12 @@ function AdminBlogListInner({
 											>
 												{blog.title}
 											</Link>
-											<span className="text-[10px] font-mono text-slate-400 mt-0.5 block truncate lowercase opacity-60">
+											<span className="text-xs font-mono text-slate-600 mt-0.5 block truncate lowercase">
 												/{blog.slug}
 											</span>
 										</div>
 									</div>
 
-									{/* Card Body: Meta chips */}
 									<div className="mt-3 flex flex-wrap items-center gap-2">
 										<CategoryDropdown
 											value={blog.category}
@@ -1315,32 +1282,32 @@ function AdminBlogListInner({
 											isLoading={updatingMetadataId === blog.id}
 										/>
 										<span
-											className={`text-[9px] font-black uppercase tracking-widest ${blog.published ? "text-emerald-600" : "text-amber-600"}`}
+											className={`text-xs font-semibold uppercase tracking-wider ${blog.published ? "text-emerald-700" : "text-amber-700"}`}
 										>
 											{blog.published ? "Published" : "Draft"}
 										</span>
 										{blog.is_headline && (
-											<span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-blue-600">
+											<span className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-blue-700">
 												<Star className="w-3 h-3 fill-blue-600" />
 												Headline
 											</span>
 										)}
 										{blog.is_private && (
-											<span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-widest text-amber-600">
-												<Lock className="w-3 h-3 text-amber-600" />
+											<span className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-amber-800">
+												<Lock className="w-3 h-3 text-amber-700" />
 												PIN Locked
 											</span>
 										)}
-										<div className="flex items-center gap-1 text-[10px] text-slate-400 ml-auto">
-											<Calendar className="w-3 h-3" />
-											{format(new Date(blog.date), "MMM d, yyyy")}
+										<div className="flex items-center gap-1 text-xs text-slate-600 ml-auto">
+											<Calendar className="w-3.5 h-3.5" />
+											{formatBlogDate(blog.date)}
 										</div>
 									</div>
 
-									{/* Card Footer: Action Buttons */}
-									<div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
+									<div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
 										<div className="flex items-center gap-1">
 											<button
+												type="button"
 												onClick={() =>
 													handleToggleStatus(blog.id, blog.published)
 												}
@@ -1350,32 +1317,34 @@ function AdminBlogListInner({
 														? `Unpublish "${blog.title}"`
 														: `Publish "${blog.title}"`
 												}
-												className={`relative inline-flex h-5 w-10 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/20 ${
-													blog.published ? "bg-emerald-500" : "bg-slate-200"
+												className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30 ${
+													blog.published ? "bg-emerald-500" : "bg-slate-300"
 												}`}
 											>
 												<span
-													className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${blog.published ? "translate-x-6" : "translate-x-1"}`}
+													className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${blog.published ? "translate-x-6" : "translate-x-1"}`}
 												/>
 											</button>
 										</div>
 										<div className="flex items-center gap-1">
 											<button
+												type="button"
 												onClick={() =>
 													setExpandedRow(isExpanded ? null : blog.id)
 												}
-												className={`p-2.5 rounded-xl transition-[background-color,color] ${isExpanded ? "text-blue-600 bg-blue-50" : "text-slate-400 hover:text-slate-700 hover:bg-slate-100"}`}
-												aria-label="Preview"
+												className={`min-w-11 min-h-11 inline-flex items-center justify-center rounded-xl transition-[background-color,color] ${isExpanded ? "text-blue-700 bg-blue-50" : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"}`}
+												aria-label={`Preview "${blog.title}"`}
 											>
 												<FileText className="w-4 h-4" />
 											</button>
 											<button
+												type="button"
 												onClick={() => handleCopyLink(blog.slug, blog.id)}
-												className="p-2.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all"
-												aria-label="Copy link"
+												className="min-w-11 min-h-11 inline-flex items-center justify-center text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-xl transition-all"
+												aria-label={`Copy live link for "${blog.title}"`}
 											>
 												{copiedId === blog.id ? (
-													<Check className="w-4 h-4 text-emerald-600 animate-pulse" />
+													<Check className="w-4 h-4 text-emerald-700" />
 												) : (
 													<Copy className="w-4 h-4" />
 												)}
@@ -1383,38 +1352,37 @@ function AdminBlogListInner({
 											<Link
 												href={`/blog/${blog.slug}`}
 												target="_blank"
-												className={`p-2.5 rounded-xl transition-[background-color,color] ${
+												className={`min-w-11 min-h-11 inline-flex items-center justify-center rounded-xl transition-[background-color,color] ${
 													blog.published
-														? "text-slate-400 hover:text-slate-900 hover:bg-slate-100"
-														: "text-amber-500 hover:text-amber-700 hover:bg-amber-50"
+														? "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+														: "text-amber-700 hover:text-amber-900 hover:bg-amber-50"
 												}`}
 												aria-label={
-													blog.published ? "View live" : "Preview draft live"
-												}
-												title={
-													blog.published ? "View Live" : "Preview Draft Live"
+													blog.published
+														? `View live post "${blog.title}"`
+														: `Preview draft "${blog.title}"`
 												}
 											>
 												<Eye className="w-4 h-4" />
 											</Link>
 											<Link
 												href={`/admin/blog/editor/${blog.id}`}
-												className="p-2.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-all"
-												aria-label="Edit"
+												className="min-w-11 min-h-11 inline-flex items-center justify-center text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-xl transition-all"
+												aria-label={`Edit "${blog.title}"`}
 											>
 												<Edit className="w-4 h-4" />
 											</Link>
 											<button
+												type="button"
 												onClick={() => setDeleteModalId(blog.id)}
-												className="p-2.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-all"
-												aria-label="Delete"
+												className="min-w-11 min-h-11 inline-flex items-center justify-center text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-xl transition-all"
+												aria-label={`Delete "${blog.title}"`}
 											>
 												<Trash2 className="w-4 h-4" />
 											</button>
 										</div>
 									</div>
 
-									{/* Expandable Preview */}
 									<AnimatePresence>
 										{isExpanded && (
 											<motion.div
@@ -1439,7 +1407,7 @@ function AdminBlogListInner({
 															/>
 														</div>
 													)}
-													<p className="text-xs text-slate-500 leading-relaxed">
+													<p className="text-xs text-slate-600 leading-relaxed">
 														{blog.description || "No description provided."}
 													</p>
 												</div>
@@ -1455,14 +1423,15 @@ function AdminBlogListInner({
 				{initialBlogs.length === 0 && !isPending && (
 					<div className="px-6 py-24 text-center">
 						<div className="flex flex-col items-center gap-4">
-							<div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-200">
+							<div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400">
 								<Inbox className="w-6 h-6" />
 							</div>
-							<p className="text-slate-400 font-bold text-sm">
-								No entries found for this configuration.
+							<p className="text-slate-600 font-semibold text-sm">
+								No articles found for these filters.
 							</p>
 							{hasActiveFilters && (
 								<button
+									type="button"
 									onClick={() => {
 										setSearchQuery("");
 										updateParams({
@@ -1473,7 +1442,7 @@ function AdminBlogListInner({
 											page: "1",
 										});
 									}}
-									className="text-[10px] font-black uppercase tracking-widest text-blue-600 hover:underline"
+									className="min-h-11 px-4 text-xs font-semibold uppercase tracking-wider text-blue-700 hover:underline cursor-pointer"
 								>
 									Clear all filters
 								</button>
@@ -1483,71 +1452,70 @@ function AdminBlogListInner({
 				)}
 			</div>
 
-			{/* ═══════════════════════════════════════
-			    MOBILE BULK ACTION FAB (shown only on mobile when items selected)
-			═══════════════════════════════════════ */}
-			<AnimatePresence>
-				{isMobile && someSelected && (
-					<motion.div
-						initial={reduceMotion ? false : { y: 100, opacity: 0 }}
-						animate={{ y: 0, opacity: 1 }}
-						exit={{ y: 100, opacity: 0 }}
-						transition={{ type: "spring", damping: 25, stiffness: 300 }}
-						className="fixed bottom-6 left-4 right-4 z-50"
-					>
-						<div className="bg-slate-900 text-white rounded-2xl p-4 shadow-2xl border border-slate-700">
-							<div className="flex items-center justify-between mb-3">
-								<span className="text-xs font-bold">
-									{selectedIds.size} selected
-								</span>
-								<button
-									onClick={() => setSelectedIds(new Set())}
-									className="text-slate-400 hover:text-white transition-colors"
-									aria-label="Clear selection"
-								>
-									<X className="w-4 h-4" />
-								</button>
-							</div>
-							<div className="flex items-center gap-2">
-								<button
-									onClick={() => handleBulkPublish(true)}
-									disabled={isBulkLoading}
-									className="flex-1 px-3 py-2.5 bg-emerald-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-emerald-700 transition-[background-color] disabled:opacity-50"
-								>
-									Publish
-								</button>
-								<button
-									onClick={() => handleBulkPublish(false)}
-									disabled={isBulkLoading}
-									className="flex-1 px-3 py-2.5 bg-amber-500 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-amber-600 transition-[background-color] disabled:opacity-50"
-								>
-									Draft
-								</button>
-								<button
-									onClick={() => setBulkDeleteModal(true)}
-									disabled={isBulkLoading}
-									className="flex-1 px-3 py-2.5 bg-rose-600 text-white rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-rose-700 transition-[background-color] disabled:opacity-50"
-								>
-									Delete
-								</button>
-							</div>
-							{isBulkLoading && (
-								<div className="flex justify-center mt-2">
-									<Loader2 className="w-4 h-4 text-white animate-spin" />
+			<div className="md:hidden">
+				<AnimatePresence>
+					{someSelected && (
+						<motion.div
+							initial={reduceMotion ? false : { y: 100, opacity: 0 }}
+							animate={{ y: 0, opacity: 1 }}
+							exit={{ y: 100, opacity: 0 }}
+							transition={{ type: "spring", damping: 25, stiffness: 300 }}
+							className="fixed bottom-24 left-4 right-4 z-50"
+						>
+							<div className="bg-slate-900 text-white rounded-2xl p-4 shadow-2xl border border-slate-700">
+								<div className="flex items-center justify-between mb-3">
+									<span className="text-xs font-bold">
+										{selectedIds.size} selected
+									</span>
+									<button
+										type="button"
+										onClick={() => setSelectedIds(new Set())}
+										className="min-w-10 min-h-10 inline-flex items-center justify-center text-slate-300 hover:text-white transition-colors"
+										aria-label="Clear selection"
+									>
+										<X className="w-4 h-4" />
+									</button>
 								</div>
-							)}
-						</div>
-					</motion.div>
-				)}
-			</AnimatePresence>
+								<div className="flex items-center gap-2">
+									<button
+										type="button"
+										onClick={() => handleBulkPublish(true)}
+										disabled={isBulkLoading}
+										className="min-h-11 flex-1 px-3 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold uppercase tracking-wider hover:bg-emerald-700 transition-[background-color] disabled:opacity-50"
+									>
+										Publish
+									</button>
+									<button
+										type="button"
+										onClick={() => handleBulkPublish(false)}
+										disabled={isBulkLoading}
+										className="min-h-11 flex-1 px-3 py-2 bg-amber-600 text-white rounded-xl text-xs font-semibold uppercase tracking-wider hover:bg-amber-700 transition-[background-color] disabled:opacity-50"
+									>
+										Draft
+									</button>
+									<button
+										type="button"
+										onClick={() => setBulkDeleteModal(true)}
+										disabled={isBulkLoading}
+										className="min-h-11 flex-1 px-3 py-2 bg-rose-600 text-white rounded-xl text-xs font-semibold uppercase tracking-wider hover:bg-rose-700 transition-[background-color] disabled:opacity-50"
+									>
+										Delete
+									</button>
+								</div>
+								{isBulkLoading && (
+									<div className="flex justify-center mt-2">
+										<Loader2 className="w-4 h-4 text-white animate-spin" />
+									</div>
+								)}
+							</div>
+						</motion.div>
+					)}
+				</AnimatePresence>
+			</div>
 
-			{/* ═══════════════════════════════════════
-			    PAGINATION FOOTER
-			═══════════════════════════════════════ */}
 			<div className="p-4 sm:p-6 bg-slate-50/50 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4 sm:gap-6">
-				{/* Left: count + page size */}
 				<div className="flex items-center gap-3 sm:gap-4">
-					<div className="text-[10px] font-black uppercase tracking-widest text-slate-400">
+					<div className="text-xs font-semibold uppercase tracking-wider text-slate-600">
 						{totalCount === 0 ? (
 							<span className="text-slate-900">0</span>
 						) : (
@@ -1556,22 +1524,24 @@ function AdminBlogListInner({
 								<span className="text-slate-900">{showTo}</span>
 							</>
 						)}
-						<span className="mx-2 opacity-30">/</span>
+						<span className="mx-2 text-slate-400">/</span>
 						<span className="text-slate-900">{totalCount}</span> Total
 					</div>
 
-					{/* Page size selector */}
 					<div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 shadow-sm">
 						{PAGE_SIZE_OPTIONS.map((size) => (
 							<button
 								key={size}
+								type="button"
+								aria-label={`Show ${size} entries per page`}
+								aria-pressed={currentPageSize === size}
 								onClick={() =>
 									updateParams({ pageSize: String(size), page: "1" })
 								}
-								className={`px-2 sm:px-2.5 py-1 rounded-lg text-[10px] font-black transition-[background-color,color] ${
+								className={`min-h-9 min-w-9 px-2.5 py-1 rounded-lg text-xs font-semibold transition-[background-color,color] cursor-pointer ${
 									currentPageSize === size
 										? "bg-slate-900 text-white"
-										: "text-slate-400 hover:text-slate-600 hover:bg-slate-50"
+										: "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
 								}`}
 							>
 								{size}
@@ -1580,13 +1550,13 @@ function AdminBlogListInner({
 					</div>
 				</div>
 
-				{/* Right: page buttons */}
 				<div className="flex items-center gap-1">
 					<button
+						type="button"
 						onClick={() => updateParams({ page: String(currentPage - 1) })}
 						disabled={currentPage <= 1 || isPending}
 						aria-label="Previous page"
-						className="p-2 rounded-xl bg-white border border-slate-200 text-slate-400 hover:text-slate-900 hover:border-slate-300 transition-[border-color,color] disabled:opacity-20 disabled:pointer-events-none shadow-sm mr-1 sm:mr-2"
+						className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-[border-color,color] disabled:opacity-30 disabled:pointer-events-none shadow-sm mr-1 sm:mr-2 cursor-pointer"
 					>
 						<ChevronLeft className="w-4 h-4" />
 					</button>
@@ -1597,7 +1567,7 @@ function AdminBlogListInner({
 								return (
 									<div
 										key={`dots-${idx}`}
-										className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center text-slate-300"
+										className="w-9 h-11 flex items-center justify-center text-slate-500"
 									>
 										<MoreHorizontal className="w-4 h-4" />
 									</div>
@@ -1607,14 +1577,15 @@ function AdminBlogListInner({
 							return (
 								<button
 									key={`page-${page}`}
+									type="button"
 									onClick={() => updateParams({ page: String(page) })}
 									disabled={isPending}
 									aria-label={`Page ${page}`}
 									aria-current={isActive ? "page" : undefined}
-									className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl text-[10px] font-black transition-[background-color,border-color,color] shadow-sm ${
+									className={`min-w-11 min-h-11 px-3 rounded-xl text-xs font-semibold transition-[background-color,border-color,color] shadow-sm cursor-pointer ${
 										isActive
 											? "bg-blue-600 text-white shadow-blue-200"
-											: "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300"
+											: "bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300"
 									}`}
 								>
 									{page}
@@ -1624,10 +1595,11 @@ function AdminBlogListInner({
 					</div>
 
 					<button
+						type="button"
 						onClick={() => updateParams({ page: String(currentPage + 1) })}
 						disabled={currentPage >= totalPages || isPending}
 						aria-label="Next page"
-						className="p-2 rounded-xl bg-white border border-slate-200 text-slate-400 hover:text-slate-900 hover:border-slate-300 transition-[border-color,color] disabled:opacity-20 disabled:pointer-events-none shadow-sm ml-1 sm:ml-2"
+						className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-xl bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:border-slate-300 transition-[border-color,color] disabled:opacity-30 disabled:pointer-events-none shadow-sm ml-1 sm:ml-2 cursor-pointer"
 					>
 						<ChevronRight className="w-4 h-4" />
 					</button>

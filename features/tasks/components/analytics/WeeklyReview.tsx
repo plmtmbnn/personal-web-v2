@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useState, useTransition, useMemo } from "react";
+import {
+	useCallback,
+	useEffect,
+	useState,
+	useTransition,
+	useMemo,
+} from "react";
 import {
 	getWeeklyReviewStats,
 	type WeeklyReviewStats,
 } from "../../actions/analytics";
+import { formatEstimatedTime } from "../../constants";
 import {
 	Trophy,
 	Clock,
@@ -12,7 +19,6 @@ import {
 	ArrowUpRight,
 	Award,
 	CheckCircle2,
-	Zap,
 	Target,
 	Flame,
 	TrendingUp,
@@ -21,6 +27,7 @@ import {
 	Star,
 	BarChart2,
 	Activity,
+	RefreshCw,
 } from "lucide-react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import InfoTooltip from "@/features/shared/components/InfoTooltip";
@@ -94,10 +101,10 @@ function CountUp({ target, suffix = "" }: { target: number; suffix?: string }) {
 const GRADE_CONFIG = {
 	"A+": {
 		bg: "bg-emerald-500",
-		text: "text-emerald-600",
+		text: "text-emerald-700",
 		badge: "bg-emerald-50 text-emerald-700 border-emerald-200/60",
 		ring: "#10b981",
-		label: "Elite Execution",
+		label: "On Track",
 	},
 	A: {
 		bg: "bg-teal-500",
@@ -128,13 +135,8 @@ const GRADE_CONFIG = {
 		label: "Needs Recovery",
 	},
 };
-const formatMinutes = (mins: number) => {
-	if (!mins || mins === 0) return "—";
-	if (mins < 60) return `${mins}m`;
-	const h = Math.floor(mins / 60);
-	const m = mins % 60;
-	return m > 0 ? `${h}h ${m}m` : `${h}h`;
-};
+const formatMinutes = (mins: number) =>
+	mins > 0 ? formatEstimatedTime(mins) : "-";
 
 const PRIORITY_CFG: Record<
 	string,
@@ -161,26 +163,33 @@ const PRIORITY_CFG: Record<
 };
 export default function WeeklyReview() {
 	const [stats, setStats] = useState<WeeklyReviewStats | null>(null);
+	const [error, setError] = useState<string | null>(null);
 	const [isPending, startTransition] = useTransition();
 	const reduceMotion = useReducedMotion();
 
-	useEffect(() => {
+	const loadReview = useCallback(() => {
+		setError(null);
 		startTransition(async () => {
 			try {
 				const res = await getWeeklyReviewStats();
 				setStats(res);
 			} catch (err) {
 				console.error("Failed to load weekly review stats:", err);
+				setError("Could not load weekly review.");
 			}
 		});
 	}, []);
+
+	useEffect(() => {
+		loadReview();
+	}, [loadReview]);
 
 	const grade = useMemo(
 		() => (stats ? GRADE_CONFIG[stats.performanceGrade] : null),
 		[stats],
 	);
 
-	if (isPending || !stats || !grade) {
+	if (isPending) {
 		return (
 			<div className="space-y-6 sm:space-y-8 animate-pulse pointer-events-none select-none">
 				{/* Hero Banner Skeleton */}
@@ -291,6 +300,32 @@ export default function WeeklyReview() {
 		);
 	}
 
+	if (error || !stats || !grade) {
+		return (
+			<div
+				role="alert"
+				className="bg-white border border-rose-200/80 border-l-4 border-l-rose-600 rounded-3xl p-6 sm:p-8 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+			>
+				<div>
+					<h2 className="text-lg! font-bold text-slate-900">
+						Weekly review unavailable
+					</h2>
+					<p className="text-sm text-slate-600 mt-1">
+						{error || "Could not load weekly review."}
+					</p>
+				</div>
+				<button
+					type="button"
+					onClick={loadReview}
+					className="min-h-11 px-4 rounded-xl bg-slate-900 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 shrink-0"
+				>
+					<RefreshCw className="w-4 h-4" aria-hidden="true" />
+					<span>Retry</span>
+				</button>
+			</div>
+		);
+	}
+
 	const completionRatio = `${stats.completedCount}/${stats.completedCount + stats.carriedForwardCount}`;
 	const efficiency =
 		stats.completedCount + stats.createdCount > 0
@@ -333,7 +368,7 @@ export default function WeeklyReview() {
 								</div>
 
 								<div>
-									<h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight">
+									<h2 className="text-2xl! sm:text-3xl! font-bold text-slate-900 tracking-tight leading-tight">
 										Weekly <span className={`${grade.text}`}>Review</span>
 									</h2>
 								</div>
@@ -427,17 +462,17 @@ export default function WeeklyReview() {
 								<div className="w-px lg:w-full h-full lg:h-px bg-slate-100" />
 								<div className="text-center lg:text-right">
 									<div className="flex items-center justify-center lg:justify-end gap-1">
-										<p className="text-[9px] font-black text-slate-400 uppercase tracking-widest">
-											Effort Neutralized
+										<p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+											Effort Cleared
 										</p>
 										<InfoTooltip
-											text="Sum of all estimated focus duration cleared through completed tasks this week."
-											iconColor="text-slate-400 hover:text-slate-700 group-hover/tip:text-slate-700"
+											text="Sum of estimated focus duration cleared through completed tasks this week."
+											iconColor="text-slate-500 hover:text-slate-800 group-hover/tip:text-slate-800"
 											size="xs"
 											align="right"
 										/>
 									</div>
-									<p className="text-2xl font-black text-slate-900 mt-0.5">
+									<p className="text-2xl font-bold text-slate-900 mt-0.5">
 										{formatMinutes(stats.effortNeutralized)}
 									</p>
 								</div>
@@ -529,14 +564,14 @@ export default function WeeklyReview() {
 							</div>
 							<div>
 								<div className="flex items-center justify-between gap-1 mb-0.5">
-									<p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider truncate">
+									<p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider truncate">
 										{item.label}
 									</p>
 									<InfoTooltip text={item.tooltip} align="right" size="xs" />
 								</div>
-								<h4 className="text-2xl font-extrabold text-slate-900 mt-0.5 leading-none">
+								<p className="text-2xl font-bold text-slate-900 mt-0.5 leading-none">
 									{item.value}
-								</h4>
+								</p>
 								<p className="text-xs text-slate-600 font-medium mt-1">
 									{item.sub}
 								</p>
@@ -656,8 +691,8 @@ export default function WeeklyReview() {
 							className="bg-white border border-slate-200/80 rounded-[2.5rem] p-6 shadow-xl shadow-slate-200/50 space-y-4"
 						>
 							<div className="flex items-center gap-3">
-								<div className="w-9 h-9 rounded-xl bg-violet-50 border border-violet-100 text-violet-600 flex items-center justify-center shrink-0">
-									<Zap className="w-5 h-5" />
+								<div className="w-9 h-9 rounded-xl bg-violet-50 border border-violet-100 text-violet-700 flex items-center justify-center shrink-0">
+									<Activity className="w-5 h-5" aria-hidden="true" />
 								</div>
 								<div>
 									<div className="flex items-center gap-1.5">
@@ -802,36 +837,34 @@ export default function WeeklyReview() {
 				<motion.div
 					initial={reduceMotion ? false : { opacity: 0, y: 12 }}
 					animate={{ opacity: 1, y: 0 }}
-					transition={{ delay: 0.4 }}
-					className={`relative overflow-hidden rounded-[2.5rem] p-7 border ${grade.bg} shadow-lg`}
+					transition={reduceMotion ? { duration: 0 } : { delay: 0.4 }}
+					className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 border-l-4 border-l-slate-900 shadow-xs"
 				>
-					<div className="absolute top-0 right-0 p-8 opacity-10 pointer-events-none">
-						<Award className="w-32 h-32 text-white" />
-					</div>
-					<div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-						<div className="w-12 h-12 rounded-2xl bg-white/20 border border-white/20 flex items-center justify-center shrink-0 shadow-inner">
-							<Award className="w-6 h-6 text-white" />
+					<div className="flex flex-col sm:flex-row items-start sm:items-center gap-5">
+						<div
+							className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 ${grade.badge}`}
+						>
+							<Award className="w-6 h-6" aria-hidden="true" />
 						</div>
 						<div className="flex-1">
 							<div className="flex items-center gap-1.5">
-								<p className="text-[10px] font-extrabold text-white/70 uppercase tracking-wider">
-									Commander's Assessment
+								<p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+									Weekly Summary
 								</p>
 								<InfoTooltip
-									text="Automated algorithmic performance critique and strategic guidance for the upcoming week."
-									iconColor="text-white/60 hover:text-white group-hover/tip:text-white"
+									text="Summary of weekly completion rate and carryover discipline."
 									size="xs"
 								/>
 							</div>
-							<p className="text-base font-extrabold text-white mt-1 leading-snug">
+							<p className="text-base font-bold text-slate-900 mt-1 leading-snug">
 								{stats.feedbackMessage}
 							</p>
 						</div>
 						<div className="text-right shrink-0 hidden sm:block">
-							<p className="text-[10px] font-extrabold text-white/70 uppercase tracking-wider">
+							<p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
 								Grade
 							</p>
-							<p className="text-4xl font-extrabold text-white mt-0.5">
+							<p className={`text-3xl font-bold mt-0.5 ${grade.text}`}>
 								{stats.performanceGrade}
 							</p>
 						</div>

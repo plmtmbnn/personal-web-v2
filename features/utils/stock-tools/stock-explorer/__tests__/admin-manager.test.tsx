@@ -35,7 +35,7 @@ describe("Stock Explorer Manager import flow", () => {
 		});
 		vi.stubGlobal("fetch", fetcher);
 		render(<StockImportAdmin />);
-		await screen.findByText("Active Cache");
+		await screen.findByText("Active cache");
 
 		fireEvent.click(screen.getByRole("button", { name: "Sample Banks" }));
 		const editor = screen.getByRole("textbox", { name: /Stock summary JSON/ });

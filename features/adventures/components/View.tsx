@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion, type Variants } from "framer-motion";
 import Link from "next/link";
+import { getTravelSummary } from "@/features/travel/data";
 import {
 	Camera,
 	Activity,
@@ -142,6 +143,7 @@ export default function AdventuresLanding({
 	}
 
 	const reduceMotion = useReducedMotion();
+	const travelSummary = getTravelSummary();
 
 	const summaryStats = [
 		{
@@ -160,8 +162,8 @@ export default function AdventuresLanding({
 		},
 		{
 			label: "Destinations",
-			value: "8 Logged",
-			sublabel: "4 Countries Visited",
+			value: `${travelSummary.totalDestinations} Logged`,
+			sublabel: `${travelSummary.totalCountries} Countries Visited`,
 			icon: MapPin,
 			badgeColor: "text-indigo-600 bg-indigo-50 border-indigo-100",
 		},
@@ -214,7 +216,7 @@ export default function AdventuresLanding({
 							<div className="w-px h-8 bg-slate-100" />
 							<div className="text-center">
 								<p className="text-xl font-extrabold text-indigo-600 tabular-nums">
-									8
+									{travelSummary.totalDestinations}
 								</p>
 								<p className="text-[9px] font-black uppercase tracking-widest text-slate-500">
 									Cities
@@ -393,7 +395,7 @@ export default function AdventuresLanding({
 											Completed
 										</p>
 										<p className="text-sm font-extrabold text-slate-900 font-mono">
-											8 Cities
+											{travelSummary.totalDestinations} Cities
 										</p>
 										<p className="text-[10px] text-slate-500 font-medium">
 											Logged
@@ -404,7 +406,7 @@ export default function AdventuresLanding({
 											Regions
 										</p>
 										<p className="text-sm font-extrabold text-slate-900 font-mono">
-											4 Countries
+											{travelSummary.totalCountries} Countries
 										</p>
 										<p className="text-[10px] text-slate-500 font-medium">
 											ID, TH, MY, SG

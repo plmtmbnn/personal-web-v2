@@ -8,12 +8,7 @@ export interface PersonalBestItem {
 	time: string;
 	pace: string;
 	elevation?: string;
-	badge: string;
 	icon: LucideIcon;
 	color: string;
-	badgeBg: string;
-	solidAccent?: string;
-	bgGlow?: string;
-	borderAccent?: string;
 	isHighest?: boolean;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Calculator, ShieldAlert, X } from "lucide-react";
 import type {
 	CryptoAsset,
@@ -15,7 +15,7 @@ import {
 	netCryptoTradeRisk,
 	sizeCryptoPositionByRisk,
 } from "../../utils/crypto-risk";
-import { fmtUsdPrice } from "../../utils/formatters";
+import { fmtUsdPrice, roundCryptoPrice } from "../../utils/formatters";
 
 interface CryptoPickModalProps {
 	isOpen: boolean;
@@ -46,6 +46,8 @@ export default function CryptoPickModal({
 	onSaved,
 }: CryptoPickModalProps) {
 	const closeRef = useRef<HTMLButtonElement>(null);
+	const wasOpenRef = useRef(false);
+	const prevFocusRef = useRef<HTMLElement | null>(null);
 	const [symbol, setSymbol] = useState("BTC");
 	const [coinName, setCoinName] = useState("Bitcoin");
 	const [category, setCategory] = useState("Store of Value");
@@ -58,35 +60,28 @@ export default function CryptoPickModal({
 	const [error, setError] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
 
-	useEffect(() => {
-		if (!isOpen) return;
-		setError(null);
-		closeRef.current?.focus();
-
-		const targetAsset = assetToSimulate ?? availableAssets[0] ?? null;
-		if (targetAsset) {
+	const applyAssetDefaults = useCallback(
+		(targetAsset: CryptoAsset, plan?: CryptoTradePlan | null) => {
 			setSymbol(targetAsset.symbol);
 			setCoinName(targetAsset.name);
 			setCategory(targetAsset.category);
-			const entry = planToSimulate?.entryHigh ?? targetAsset.price;
-			const stop =
-				planToSimulate?.stopLoss ??
-				Number((targetAsset.price * 0.94).toFixed(4));
-			const target =
-				planToSimulate?.target1 ??
-				Number((targetAsset.price * 1.15).toFixed(4));
+			const entry = roundCryptoPrice(plan?.entryHigh ?? targetAsset.price);
+			const stop = roundCryptoPrice(plan?.stopLoss ?? targetAsset.price * 0.94);
+			const target = roundCryptoPrice(
+				plan?.target1 ?? targetAsset.price * 1.15,
+			);
 
 			setBuyPrice(String(entry));
 			setStopLossPrice(String(stop));
 			setTargetPrice(String(target));
 			setPlaybook(
-				planToSimulate?.playbook === "support_reclaim"
+				plan?.playbook === "support_reclaim"
 					? "Support Reclaim"
-					: planToSimulate?.playbook === "vcp_breakout"
+					: plan?.playbook === "vcp_breakout"
 						? "VCP Breakout"
 						: "Custom",
 			);
-			setNotes(planToSimulate?.note ?? "");
+			setNotes(plan?.note ?? "");
 
 			const riskPct =
 				compassCondition && !compassCondition.isTradingLocked
@@ -102,6 +97,29 @@ export default function CryptoPickModal({
 			if (sized.quantityUnits > 0) {
 				setQuantityUnits(String(sized.quantityUnits));
 			}
+		},
+		[compassCondition, accountEquityUsd],
+	);
+
+	useEffect(() => {
+		if (!isOpen) {
+			if (wasOpenRef.current) {
+				wasOpenRef.current = false;
+				prevFocusRef.current?.focus?.();
+				prevFocusRef.current = null;
+			}
+			return;
+		}
+		if (!wasOpenRef.current) {
+			prevFocusRef.current = document.activeElement as HTMLElement | null;
+			wasOpenRef.current = true;
+			closeRef.current?.focus();
+		}
+		setError(null);
+
+		const targetAsset = assetToSimulate ?? availableAssets[0] ?? null;
+		if (targetAsset) {
+			applyAssetDefaults(targetAsset, planToSimulate);
 		}
 
 		const onKey = (e: KeyboardEvent) => {
@@ -114,8 +132,7 @@ export default function CryptoPickModal({
 		assetToSimulate,
 		planToSimulate,
 		availableAssets,
-		compassCondition,
-		accountEquityUsd,
+		applyAssetDefaults,
 		onClose,
 	]);
 
@@ -269,14 +286,13 @@ export default function CryptoPickModal({
 									const next = availableAssets.find(
 										(a) => a.symbol === e.target.value,
 									);
-									setSymbol(e.target.value);
 									if (next) {
-										setCoinName(next.name);
-										setCategory(next.category);
-										setBuyPrice(String(next.price));
+										applyAssetDefaults(next, null);
+									} else {
+										setSymbol(e.target.value);
 									}
 								}}
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-semibold text-slate-900"
 							>
 								{!availableAssets.some((a) => a.symbol === symbol) && (
 									<option value={symbol}>
@@ -304,7 +320,7 @@ export default function CryptoPickModal({
 								onChange={(e) =>
 									setPlaybook(e.target.value as CryptoPickPlaybook)
 								}
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-900"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-medium text-slate-900"
 							>
 								{PLAYBOOKS.map((pb) => (
 									<option key={pb} value={pb}>
@@ -330,7 +346,7 @@ export default function CryptoPickModal({
 								required
 								value={buyPrice}
 								onChange={(e) => setBuyPrice(e.target.value)}
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-mono text-slate-900"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-mono text-slate-900"
 							/>
 						</div>
 
@@ -345,7 +361,7 @@ export default function CryptoPickModal({
 								<button
 									type="button"
 									onClick={applyCompassSizing}
-									className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-950 cursor-pointer"
+									className="inline-flex min-h-11 px-2 items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-950 cursor-pointer"
 								>
 									<Calculator aria-hidden="true" className="size-3" />
 									<span>Compass size</span>
@@ -358,7 +374,7 @@ export default function CryptoPickModal({
 								required
 								value={quantityUnits}
 								onChange={(e) => setQuantityUnits(e.target.value)}
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-mono text-slate-900"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-mono text-slate-900"
 							/>
 						</div>
 					</div>
@@ -377,7 +393,7 @@ export default function CryptoPickModal({
 								step="any"
 								value={stopLossPrice}
 								onChange={(e) => setStopLossPrice(e.target.value)}
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-mono text-slate-900"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-mono text-slate-900"
 							/>
 						</div>
 
@@ -394,7 +410,7 @@ export default function CryptoPickModal({
 								step="any"
 								value={targetPrice}
 								onChange={(e) => setTargetPrice(e.target.value)}
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-mono text-slate-900"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-mono text-slate-900"
 							/>
 						</div>
 					</div>
@@ -441,7 +457,7 @@ export default function CryptoPickModal({
 							value={notes}
 							onChange={(e) => setNotes(e.target.value)}
 							placeholder="Trigger condition, BTC.D context, or funding check..."
-							className="w-full rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-900"
+							className="w-full rounded-xl border border-slate-200 bg-white p-3 text-base sm:text-xs text-slate-900"
 						/>
 					</div>
 

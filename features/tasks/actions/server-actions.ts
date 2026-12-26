@@ -28,12 +28,6 @@ export async function addBatchTasks(
 	return actions.addBatchTasks(...args);
 }
 
-export async function updateTaskStatus(
-	...args: Parameters<typeof actions.updateTaskStatus>
-) {
-	return actions.updateTaskStatus(...args);
-}
-
 export async function updateTask(
 	...args: Parameters<typeof actions.updateTask>
 ) {

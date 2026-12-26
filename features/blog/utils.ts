@@ -78,6 +78,117 @@ export const getBlogImage = (imageUrl: string | null, seed: string): string => {
 	return PLACEHOLDERS[charSum % PLACEHOLDERS.length];
 };
 
+const CONFIGURED_IMAGE_HOSTS = [
+	"unsplash.com",
+	"cloudinary.com",
+	"pexels.com",
+	"githubusercontent.com",
+	"googleusercontent.com",
+	"ibb.co",
+	"pbrd.co",
+	"idx.co.id",
+	"liverpoolfc.com",
+	"thesportsdb.com",
+	"pinimg.com",
+];
+
+export function isConfiguredImageHost(url: string): boolean {
+	if (!url || url.startsWith("/")) return true;
+	try {
+		const { hostname, protocol } = new URL(url);
+		if (protocol !== "https:") return false;
+		return CONFIGURED_IMAGE_HOSTS.some(
+			(domain) => hostname === domain || hostname.endsWith(`.${domain}`),
+		);
+	} catch {
+		return false;
+	}
+}
+
+export function sanitizePostgrestSearch(raw: string): string {
+	return raw
+		.replace(/[,()\\]/g, " ")
+		.replace(/[%_]/g, "\\$&")
+		.replace(/\s+/g, " ")
+		.trim()
+		.slice(0, 120);
+}
+
+export function isSafeImageUrl(url: string): boolean {
+	const trimmed = url.trim();
+	if (!trimmed) return false;
+	if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true;
+	try {
+		return new URL(trimmed).protocol === "https:";
+	} catch {
+		return false;
+	}
+}
+
+export function escapeCsvCell(
+	value: string | boolean | number | null | undefined,
+): string {
+	if (value === null || value === undefined) return '""';
+	const raw = String(value);
+	const neutralized = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+	return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
+export function buildBlogCsv(
+	blogs: ReadonlyArray<{
+		id: string;
+		title: string;
+		slug: string;
+		category: string;
+		published: boolean;
+		is_headline: boolean;
+		is_private?: boolean;
+		date: string;
+		description?: string | null;
+	}>,
+): string {
+	const headers = [
+		"id",
+		"title",
+		"slug",
+		"category",
+		"published",
+		"is_headline",
+		"is_private",
+		"date",
+		"description",
+	];
+	const rows = blogs.map((b) =>
+		[
+			b.id,
+			b.title,
+			b.slug,
+			b.category,
+			b.published,
+			b.is_headline,
+			Boolean(b.is_private),
+			b.date,
+			b.description ?? "",
+		]
+			.map(escapeCsvCell)
+			.join(","),
+	);
+	return [headers.join(","), ...rows].join("\n");
+}
+
+export function formatBlogDate(
+	dateStr: string,
+	style: "short" | "long" = "short",
+): string {
+	if (!dateStr) return "";
+	const d = new Date(dateStr);
+	if (Number.isNaN(d.getTime())) return dateStr;
+	return new Intl.DateTimeFormat("en-US", {
+		dateStyle: style === "long" ? "long" : "medium",
+		timeZone: "UTC",
+	}).format(d);
+}
+
 export function filterBlogs<
 	T extends { title: string; description: string; category: string },
 >(blogs: T[], searchQuery: string, category: string): T[] {
@@ -88,22 +199,43 @@ export function filterBlogs<
 			!query ||
 			blog.title.toLowerCase().includes(query) ||
 			blog.description.toLowerCase().includes(query);
+		const blogCat = blog.category.toLowerCase();
 		const matchesCategory =
 			category === "All" ||
 			cat === "all" ||
-			blog.category.toLowerCase() === cat;
+			blogCat === cat ||
+			(cat === "finance" && blogCat === "investment");
 		return matchesSearch && matchesCategory;
 	});
 }
 
+export type BlogSortOption =
+	"date-desc" | "date-asc" | "read-asc" | "read-desc";
+
 export function sortBlogs<
-	T extends { is_headline?: boolean; publishedAt?: string; date?: string },
->(blogs: T[]): T[] {
+	T extends {
+		is_headline?: boolean;
+		publishedAt?: string;
+		date?: string;
+		wordCount?: number;
+		content?: string;
+	},
+>(blogs: T[], sortBy: BlogSortOption = "date-desc"): T[] {
 	return [...blogs].sort((a, b) => {
-		if (a.is_headline && !b.is_headline) return -1;
-		if (!a.is_headline && b.is_headline) return 1;
-		const dateA = new Date(a.publishedAt || a.date || 0).getTime();
-		const dateB = new Date(b.publishedAt || b.date || 0).getTime();
-		return dateB - dateA;
+		if (sortBy === "date-desc") {
+			if (a.is_headline && !b.is_headline) return -1;
+			if (!a.is_headline && b.is_headline) return 1;
+			const dateA = new Date(a.publishedAt || a.date || 0).getTime();
+			const dateB = new Date(b.publishedAt || b.date || 0).getTime();
+			return dateB - dateA;
+		}
+		if (sortBy === "date-asc") {
+			const dateA = new Date(a.publishedAt || a.date || 0).getTime();
+			const dateB = new Date(b.publishedAt || b.date || 0).getTime();
+			return dateA - dateB;
+		}
+		const wordsA = a.wordCount ?? getWordCount(a.content || "");
+		const wordsB = b.wordCount ?? getWordCount(b.content || "");
+		return sortBy === "read-asc" ? wordsA - wordsB : wordsB - wordsA;
 	});
 }

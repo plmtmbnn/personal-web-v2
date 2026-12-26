@@ -155,6 +155,22 @@ export function detectLeverageTrap(input: {
 	);
 }
 
+export function resolveCryptoEntryZone(input: {
+	playbook: CryptoPlaybookType;
+	pivot: number;
+	close: number;
+	atr14: number;
+}): { entryLow: number; entryHigh: number } {
+	const { playbook, pivot, close, atr14 } = input;
+	const entryLow = roundCryptoPrice(
+		playbook === "vcp_breakout" ? pivot : Math.min(close, pivot + 0.1 * atr14),
+	);
+	const entryHigh = roundCryptoPrice(
+		Math.max(entryLow, Math.min(close * 1.01, entryLow + 0.8 * atr14)),
+	);
+	return { entryLow, entryHigh };
+}
+
 export interface EvaluateCryptoInput {
 	symbol: string;
 	category: string;
@@ -619,11 +635,27 @@ export function evaluateCryptoResearch(
 		target = rangeCeiling;
 		isBlueSky = false;
 
-		const riskCheck = netCryptoTradeRisk({
-			entry: close,
+		const { entryLow, entryHigh } = resolveCryptoEntryZone({
+			playbook: "support_reclaim",
+			pivot: supportFloor,
+			close,
+			atr14,
+		});
+		let riskCheck = netCryptoTradeRisk({
+			entry: entryHigh,
 			stop,
 			target,
 		});
+		if ((riskCheck.netRr ?? 0) < MIN_CRYPTO_NET_RR) {
+			const lowCheck = netCryptoTradeRisk({
+				entry: entryLow,
+				stop,
+				target,
+			});
+			if ((lowCheck.netRr ?? 0) >= MIN_CRYPTO_NET_RR) {
+				riskCheck = lowCheck;
+			}
+		}
 
 		if (riskCheck.stopPct > maxStopRiskPct) {
 			state = "vetoed";
@@ -723,14 +755,12 @@ export function buildCryptoCandidateFromResearch(input: {
 		research.target
 	) {
 		const atr = research.atr14 ?? research.close * 0.03;
-		const entryLow = roundCryptoPrice(
-			research.playbook === "vcp_breakout"
-				? research.pivot
-				: Math.min(research.close, research.pivot + 0.1 * atr),
-		);
-		const entryHigh = roundCryptoPrice(
-			Math.max(entryLow, Math.min(research.close * 1.01, entryLow + 0.8 * atr)),
-		);
+		const { entryLow, entryHigh } = resolveCryptoEntryZone({
+			playbook: research.playbook,
+			pivot: research.pivot,
+			close: research.close,
+			atr14: atr,
+		});
 		const riskAtClose = netCryptoTradeRisk({
 			entry: research.close,
 			stop: research.stop,

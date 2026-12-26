@@ -1,7 +1,68 @@
 import type {
+	StravaDataResult,
 	StravaRunActivity,
 	StravaSplitMetric,
 } from "@/services/strava/service";
+
+export type RunningEmptyState =
+	| "NOT_CONFIGURED"
+	| "NOT_AUTHORIZED"
+	| "HAS_DATA"
+	| "SYNC_ERROR"
+	| "LOADING_ACTIVITIES"
+	| "CONNECTED_NO_DATA";
+
+export function getRunningEmptyState(
+	data?: Pick<StravaDataResult, "isConfigured" | "hasToken" | "runs" | "stats">,
+): RunningEmptyState {
+	if (!data?.isConfigured) return "NOT_CONFIGURED";
+	if (!data.hasToken) return "NOT_AUTHORIZED";
+	if (Array.isArray(data.runs) && data.runs.length > 0) return "HAS_DATA";
+	if (data.runs === null) return "SYNC_ERROR";
+	if ((data.stats?.all_run_totals?.count ?? 0) > 0) {
+		return "LOADING_ACTIVITIES";
+	}
+	return "CONNECTED_NO_DATA";
+}
+
+// Round total seconds before splitting minutes so 59.6s renders as next minute rather than M:60.
+export function formatSecondsToClock(totalSeconds: number): string {
+	if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return "N/A";
+	const rounded = Math.round(totalSeconds);
+	const mins = Math.floor(rounded / 60);
+	const secs = (rounded % 60).toString().padStart(2, "0");
+	return `${mins}:${secs}`;
+}
+
+export function formatPaceClock(
+	distanceMeters: number,
+	movingTimeSeconds: number,
+): string {
+	if (
+		!Number.isFinite(distanceMeters) ||
+		distanceMeters <= 0 ||
+		!Number.isFinite(movingTimeSeconds) ||
+		movingTimeSeconds < 0
+	) {
+		return "N/A";
+	}
+	return formatSecondsToClock(movingTimeSeconds / (distanceMeters / 1000));
+}
+
+export function formatDurationClock(totalSeconds: number): string {
+	if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return "0m 0s";
+	const rounded = Math.round(totalSeconds);
+	const hrs = Math.floor(rounded / 3600);
+	const mins = Math.floor((rounded % 3600) / 60);
+	const secs = rounded % 60;
+	return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m ${secs}s`;
+}
+
+export function parseLocalRunDate(dateStr: string): Date | null {
+	if (!dateStr) return null;
+	const parsed = new Date(dateStr.replace(/Z$/, ""));
+	return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
 
 export interface ActivitySplit {
 	split: number;
@@ -38,23 +99,13 @@ export function formatStravaSplits(
 		if (paceSeconds < minPace) minPace = paceSeconds;
 		if (paceSeconds > maxPace) maxPace = paceSeconds;
 
-		const paceMin = Math.floor(paceSeconds / 60);
-		const paceSec = Math.round(paceSeconds % 60)
-			.toString()
-			.padStart(2, "0");
-
-		const durMin = Math.floor(s.moving_time / 60);
-		const durSec = Math.round(s.moving_time % 60)
-			.toString()
-			.padStart(2, "0");
-
 		return {
 			split: s.split,
 			distanceKm,
 			paceSeconds,
-			paceFormatted: `${paceMin}:${paceSec}`,
+			paceFormatted: formatSecondsToClock(paceSeconds),
 			movingTimeSeconds: s.moving_time,
-			movingTimeFormatted: `${durMin}:${durSec}`,
+			movingTimeFormatted: formatSecondsToClock(s.moving_time),
 			heartrate: s.average_heartrate
 				? Math.round(s.average_heartrate)
 				: undefined,
@@ -136,16 +187,6 @@ export function calculateActivitySplits(
 		if (normalizedPace < minPace) minPace = normalizedPace;
 		if (normalizedPace > maxPace) maxPace = normalizedPace;
 
-		const paceMin = Math.floor(normalizedPace / 60);
-		const paceSec = Math.round(normalizedPace % 60)
-			.toString()
-			.padStart(2, "0");
-
-		const durMin = Math.floor(splitDuration / 60);
-		const durSec = Math.round(splitDuration % 60)
-			.toString()
-			.padStart(2, "0");
-
 		// Progressive HR calculation if avg HR is recorded
 		let splitHr: number | undefined;
 		if (activity.has_heartrate && activity.average_heartrate) {
@@ -163,9 +204,9 @@ export function calculateActivitySplits(
 			split: i,
 			distanceKm: Number(effectiveKm.toFixed(2)),
 			paceSeconds: normalizedPace,
-			paceFormatted: `${paceMin}:${paceSec}`,
+			paceFormatted: formatSecondsToClock(normalizedPace),
 			movingTimeSeconds: splitDuration,
-			movingTimeFormatted: `${durMin}:${durSec}`,
+			movingTimeFormatted: formatSecondsToClock(splitDuration),
 			heartrate: splitHr,
 		});
 	}

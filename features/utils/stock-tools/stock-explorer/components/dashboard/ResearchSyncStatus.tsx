@@ -169,10 +169,10 @@ export function ResearchSyncStatus() {
 							260-session history coverage
 						</h3>
 						<p className="mt-3 text-3xl font-semibold tabular-nums tracking-tight text-slate-900">
-							{hasCoverage ? status.covered!.toLocaleString() : "N/A"}
+							{hasCoverage ? status.covered!.toLocaleString("en-US") : "N/A"}
 							{hasCoverage && (
 								<span className="ml-1.5 text-base font-medium text-slate-600">
-									of {status.universe!.toLocaleString()} stocks
+									of {status.universe!.toLocaleString("en-US")} stocks
 								</span>
 							)}
 						</p>
@@ -202,7 +202,7 @@ export function ResearchSyncStatus() {
 						<div>
 							<dt className="text-slate-600">Excluded source rows</dt>
 							<dd className="mt-1 text-lg font-semibold tabular-nums text-slate-900">
-								{status.rejected?.toLocaleString() ?? "N/A"}
+								{status.rejected?.toLocaleString("en-US") ?? "N/A"}
 							</dd>
 						</div>
 						<div className="border-t border-slate-100 pt-3 sm:col-span-2">
@@ -210,13 +210,14 @@ export function ResearchSyncStatus() {
 							<dd className="mt-1 font-semibold tabular-nums text-slate-900">
 								{status.previouslyAttempted == null
 									? "N/A"
-									: `${status.previouslyAttempted.toLocaleString()} symbols attempted`}
+									: `${status.previouslyAttempted.toLocaleString("en-US")} symbols attempted`}
 							</dd>
 							{status.backfillBatch != null &&
 								status.backfillFailures != null && (
 									<p className="mt-1 text-sm text-slate-600">
-										Latest batch: {status.backfillBatch.toLocaleString()}{" "}
-										symbols, {status.backfillFailures.toLocaleString()} failed
+										Latest batch: {status.backfillBatch.toLocaleString("en-US")}{" "}
+										symbols, {status.backfillFailures.toLocaleString("en-US")}{" "}
+										failed
 									</p>
 								)}
 						</div>

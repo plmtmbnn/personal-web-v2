@@ -18,6 +18,7 @@ import {
 interface CryptoSimulatorViewProps {
 	picks: CryptoPick[];
 	assets: CryptoAsset[];
+	isAdmin?: boolean;
 	cloudError: string | null;
 	accountEquityUsd: number;
 	onChangeEquityUsd: (val: number) => void;
@@ -36,6 +37,7 @@ const EXIT_REASONS: CryptoExitReason[] = [
 export default function CryptoSimulatorView({
 	picks,
 	assets,
+	isAdmin = true,
 	cloudError,
 	accountEquityUsd,
 	onChangeEquityUsd,
@@ -180,7 +182,7 @@ export default function CryptoSimulatorView({
 						{fmtUsdPrice(summary.unrealizedUsd)}
 					</p>
 					<p className="text-xs text-slate-500 mt-0.5">
-						Net of 0.20% spot fees
+						Net of 0.30% spot friction
 					</p>
 				</div>
 
@@ -208,6 +210,24 @@ export default function CryptoSimulatorView({
 				</div>
 			</div>
 
+			{!isAdmin && (
+				<div
+					role="status"
+					className="rounded-2xl border border-slate-200 border-l-4 border-l-amber-500 bg-white p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-800 shadow-xs"
+				>
+					<span>
+						Admin authentication is required to view or record cloud spot
+						positions.
+					</span>
+					<Link
+						href="/login?next=/utils/crypto-explorer%3Ftab%3Dsimulator"
+						className="inline-flex min-h-11 items-center rounded-xl bg-slate-900 px-3.5 text-xs font-semibold !text-white hover:bg-slate-800 !no-underline"
+					>
+						Sign in as admin
+					</Link>
+				</div>
+			)}
+
 			{(cloudError || actionError) && (
 				<div
 					role="alert"
@@ -225,253 +245,281 @@ export default function CryptoSimulatorView({
 						aria-label="Crypto simulator views"
 						className="flex items-center gap-2"
 					>
-						<button
-							type="button"
-							role="tab"
-							aria-selected={subTab === "active"}
-							onClick={() => setSubTab("active")}
-							className={`min-h-11 px-4 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-								subTab === "active"
-									? "bg-slate-900 text-white"
-									: "bg-slate-100 text-slate-700 hover:bg-slate-200/70"
-							}`}
-						>
-							Active Positions ({activePicks.length})
-						</button>
-						<button
-							type="button"
-							role="tab"
-							aria-selected={subTab === "journal"}
-							onClick={() => setSubTab("journal")}
-							className={`min-h-11 px-4 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
-								subTab === "journal"
-									? "bg-slate-900 text-white"
-									: "bg-slate-100 text-slate-700 hover:bg-slate-200/70"
-							}`}
-						>
-							Closed Journal ({closedPicks.length})
-						</button>
+						{(
+							[
+								["active", `Active Positions (${activePicks.length})`],
+								["journal", `Closed Journal (${closedPicks.length})`],
+							] as const
+						).map(([key, label]) => {
+							const isSelected = subTab === key;
+							return (
+								<button
+									key={key}
+									id={`crypto-sim-tab-${key}`}
+									type="button"
+									role="tab"
+									aria-selected={isSelected}
+									aria-controls={`crypto-sim-panel-${key}`}
+									tabIndex={isSelected ? 0 : -1}
+									onClick={() => setSubTab(key)}
+									onKeyDown={(e) => {
+										if (
+											!["ArrowLeft", "ArrowRight", "Home", "End"].includes(
+												e.key,
+											)
+										) {
+											return;
+										}
+										e.preventDefault();
+										const next =
+											e.key === "Home" || (e.key !== "End" && key === "journal")
+												? "active"
+												: "journal";
+										setSubTab(next);
+										document.getElementById(`crypto-sim-tab-${next}`)?.focus();
+									}}
+									className={`min-h-11 px-4 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+										isSelected
+											? "bg-slate-900 text-white"
+											: "bg-slate-100 text-slate-700 hover:bg-slate-200/70"
+									}`}
+								>
+									{label}
+								</button>
+							);
+						})}
 					</div>
 
-					<button
-						type="button"
-						onClick={onOpenNewPick}
-						className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
-					>
-						<Plus aria-hidden="true" className="size-4" />
-						<span>New Spot Position</span>
-					</button>
+					{isAdmin && (
+						<button
+							type="button"
+							onClick={onOpenNewPick}
+							className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+						>
+							<Plus aria-hidden="true" className="size-4" />
+							<span>New Spot Position</span>
+						</button>
+					)}
 				</div>
 
-				{subTab === "active" ? (
-					activePicks.length === 0 ? (
-						<div className="py-10 text-center space-y-2">
-							<p className="text-sm font-semibold text-slate-800">
-								No active 1x spot paper positions
-							</p>
-							<p className="text-xs text-slate-500">
-								Inspect a setup from the scanner or click New Spot Position to
-								size a risk-capped trade.
-							</p>
-						</div>
-					) : (
-						<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-							{activePicks.map((pick) => (
-								<div
-									key={pick.id}
-									className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-3 tabular-nums"
-								>
-									<div className="flex items-start justify-between gap-2">
-										<div>
-											<div className="flex items-center gap-2 flex-wrap">
-												<Link
-													href={`/utils/crypto-explorer/${encodeURIComponent(pick.symbol)}`}
-													className="text-base font-bold text-slate-900 hover:underline !no-underline"
+				<div
+					id={`crypto-sim-panel-${subTab}`}
+					role="tabpanel"
+					aria-labelledby={`crypto-sim-tab-${subTab}`}
+				>
+					{subTab === "active" ? (
+						activePicks.length === 0 ? (
+							<div className="py-10 text-center space-y-2">
+								<p className="text-sm font-semibold text-slate-800">
+									No active 1x spot paper positions
+								</p>
+								<p className="text-xs text-slate-500">
+									Inspect a setup from the scanner or click New Spot Position to
+									size a risk-capped trade.
+								</p>
+							</div>
+						) : (
+							<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+								{activePicks.map((pick) => (
+									<div
+										key={pick.id}
+										className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-3 tabular-nums"
+									>
+										<div className="flex items-start justify-between gap-2">
+											<div>
+												<div className="flex items-center gap-2 flex-wrap">
+													<Link
+														href={`/utils/crypto-explorer/${encodeURIComponent(pick.symbol)}`}
+														className="text-base font-bold text-slate-900 hover:underline !no-underline"
+													>
+														{pick.symbol}
+													</Link>
+													<span className="rounded-lg bg-white border border-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">
+														{pick.playbook}
+													</span>
+													{pick.alertStatus === "stop_breached" && (
+														<span className="rounded-lg bg-rose-50 border border-rose-200 px-2 py-0.5 text-xs font-bold text-rose-800">
+															Stop Breached
+														</span>
+													)}
+													{pick.alertStatus === "target_hit" && (
+														<span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-bold text-emerald-800">
+															Target Hit
+														</span>
+													)}
+												</div>
+												<p className="text-xs text-slate-600 mt-0.5">
+													{fmtCryptoUnits(pick.quantityUnits)} {pick.symbol} @{" "}
+													{fmtUsdPrice(pick.buyPrice)}
+												</p>
+											</div>
+
+											<div className="text-right">
+												<p
+													className={`text-sm font-mono font-bold ${
+														pick.unrealizedPnlUsd >= 0
+															? "text-emerald-700"
+															: "text-rose-700"
+													}`}
 												>
-													{pick.symbol}
-												</Link>
-												<span className="rounded-lg bg-white border border-slate-200 px-2 py-0.5 text-xs font-semibold text-slate-700">
-													{pick.playbook}
+													{pick.unrealizedPnlUsd >= 0 ? "+" : ""}
+													{fmtUsdPrice(pick.unrealizedPnlUsd)} (
+													{fmtSignedPct(pick.unrealizedPnlPct)})
+												</p>
+												<p className="text-xs font-mono text-slate-600">
+													Mark {fmtUsdPrice(pick.currentPrice)}
+												</p>
+											</div>
+										</div>
+
+										<div className="grid grid-cols-2 gap-2 text-xs">
+											<div className="rounded-xl bg-white border border-slate-200/70 p-2">
+												<span className="text-slate-500 block">Stop</span>
+												<span className="font-mono font-semibold text-rose-800">
+													{fmtUsdPrice(pick.stopLossPrice)}
 												</span>
-												{pick.alertStatus === "stop_breached" && (
-													<span className="rounded-lg bg-rose-50 border border-rose-200 px-2 py-0.5 text-xs font-bold text-rose-800">
-														Stop Breached
-													</span>
-												)}
-												{pick.alertStatus === "target_hit" && (
-													<span className="rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-bold text-emerald-800">
-														Target Hit
-													</span>
-												)}
 											</div>
-											<p className="text-xs text-slate-600 mt-0.5">
-												{fmtCryptoUnits(pick.quantityUnits)} {pick.symbol} @{" "}
-												{fmtUsdPrice(pick.buyPrice)}
-											</p>
-										</div>
-
-										<div className="text-right">
-											<p
-												className={`text-sm font-mono font-bold ${
-													pick.unrealizedPnlUsd >= 0
-														? "text-emerald-700"
-														: "text-rose-700"
-												}`}
-											>
-												{pick.unrealizedPnlUsd >= 0 ? "+" : ""}
-												{fmtUsdPrice(pick.unrealizedPnlUsd)} (
-												{fmtSignedPct(pick.unrealizedPnlPct)})
-											</p>
-											<p className="text-xs font-mono text-slate-600">
-												Mark {fmtUsdPrice(pick.currentPrice)}
-											</p>
-										</div>
-									</div>
-
-									<div className="grid grid-cols-2 gap-2 text-xs">
-										<div className="rounded-xl bg-white border border-slate-200/70 p-2">
-											<span className="text-slate-500 block">Stop</span>
-											<span className="font-mono font-semibold text-rose-800">
-												{fmtUsdPrice(pick.stopLossPrice)}
-											</span>
-										</div>
-										<div className="rounded-xl bg-white border border-slate-200/70 p-2">
-											<span className="text-slate-500 block">Target</span>
-											<span className="font-mono font-semibold text-emerald-800">
-												{fmtUsdPrice(pick.targetPrice)}
-											</span>
-										</div>
-									</div>
-
-									{closingId === pick.id ? (
-										<div className="rounded-xl bg-white border border-slate-200 p-3 space-y-2.5">
-											<div className="grid grid-cols-2 gap-2">
-												<input
-													type="number"
-													step="any"
-													value={exitPriceInput}
-													onChange={(e) => setExitPriceInput(e.target.value)}
-													aria-label="Exit price USD"
-													className="min-h-11 rounded-xl border border-slate-200 px-2.5 text-xs font-mono"
-												/>
-												<select
-													value={exitReasonInput}
-													onChange={(e) =>
-														setExitReasonInput(
-															e.target.value as CryptoExitReason,
-														)
-													}
-													aria-label="Exit reason"
-													className="min-h-11 rounded-xl border border-slate-200 px-2 text-xs"
-												>
-													{EXIT_REASONS.map((r) => (
-														<option key={r} value={r}>
-															{r}
-														</option>
-													))}
-												</select>
+											<div className="rounded-xl bg-white border border-slate-200/70 p-2">
+												<span className="text-slate-500 block">Target</span>
+												<span className="font-mono font-semibold text-emerald-800">
+													{fmtUsdPrice(pick.targetPrice)}
+												</span>
 											</div>
-											<div className="flex justify-end gap-2">
+										</div>
+
+										{closingId === pick.id ? (
+											<div className="rounded-xl bg-white border border-slate-200 p-3 space-y-2.5">
+												<div className="grid grid-cols-2 gap-2">
+													<input
+														type="number"
+														step="any"
+														value={exitPriceInput}
+														onChange={(e) => setExitPriceInput(e.target.value)}
+														aria-label="Exit price USD"
+														className="min-h-11 rounded-xl border border-slate-200 px-2.5 text-base sm:text-xs font-mono"
+													/>
+													<select
+														value={exitReasonInput}
+														onChange={(e) =>
+															setExitReasonInput(
+																e.target.value as CryptoExitReason,
+															)
+														}
+														aria-label="Exit reason"
+														className="min-h-11 rounded-xl border border-slate-200 px-2 text-base sm:text-xs"
+													>
+														{EXIT_REASONS.map((r) => (
+															<option key={r} value={r}>
+																{r}
+															</option>
+														))}
+													</select>
+												</div>
+												<div className="flex justify-end gap-2">
+													<button
+														type="button"
+														onClick={() => setClosingId(null)}
+														className="min-h-11 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+													>
+														Cancel
+													</button>
+													<button
+														type="button"
+														disabled={busyId === pick.id}
+														onClick={() => handleConfirmClose(pick.id)}
+														className="min-h-11 px-3.5 rounded-xl bg-slate-900 text-xs font-semibold text-white cursor-pointer"
+													>
+														Confirm Close
+													</button>
+												</div>
+											</div>
+										) : (
+											<div className="flex items-center justify-between gap-2 pt-1">
 												<button
 													type="button"
-													onClick={() => setClosingId(null)}
-													className="min-h-11 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+													onClick={() => {
+														setClosingId(pick.id);
+														setExitPriceInput(String(pick.currentPrice));
+													}}
+													className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer"
 												>
-													Cancel
+													<CheckCircle2
+														aria-hidden="true"
+														className="size-3.5"
+													/>
+													<span>Close Position</span>
 												</button>
 												<button
 													type="button"
 													disabled={busyId === pick.id}
-													onClick={() => handleConfirmClose(pick.id)}
-													className="min-h-11 px-3.5 rounded-xl bg-slate-900 text-xs font-semibold text-white cursor-pointer"
+													onClick={() => handleDelete(pick.id)}
+													aria-label={`Delete ${pick.symbol} pick`}
+													className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
 												>
-													Confirm Close
+													<Trash2 aria-hidden="true" className="size-4" />
 												</button>
 											</div>
-										</div>
-									) : (
-										<div className="flex items-center justify-between gap-2 pt-1">
-											<button
-												type="button"
-												onClick={() => {
-													setClosingId(pick.id);
-													setExitPriceInput(String(pick.currentPrice));
-												}}
-												className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer"
-											>
-												<CheckCircle2 aria-hidden="true" className="size-3.5" />
-												<span>Close Position</span>
-											</button>
-											<button
-												type="button"
-												disabled={busyId === pick.id}
-												onClick={() => handleDelete(pick.id)}
-												aria-label={`Delete ${pick.symbol} pick`}
-												className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
-											>
-												<Trash2 aria-hidden="true" className="size-4" />
-											</button>
-										</div>
-									)}
+										)}
+									</div>
+								))}
+							</div>
+						)
+					) : closedPicks.length === 0 ? (
+						<div className="py-10 text-center space-y-2">
+							<p className="text-sm font-semibold text-slate-800">
+								No closed trades in journal
+							</p>
+							<p className="text-xs text-slate-500">
+								Closed paper positions record realized USD P&amp;L, holding
+								days, and playbook attribution here.
+							</p>
+						</div>
+					) : (
+						<div className="space-y-2.5 tabular-nums">
+							{closedPicks.map((pick) => (
+								<div
+									key={pick.id}
+									className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/40 px-4 py-3 text-xs"
+								>
+									<div>
+										<span className="font-bold text-slate-900">
+											{pick.symbol}
+										</span>
+										<span className="ml-2 text-slate-600">
+											{pick.playbook} ({pick.exitReason ?? "Closed"})
+										</span>
+										<p className="text-slate-500 mt-0.5">
+											Entry {fmtUsdPrice(pick.buyPrice)} to Exit{" "}
+											{fmtUsdPrice(pick.closedPrice)} ({pick.holdingDays ?? 0}d)
+										</p>
+									</div>
+									<div className="flex items-center gap-3">
+										<span
+											className={`font-mono font-bold text-sm ${
+												(pick.realizedPnlUsd ?? 0) >= 0
+													? "text-emerald-700"
+													: "text-rose-700"
+											}`}
+										>
+											{(pick.realizedPnlUsd ?? 0) >= 0 ? "+" : ""}
+											{fmtUsdPrice(pick.realizedPnlUsd)} (
+											{fmtSignedPct(pick.realizedPnlPct)})
+										</span>
+										<button
+											type="button"
+											disabled={busyId === pick.id}
+											onClick={() => handleDelete(pick.id)}
+											aria-label={`Delete closed ${pick.symbol} record`}
+											className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-700 cursor-pointer"
+										>
+											<Trash2 aria-hidden="true" className="size-4" />
+										</button>
+									</div>
 								</div>
 							))}
 						</div>
-					)
-				) : closedPicks.length === 0 ? (
-					<div className="py-10 text-center space-y-2">
-						<p className="text-sm font-semibold text-slate-800">
-							No closed trades in journal
-						</p>
-						<p className="text-xs text-slate-500">
-							Closed paper positions record realized USD P&amp;L, holding days,
-							and playbook attribution here.
-						</p>
-					</div>
-				) : (
-					<div className="space-y-2.5 tabular-nums">
-						{closedPicks.map((pick) => (
-							<div
-								key={pick.id}
-								className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/40 px-4 py-3 text-xs"
-							>
-								<div>
-									<span className="font-bold text-slate-900">
-										{pick.symbol}
-									</span>
-									<span className="ml-2 text-slate-600">
-										{pick.playbook} ({pick.exitReason ?? "Closed"})
-									</span>
-									<p className="text-slate-500 mt-0.5">
-										Entry {fmtUsdPrice(pick.buyPrice)} -&gt; Exit{" "}
-										{fmtUsdPrice(pick.closedPrice)} ({pick.holdingDays ?? 0}d)
-									</p>
-								</div>
-								<div className="flex items-center gap-3">
-									<span
-										className={`font-mono font-bold text-sm ${
-											(pick.realizedPnlUsd ?? 0) >= 0
-												? "text-emerald-700"
-												: "text-rose-700"
-										}`}
-									>
-										{(pick.realizedPnlUsd ?? 0) >= 0 ? "+" : ""}
-										{fmtUsdPrice(pick.realizedPnlUsd)} (
-										{fmtSignedPct(pick.realizedPnlPct)})
-									</span>
-									<button
-										type="button"
-										disabled={busyId === pick.id}
-										onClick={() => handleDelete(pick.id)}
-										aria-label={`Delete closed ${pick.symbol} record`}
-										className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-700 cursor-pointer"
-									>
-										<Trash2 aria-hidden="true" className="size-4" />
-									</button>
-								</div>
-							</div>
-						))}
-					</div>
-				)}
+					)}
+				</div>
 			</div>
 		</div>
 	);

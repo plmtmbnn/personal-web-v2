@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { connection } from "next/server";
+import { unstable_cache } from "next/cache";
 import { observationStatus } from "../macro/assessment";
 import { readHostedMacroPanel, readMacroPanel } from "../macro/read";
 import {
@@ -47,12 +47,17 @@ export function MacroResearchLoading() {
 	);
 }
 
+const getCachedHostedMacroPanel = unstable_cache(
+	async (asOf: string) => readHostedMacroPanel(asOf),
+	["macro-research-panel"],
+	{ revalidate: 300, tags: ["macro-research"] },
+);
+
 export default async function MacroResearchPanel() {
-	await connection();
 	const hosted = process.env.VERCEL === "1";
 	const asOf = fredDate();
 	const panel = hosted
-		? await readHostedMacroPanel(asOf)
+		? await getCachedHostedMacroPanel(asOf)
 		: readMacroPanel(
 				resolve(process.env.MACRO_RESEARCH_DB || DEFAULT_DB),
 				asOf,

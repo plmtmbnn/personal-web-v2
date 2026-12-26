@@ -22,35 +22,28 @@ export default function RemindersSkeleton() {
 						</div>
 
 						<div className="flex items-center gap-2 self-start sm:self-center shrink-0">
-							<div className="h-8 w-24 bg-slate-100 rounded-xl animate-pulse" />
-							<div className="h-8 w-28 bg-slate-100 rounded-xl animate-pulse" />
+							<div className="h-11 w-24 bg-slate-100 rounded-xl animate-pulse" />
+							<div className="h-11 w-28 bg-slate-100 rounded-xl animate-pulse" />
 						</div>
 					</div>
 				</div>
 
-				{/* ═══════════════════════════════════════
-				    INLINE QUICK-ADD COMPOSER SKELETON
-				═══════════════════════════════════════ */}
-				<div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-xs p-3 sm:p-4 space-y-3">
+				<div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 shadow-xs p-3.5 sm:p-4 space-y-3">
 					<div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
-						<div className="h-10 flex-1 bg-slate-100 rounded-xl animate-pulse" />
-						<div className="h-10 w-32 bg-slate-200 rounded-xl animate-pulse shrink-0" />
+						<div className="h-11 flex-1 bg-slate-100 rounded-xl animate-pulse" />
+						<div className="h-11 w-32 bg-slate-200 rounded-xl animate-pulse shrink-0" />
 					</div>
 
-					{/* Chips row */}
 					<div className="flex items-center gap-1.5 pt-0.5">
-						<div className="h-6 w-16 bg-slate-100 rounded-lg animate-pulse" />
-						<div className="h-6 w-20 bg-slate-100 rounded-lg animate-pulse" />
-						<div className="h-6 w-20 bg-slate-100 rounded-lg animate-pulse" />
-						<div className="h-6 w-24 bg-slate-100 rounded-lg animate-pulse" />
+						<div className="h-11 w-16 bg-slate-100 rounded-lg animate-pulse" />
+						<div className="h-11 w-20 bg-slate-100 rounded-lg animate-pulse" />
+						<div className="h-11 w-20 bg-slate-100 rounded-lg animate-pulse" />
+						<div className="h-11 w-24 bg-slate-100 rounded-lg animate-pulse" />
 					</div>
 				</div>
 
-				{/* ═══════════════════════════════════════
-				    SEARCH BAR SKELETON
-				═══════════════════════════════════════ */}
 				<div className="flex items-center justify-between gap-3 px-1">
-					<div className="h-8 w-56 bg-slate-100 rounded-xl animate-pulse" />
+					<div className="h-11 w-56 bg-slate-100 rounded-xl animate-pulse" />
 					<div className="h-4 w-20 bg-slate-100 rounded animate-pulse" />
 				</div>
 

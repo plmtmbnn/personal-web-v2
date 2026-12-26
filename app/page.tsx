@@ -10,7 +10,7 @@ import { getCachedAthleteStats } from "@/services/strava/service";
 export const revalidate = 3600;
 
 export const metadata: Metadata = createMetadata({
-	title: "Polma Tambunan | Software Engineer & Distance Runner",
+	title: "Software Engineer & Distance Runner | Polma Tambunan",
 	description: SITE.description,
 	path: "/",
 	keywords: SEO.baseKeywords,
@@ -18,6 +18,12 @@ export const metadata: Metadata = createMetadata({
 
 async function HomeDataWrapper() {
 	let runningKm: number | null = null;
+	const runningYear = Number(
+		new Intl.DateTimeFormat("en-US", {
+			year: "numeric",
+			timeZone: "Asia/Jakarta",
+		}).format(new Date()),
+	);
 	try {
 		const stats = await getCachedAthleteStats();
 		if (stats?.ytd_run_totals?.distance) {
@@ -27,7 +33,7 @@ async function HomeDataWrapper() {
 		console.error("Error fetching running stats for home page:", err);
 	}
 
-	return <HomeView initialRunningKm={runningKm} />;
+	return <HomeView initialRunningKm={runningKm} runningYear={runningYear} />;
 }
 
 export default function HomePage() {

@@ -4,6 +4,8 @@ import {
 	getReadTime,
 	getWordCount,
 	getBlogImage,
+	formatBlogDate,
+	isConfiguredImageHost,
 	CATEGORIES,
 	CATEGORY_STYLES,
 	PLACEHOLDERS,
@@ -129,6 +131,36 @@ Check out [this link](https://example.com) and inline \`const x = 100;\`.
 			for (const url of results) {
 				expect(PLACEHOLDERS).toContain(url);
 			}
+		});
+	});
+
+	describe("formatBlogDate", () => {
+		it("formats ISO dates deterministically in UTC without day shift", () => {
+			expect(formatBlogDate("2025-03-01", "short")).toBe("Mar 1, 2025");
+			expect(formatBlogDate("2025-03-01", "long")).toBe("March 1, 2025");
+		});
+
+		it("returns fallback string for invalid or empty dates without throwing", () => {
+			expect(formatBlogDate("")).toBe("");
+			expect(formatBlogDate("not-a-date")).toBe("not-a-date");
+		});
+	});
+
+	describe("isConfiguredImageHost", () => {
+		it("allows local paths and configured remote hosts", () => {
+			expect(isConfiguredImageHost("/lanscape-peoel.png")).toBe(true);
+			expect(
+				isConfiguredImageHost("https://images.unsplash.com/photo-123"),
+			).toBe(true);
+		});
+
+		it("rejects unconfigured or non-https hosts", () => {
+			expect(isConfiguredImageHost("https://cdn.example.org/cover.png")).toBe(
+				false,
+			);
+			expect(isConfiguredImageHost("http://images.unsplash.com/a.jpg")).toBe(
+				false,
+			);
 		});
 	});
 });

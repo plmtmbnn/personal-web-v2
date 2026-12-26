@@ -1,3 +1,10 @@
+export function normalizeCryptoSymbol(raw: string): string {
+	const cleaned = raw.trim().toUpperCase();
+	return cleaned.length > 4 && cleaned.endsWith("USDT")
+		? cleaned.slice(0, -4)
+		: cleaned;
+}
+
 export function getUsdFractionDigits(price: number): number {
 	const abs = Math.abs(price);
 	if (abs >= 1000) return 2;

@@ -50,12 +50,7 @@ describe("MarketPlaybook Component", () => {
 			crypto: PLAYBOOK_SCRIPTS.Crypto.defensive,
 		};
 
-		const { container } = render(
-			<MarketPlaybook
-				playbooks={mockPlaybooks}
-				scores={{ ihsg: 90, crypto: 90 }}
-			/>,
-		);
+		const { container } = render(<MarketPlaybook playbooks={mockPlaybooks} />);
 
 		expect(container.textContent).toContain("New swing entries paused");
 		expect(container.textContent).toContain(
@@ -63,7 +58,7 @@ describe("MarketPlaybook Component", () => {
 		);
 	});
 
-	it("does not independently widen stops from raw volatility", () => {
+	it("does not depend on raw volatility inputs on the playbook component", () => {
 		const mockPlaybooks = {
 			ihsg: PLAYBOOK_SCRIPTS.IHSG.risk_on,
 			crypto: {
@@ -72,30 +67,7 @@ describe("MarketPlaybook Component", () => {
 			},
 		};
 
-		// Fake PriceHistory that triggers volatility expansion.
-		// We can just simulate it by passing high variance data
-		const points = [];
-		let p = 100;
-		for (let i = 0; i < 90; i++) {
-			points.push({ c: p });
-		}
-		// Last 14 days highly volatile
-		for (let i = 0; i < 14; i++) {
-			p = p * (i % 2 === 0 ? 1.05 : 0.95); // 5% daily swings
-			points.push({ c: p });
-		}
-
-		const mockData: any = {
-			markets: {
-				history: {
-					"^JKSE": { points },
-				},
-			},
-		};
-
-		const { container } = render(
-			<MarketPlaybook playbooks={mockPlaybooks} compassData={mockData} />,
-		);
+		const { container } = render(<MarketPlaybook playbooks={mockPlaybooks} />);
 
 		expect(container.textContent).not.toContain("Widen stop-losses");
 		expect(container.textContent).toContain("1% of trading bucket");

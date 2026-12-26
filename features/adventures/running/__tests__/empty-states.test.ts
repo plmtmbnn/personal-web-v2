@@ -1,53 +1,38 @@
 import { describe, it, expect } from "vitest";
+import type {
+	StravaDataResult,
+	StravaRunActivity,
+	StravaStats,
+} from "@/services/strava/service";
+import { getRunningEmptyState as getEmptyStateType } from "../utils/splits";
 
-// Mock types based on Strava integration
-interface StravaStats {
-	ytd_run_totals?: {
-		count: number;
-		distance: number;
-	};
-	all_run_totals?: {
-		count: number;
-		distance: number;
-	};
-}
+const makeRun = (id: number, distance = 5000): StravaRunActivity => ({
+	id,
+	name: `Run ${id}`,
+	distance,
+	moving_time: 1500,
+	elapsed_time: 1500,
+	total_elevation_gain: 0,
+	start_date_local: "2026-12-20T06:00:00Z",
+	average_speed: 3.3,
+	max_speed: 4,
+	has_heartrate: false,
+});
 
-interface StravaDataResult {
-	isConfigured: boolean;
-	runs: any[] | null;
-	stats: StravaStats | null;
-	hasToken?: boolean;
-}
-
-// Helper functions extracted from Running View logic
-function getEmptyStateType(data: StravaDataResult) {
-	const isConnected = data.isConfigured && data.hasToken;
-	const runsIsNull = data.runs === null;
-	const hasRunData = Array.isArray(data.runs) && data.runs.length > 0;
-	const hasStats = data.stats !== null && data.stats !== undefined;
-
-	if (!isConnected) {
-		return data.isConfigured ? "NOT_AUTHORIZED" : "NOT_CONFIGURED";
-	}
-
-	if (hasRunData) {
-		return "HAS_DATA";
-	}
-
-	if (runsIsNull) {
-		return "SYNC_ERROR";
-	}
-
-	if (
-		hasStats &&
-		data.stats?.all_run_totals &&
-		data.stats.all_run_totals.count > 0
-	) {
-		return "LOADING_ACTIVITIES";
-	}
-
-	return "CONNECTED_NO_DATA";
-}
+const makeStats = (
+	count: number,
+	distance: number,
+	type: "all" | "ytd" = "all",
+): StravaStats => ({
+	ytd_run_totals:
+		type === "ytd"
+			? { count, distance, moving_time: 0, elevation_gain: 0 }
+			: { count: 0, distance: 0, moving_time: 0, elevation_gain: 0 },
+	all_run_totals:
+		type === "all"
+			? { count, distance, moving_time: 0, elevation_gain: 0 }
+			: { count: 0, distance: 0, moving_time: 0, elevation_gain: 0 },
+});
 
 describe("Strava Integration Empty States", () => {
 	describe("Connection Status Detection", () => {
@@ -78,8 +63,8 @@ describe("Strava Integration Empty States", () => {
 		it("should detect connected state with data", () => {
 			const data: StravaDataResult = {
 				isConfigured: true,
-				runs: [{ id: 1, distance: 5000 }],
-				stats: { all_run_totals: { count: 50, distance: 250000 } },
+				runs: [makeRun(1, 5000)],
+				stats: makeStats(50, 250000),
 				hasToken: true,
 			};
 
@@ -105,9 +90,7 @@ describe("Strava Integration Empty States", () => {
 			const data: StravaDataResult = {
 				isConfigured: true,
 				runs: [],
-				stats: {
-					all_run_totals: { count: 42, distance: 210000 },
-				},
+				stats: makeStats(42, 210000),
 				hasToken: true,
 			};
 
@@ -119,9 +102,7 @@ describe("Strava Integration Empty States", () => {
 			const data: StravaDataResult = {
 				isConfigured: true,
 				runs: [],
-				stats: {
-					all_run_totals: { count: 0, distance: 0 },
-				},
+				stats: makeStats(0, 0),
 				hasToken: true,
 			};
 
@@ -159,9 +140,7 @@ describe("Strava Integration Empty States", () => {
 			const data: StravaDataResult = {
 				isConfigured: true,
 				runs: [],
-				stats: {
-					ytd_run_totals: { count: 10, distance: 50000 },
-				},
+				stats: makeStats(10, 50000, "ytd"),
 				hasToken: true,
 			};
 
@@ -172,7 +151,7 @@ describe("Strava Integration Empty States", () => {
 		it("should prioritize data presence over sync error", () => {
 			const data: StravaDataResult = {
 				isConfigured: true,
-				runs: [{ id: 1 }], // Has data
+				runs: [makeRun(1)], // Has data
 				stats: null,
 				hasToken: true,
 			};
@@ -185,9 +164,7 @@ describe("Strava Integration Empty States", () => {
 			const data: StravaDataResult = {
 				isConfigured: true,
 				runs: [],
-				stats: {
-					all_run_totals: { count: 0, distance: 0 },
-				},
+				stats: makeStats(0, 0),
 				hasToken: true,
 			};
 
@@ -222,9 +199,7 @@ describe("Strava Integration Empty States", () => {
 			const data: StravaDataResult = {
 				isConfigured: true,
 				runs: [],
-				stats: {
-					all_run_totals: { count: 100, distance: 500000 },
-				},
+				stats: makeStats(100, 500000),
 				hasToken: true,
 			};
 
@@ -239,10 +214,7 @@ describe("Strava Integration Empty States", () => {
 			const data: StravaDataResult = {
 				isConfigured: true,
 				runs: [],
-				stats: {
-					all_run_totals: { count: 0, distance: 0 },
-					ytd_run_totals: { count: 0, distance: 0 },
-				},
+				stats: makeStats(0, 0),
 				hasToken: true,
 			};
 
@@ -254,9 +226,7 @@ describe("Strava Integration Empty States", () => {
 			const data: StravaDataResult = {
 				isConfigured: true,
 				runs: null,
-				stats: {
-					all_run_totals: { count: 50, distance: 250000 },
-				},
+				stats: makeStats(50, 250000),
 				hasToken: true,
 			};
 
@@ -268,9 +238,7 @@ describe("Strava Integration Empty States", () => {
 			const data: StravaDataResult = {
 				isConfigured: true,
 				runs: [], // Cache empty
-				stats: {
-					all_run_totals: { count: 75, distance: 375000 },
-				},
+				stats: makeStats(75, 375000),
 				hasToken: true,
 			};
 
@@ -281,14 +249,8 @@ describe("Strava Integration Empty States", () => {
 		it("should handle successful sync with activities", () => {
 			const data: StravaDataResult = {
 				isConfigured: true,
-				runs: [
-					{ id: 1, distance: 5000 },
-					{ id: 2, distance: 10000 },
-					{ id: 3, distance: 7500 },
-				],
-				stats: {
-					all_run_totals: { count: 125, distance: 625000 },
-				},
+				runs: [makeRun(1, 5000), makeRun(2, 10000), makeRun(3, 7500)],
+				stats: makeStats(125, 625000),
 				hasToken: true,
 			};
 

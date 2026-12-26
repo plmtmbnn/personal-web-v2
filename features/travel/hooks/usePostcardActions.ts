@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import type { Destination } from "../types";
 import {
 	renderPostcardFrontToCanvas,
@@ -10,6 +10,21 @@ export function usePostcardActions(destination: Destination | null) {
 	const [isDownloading, setIsDownloading] = useState(false);
 	const [isCopied, setIsCopied] = useState(false);
 	const [isLinkCopied, setIsLinkCopied] = useState(false);
+	const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+	useEffect(() => {
+		return () => {
+			for (const timer of timersRef.current) {
+				clearTimeout(timer);
+			}
+			timersRef.current = [];
+		};
+	}, []);
+
+	const scheduleReset = useCallback((fn: () => void, ms: number) => {
+		const id = setTimeout(fn, ms);
+		timersRef.current.push(id);
+	}, []);
 
 	const buildFilename = useCallback(
 		(dest: Destination, side: "front" | "back") =>
@@ -38,11 +53,11 @@ export function usePostcardActions(destination: Destination | null) {
 				document.body.removeChild(textarea);
 			}
 			setIsLinkCopied(true);
-			setTimeout(() => setIsLinkCopied(false), 2400);
+			scheduleReset(() => setIsLinkCopied(false), 2400);
 		} catch (err) {
 			console.error("Failed to copy postcard share link:", err);
 		}
-	}, [destination, isLinkCopied]);
+	}, [destination, isLinkCopied, scheduleReset]);
 
 	const handleCopy = useCallback(
 		async (side: "front" | "back") => {
@@ -72,7 +87,7 @@ export function usePostcardActions(destination: Destination | null) {
 									new ClipboardItem({ "image/png": blob }),
 								]);
 								setIsCopied(true);
-								setTimeout(() => setIsCopied(false), 2400);
+								scheduleReset(() => setIsCopied(false), 2400);
 								resolve();
 							} else {
 								const link = document.createElement("a");
@@ -80,7 +95,7 @@ export function usePostcardActions(destination: Destination | null) {
 								link.href = canvas.toDataURL("image/png");
 								link.click();
 								setIsCopied(true);
-								setTimeout(() => setIsCopied(false), 2400);
+								scheduleReset(() => setIsCopied(false), 2400);
 								resolve();
 							}
 						} catch (_err) {
@@ -90,7 +105,7 @@ export function usePostcardActions(destination: Destination | null) {
 							link.href = canvas.toDataURL("image/png");
 							link.click();
 							setIsCopied(true);
-							setTimeout(() => setIsCopied(false), 2400);
+							scheduleReset(() => setIsCopied(false), 2400);
 							resolve();
 						}
 					}, "image/png");
@@ -101,7 +116,7 @@ export function usePostcardActions(destination: Destination | null) {
 				setIsCopying(false);
 			}
 		},
-		[destination, isCopying, buildFilename],
+		[destination, isCopying, buildFilename, scheduleReset],
 	);
 
 	const handleDownload = useCallback(

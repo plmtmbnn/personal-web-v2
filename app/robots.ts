@@ -6,7 +6,14 @@ export default function robots(): MetadataRoute.Robots {
 		rules: {
 			userAgent: "*",
 			allow: "/",
-			disallow: ["/private/", "/admin/", "/api/", "/tasks", "/login"],
+			disallow: [
+				"/private/",
+				"/admin/",
+				"/utils/stock-explorer/admin",
+				"/api/",
+				"/tasks",
+				"/login",
+			],
 		},
 		sitemap: `${SITE.url}/sitemap.xml`,
 	};

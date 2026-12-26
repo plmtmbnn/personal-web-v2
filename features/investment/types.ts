@@ -64,37 +64,6 @@ export interface CryptoFearAndGreedResponse {
 
 export type Tone = "positive" | "neutral" | "caution" | "negative";
 
-export type FactorCategory =
-	"momentum" | "breadth" | "volatility" | "safe_haven";
-
-export interface FactorItem {
-	key: keyof FearAndGreedData;
-	title: string;
-	category: FactorCategory;
-	data: CnnSubIndex;
-}
-
-export type TrendKey =
-	"near_high" | "uptrend" | "range" | "correction" | "bear";
-
-export interface TrendTag {
-	key: TrendKey;
-	label: string;
-	tone: Tone;
-}
-
-export interface RegionSummary {
-	tone: Tone;
-	verdict: string;
-	narrative: string;
-	advancers: number;
-	decliners: number;
-	avgChangePct: number | null;
-	avgDrawdownPct: number | null;
-	leaderId: string | null;
-	laggardId: string | null;
-}
-
 export type SourceKey =
 	| "cnn"
 	| "cryptoFng"

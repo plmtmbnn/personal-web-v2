@@ -132,3 +132,10 @@ it("uses the published December FOMC date and excludes estimated recurrence aler
 	);
 	expect(midnight.some((event) => event.id === decision.id)).toBe(true);
 });
+
+it("renders Jakarta WIB date in critical pre-alert cards when scheduledAt crosses midnight", () => {
+	const { container } = render(
+		<EventCalendar assessmentTime="2026-12-08T12:00:00Z" />,
+	);
+	expect(container.textContent).toContain("2026-12-10 / US");
+});

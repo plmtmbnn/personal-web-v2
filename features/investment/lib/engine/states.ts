@@ -42,3 +42,35 @@ export function getStateLabel(state: RegimeState): string {
 			return "Data Stream Degraded";
 	}
 }
+
+export function getStateShortLabel(state: RegimeState | string): string {
+	switch (state) {
+		case "risk_on":
+			return "Risk-On";
+		case "selective":
+			return "Selective";
+		case "defensive":
+			return "Defensive";
+		case "stress":
+			return "Stress";
+		case "insufficient":
+			return "Insufficient";
+		default:
+			return state.replace(/_/g, " ");
+	}
+}
+
+export function getStateBadge(state: RegimeState | string): string {
+	switch (state) {
+		case "risk_on":
+			return "bg-emerald-50 text-emerald-800 border-emerald-200/80";
+		case "selective":
+			return "bg-amber-50 text-amber-800 border-amber-200/80";
+		case "defensive":
+			return "bg-rose-50 text-rose-800 border-rose-200/80";
+		case "stress":
+			return "bg-rose-100 text-rose-900 border-rose-300";
+		default:
+			return "bg-slate-100 text-slate-800 border-slate-200";
+	}
+}

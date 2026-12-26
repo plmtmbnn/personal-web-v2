@@ -11,6 +11,7 @@ import {
 
 export async function listCryptoPicksAction(): Promise<{
 	picks: CryptoPick[];
+	isAdmin: boolean;
 	error?: string;
 }> {
 	return listCryptoPicksImpl();

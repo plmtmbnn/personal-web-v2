@@ -131,10 +131,10 @@ export default function PersonalBestsSwipeCard() {
 					</div>
 					<div>
 						<div className="flex items-center gap-2">
-							<h3 className="text-base font-black text-slate-900 tracking-tight leading-tight">
+							<h2 className="text-base font-bold text-slate-900 tracking-tight leading-tight">
 								Personal Bests
-							</h3>
-							<span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/70 text-[10px] font-black text-amber-700 uppercase tracking-wider">
+							</h2>
+							<span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/70 text-[11px] font-bold text-amber-800 uppercase tracking-wider">
 								All-Time
 							</span>
 						</div>
@@ -150,8 +150,7 @@ export default function PersonalBestsSwipeCard() {
 						<button
 							type="button"
 							onClick={() => paginate(-1)}
-							className="min-w-11 min-h-11 text-slate-600 hover:text-slate-900 hover:bg-white rounded-lg transition-all active:scale-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600"
-							title="Previous Record"
+							className="inline-flex items-center justify-center min-w-11 min-h-11 text-slate-600 hover:text-slate-900 hover:bg-white rounded-lg transition-all active:scale-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600"
 							aria-label="Previous record"
 						>
 							<ChevronLeft className="w-4 h-4" />
@@ -159,8 +158,7 @@ export default function PersonalBestsSwipeCard() {
 						<button
 							type="button"
 							onClick={() => paginate(1)}
-							className="min-w-11 min-h-11 text-slate-600 hover:text-slate-900 hover:bg-white rounded-lg transition-all active:scale-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600"
-							title="Next Record"
+							className="inline-flex items-center justify-center min-w-11 min-h-11 text-slate-600 hover:text-slate-900 hover:bg-white rounded-lg transition-all active:scale-90 cursor-pointer focus-visible:outline-2 focus-visible:outline-emerald-600"
 							aria-label="Next record"
 						>
 							<ChevronRight className="w-4 h-4" />
@@ -170,7 +168,6 @@ export default function PersonalBestsSwipeCard() {
 						type="button"
 						onClick={handleCopyRecord}
 						className="min-w-11 min-h-11 text-slate-600 hover:text-slate-900 bg-slate-50 hover:bg-white rounded-xl border border-slate-200/60 transition-all cursor-pointer active:scale-90 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-emerald-600"
-						title="Copy Record Summary"
 						aria-label="Copy record summary"
 					>
 						{copied ? (
@@ -200,16 +197,24 @@ export default function PersonalBestsSwipeCard() {
 								onClick={() => goToIndex(idx)}
 								className={`group relative min-h-11 pb-2 sm:pb-3 px-2 sm:px-4 flex flex-col items-center justify-center transition-[color,transform] duration-300 cursor-pointer active:scale-90 touch-manipulation z-10 focus-visible:outline-2 focus-visible:outline-emerald-600 ${
 									isActive
-										? "text-slate-900 font-black"
-										: "text-slate-600 hover:text-slate-900 font-bold"
+										? "text-slate-900 font-bold"
+										: "text-slate-600 hover:text-slate-900 font-semibold"
 								}`}
 							>
 								{/* Active animated indicator */}
 								{isActive && (
 									<motion.div
-										layoutId="activeMilestoneIndicatorLight"
+										layoutId={
+											shouldReduceMotion
+												? undefined
+												: "activeMilestoneIndicatorLight"
+										}
 										className="absolute bottom-0 left-0 right-0 h-[2px] bg-slate-900 rounded-full z-20"
-										transition={{ type: "spring", stiffness: 400, damping: 30 }}
+										transition={
+											shouldReduceMotion
+												? { duration: 0 }
+												: { type: "spring", stiffness: 400, damping: 30 }
+										}
 									/>
 								)}
 								<div className="flex items-center justify-center gap-1.5 sm:gap-2">
@@ -255,14 +260,14 @@ export default function PersonalBestsSwipeCard() {
 					>
 						{/* Clean Typographic Display */}
 						<div className="flex flex-col items-center justify-center text-center mb-6">
-							<h4 className="text-5xl sm:text-6xl font-black text-slate-900 tracking-tighter leading-none font-mono mb-3">
+							<p className="text-4xl sm:text-5xl font-bold text-slate-900 tracking-tight leading-none font-mono mb-3">
 								{currentItem.time}
-							</h4>
+							</p>
 							<div className="flex items-center gap-2">
-								<span className="px-3 py-1 bg-slate-100 rounded-md text-xs font-black text-slate-700 border border-slate-200/80 tracking-widest uppercase">
+								<span className="px-3 py-1 bg-slate-100 rounded-md text-xs font-bold text-slate-700 border border-slate-200/80 tracking-widest uppercase">
 									{currentItem.distance}
 								</span>
-								<span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">
+								<span className="text-[11px] font-bold text-slate-600 uppercase tracking-widest">
 									Chip Time
 								</span>
 							</div>
@@ -273,10 +278,10 @@ export default function PersonalBestsSwipeCard() {
 							{/* Pace */}
 							<div className="flex flex-col items-center justify-center text-center group/metric px-2">
 								<Gauge className="w-5 h-5 text-emerald-500 mb-1.5 group-hover/metric:scale-110 transition-transform" />
-								<span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-0.5">
+								<span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-0.5">
 									Pace
 								</span>
-								<span className="text-sm sm:text-base font-black text-slate-800 font-mono tracking-tight">
+								<span className="text-sm sm:text-base font-bold text-slate-800 font-mono tracking-tight">
 									{currentItem.pace}
 								</span>
 							</div>
@@ -284,10 +289,10 @@ export default function PersonalBestsSwipeCard() {
 							{/* Distance */}
 							<div className="flex flex-col items-center justify-center text-center group/metric px-2 border-l border-slate-100">
 								<Route className="w-5 h-5 text-blue-500 mb-1.5 group-hover/metric:scale-110 transition-transform" />
-								<span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-0.5">
+								<span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-0.5">
 									Dist
 								</span>
-								<span className="text-sm sm:text-base font-black text-slate-800 font-mono tracking-tight">
+								<span className="text-sm sm:text-base font-bold text-slate-800 font-mono tracking-tight">
 									{currentItem.distanceKm}k
 								</span>
 							</div>
@@ -295,10 +300,10 @@ export default function PersonalBestsSwipeCard() {
 							{/* Elevation */}
 							<div className="flex flex-col items-center justify-center text-center group/metric px-2 border-l border-slate-100">
 								<Mountain className="w-5 h-5 text-purple-500 mb-1.5 group-hover/metric:scale-110 transition-transform" />
-								<span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-slate-600 mb-0.5">
+								<span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-0.5">
 									Elev
 								</span>
-								<span className="text-sm sm:text-base font-black text-slate-800 tracking-tight">
+								<span className="text-sm sm:text-base font-bold text-slate-800 tracking-tight">
 									{currentItem.elevation || "Flat"}
 								</span>
 							</div>

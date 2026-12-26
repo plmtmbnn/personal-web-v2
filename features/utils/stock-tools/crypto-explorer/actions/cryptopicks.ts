@@ -106,8 +106,13 @@ function mapDbRowToCryptoPick(row: DbCryptoPickRow): CryptoPick {
 
 export async function listCryptoPicksImpl(): Promise<{
 	picks: CryptoPick[];
+	isAdmin: boolean;
 	error?: string;
 }> {
+	if (!(await checkAdmin())) {
+		return { picks: [], isAdmin: false };
+	}
+
 	try {
 		const supabase = await createAdminClient();
 		const { data, error } = await supabase
@@ -119,6 +124,7 @@ export async function listCryptoPicksImpl(): Promise<{
 		if (error) {
 			return {
 				picks: [],
+				isAdmin: true,
 				error:
 					error.code === "42P01"
 						? "Supabase table public.crypto_picks is not migrated yet. Run scripts/migrations/20261225_crypto_picks.sql."
@@ -128,9 +134,14 @@ export async function listCryptoPicksImpl(): Promise<{
 
 		return {
 			picks: ((data ?? []) as DbCryptoPickRow[]).map(mapDbRowToCryptoPick),
+			isAdmin: true,
 		};
 	} catch {
-		return { picks: [], error: "Cloud trade ledger is unavailable." };
+		return {
+			picks: [],
+			isAdmin: true,
+			error: "Cloud trade ledger is unavailable.",
+		};
 	}
 }
 
@@ -229,9 +240,14 @@ export async function closeCryptoPickImpl(input: {
 		const row = existing as DbCryptoPickRow;
 		const buyPrice = Number(row.buy_price);
 		const units = Number(row.quantity_units);
-		const costUsd = buyPrice * units * (1 + CRYPTO_SPOT_FEES.buyFeePct);
+		const costUsd =
+			buyPrice *
+			units *
+			(1 + CRYPTO_SPOT_FEES.buyFeePct + CRYPTO_SPOT_FEES.slippagePct / 2);
 		const proceedsUsd =
-			input.exitPrice * units * (1 - CRYPTO_SPOT_FEES.sellFeePct);
+			input.exitPrice *
+			units *
+			(1 - CRYPTO_SPOT_FEES.sellFeePct - CRYPTO_SPOT_FEES.slippagePct / 2);
 		const realizedPnlUsd = Number((proceedsUsd - costUsd).toFixed(2));
 		const realizedPnlPct =
 			costUsd > 0 ? Number(((realizedPnlUsd / costUsd) * 100).toFixed(4)) : 0;

@@ -153,4 +153,25 @@ describe("Running Performance Sync", () => {
 		);
 		expect(view.queryByRole("button", { name: "Sync" })).toBeNull();
 	});
+
+	it("transitions cleanly from isLoading=true to false without hook-order crashes", async () => {
+		const view = render(<RunningView initialData={data} isLoading={true} />);
+		expect(
+			view.getByRole("status", { name: "Loading running activities" }),
+		).toBeDefined();
+		view.rerender(<RunningView initialData={data} isLoading={false} />);
+		await waitFor(() => expect(checkAdmin).toHaveBeenCalled());
+		expect(
+			view.getByRole("heading", { level: 1, name: "Running Performance" }),
+		).toBeDefined();
+	});
+
+	it("shows visitor-safe disconnected copy without admin setup prompts", async () => {
+		const view = render(
+			<RunningView initialData={{ ...data, hasToken: false }} />,
+		);
+		await waitFor(() => expect(checkAdmin).toHaveBeenCalledOnce());
+		expect(view.getByText("Strava feed offline")).toBeDefined();
+		expect(view.queryByText(/Connect your Strava account/i)).toBeNull();
+	});
 });

@@ -1,3 +1,10 @@
+# [0.143.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.142.0...v0.143.0) (2026-12-26)
+
+
+### Features
+
+* harden routes, ui, metadata, and tests across public and admin hubs ([7caa73b](https://github.com/plmtmbnn/personal-web-v2/commit/7caa73b1cc1c21a42c5028493dfe33b5acf909f4))
+
 # [0.142.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.141.0...v0.142.0) (2026-12-25)
 
 

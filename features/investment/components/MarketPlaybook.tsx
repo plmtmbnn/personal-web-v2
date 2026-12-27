@@ -68,7 +68,7 @@ export default function MarketPlaybook({
 					</p>
 
 					{script.volatilityNotice && (
-						<div className="px-3.5 py-2.5 rounded-xl bg-white border border-amber-200/90 border-l-4 border-l-amber-500">
+						<div className="px-3.5 py-2.5 rounded-xl bg-amber-50/45 border border-amber-200/80">
 							<p className="text-xs font-semibold text-amber-900 leading-relaxed">
 								{script.volatilityNotice}
 							</p>
@@ -108,7 +108,7 @@ export default function MarketPlaybook({
 						className={`grid ${isCircuitBreakerActive ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"} gap-3 pt-2`}
 					>
 						{isCircuitBreakerActive ? (
-							<div className="p-3.5 sm:p-4 rounded-2xl bg-white border border-rose-200/90 border-l-4 border-l-rose-500 flex items-start gap-3 text-left">
+							<div className="p-3.5 sm:p-4 rounded-2xl bg-rose-50/45 border border-rose-200/80 flex items-start gap-3 text-left">
 								<div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0">
 									<ShieldAlert className="w-4 h-4" />
 								</div>
@@ -123,7 +123,7 @@ export default function MarketPlaybook({
 								</div>
 							</div>
 						) : (
-							<div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 border-l-4 border-l-emerald-500 space-y-2">
+							<div className="p-3.5 rounded-2xl bg-emerald-50/35 border border-emerald-200/80 space-y-2">
 								<span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
 									<CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
 									Actions
@@ -138,7 +138,7 @@ export default function MarketPlaybook({
 							</div>
 						)}
 
-						<div className="p-3.5 rounded-2xl bg-white border border-slate-200/80 border-l-4 border-l-rose-500 space-y-2">
+						<div className="p-3.5 rounded-2xl bg-rose-50/35 border border-rose-200/80 space-y-2">
 							<span className="text-xs font-bold text-rose-800 flex items-center gap-1.5">
 								<XCircle className="w-3.5 h-3.5 text-rose-700 shrink-0" />
 								Avoid
@@ -205,7 +205,7 @@ export default function MarketPlaybook({
 							)}
 						</div>
 
-						<div className="flex items-start gap-2.5 bg-white p-3.5 rounded-2xl border border-amber-200/80 border-l-4 border-l-amber-500">
+						<div className="flex items-start gap-2.5 bg-amber-50/45 p-3.5 rounded-2xl border border-amber-200/80">
 							<ShieldAlert className="w-4 h-4 text-amber-800 shrink-0 mt-0.5" />
 							<div>
 								<span className="text-xs font-bold text-amber-800 block">

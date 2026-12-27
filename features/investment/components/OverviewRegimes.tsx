@@ -76,10 +76,10 @@ export default function OverviewRegimes({
 			<div className="mb-3 space-y-2">
 				{(isRecovery || isWarning) && (
 					<div
-						className={`rounded-2xl bg-white border p-3.5 text-slate-900 ${
+						className={`rounded-2xl border p-3.5 text-slate-900 ${
 							isRecovery
-								? "border-emerald-200/90 border-l-4 border-l-emerald-600"
-								: "border-amber-200/90 border-l-4 border-l-amber-600"
+								? "bg-emerald-50/45 border-emerald-200/80"
+								: "bg-amber-50/45 border-amber-200/80"
 						}`}
 					>
 						<div className="flex flex-wrap items-center justify-between gap-2 mb-1">
@@ -340,7 +340,7 @@ export default function OverviewRegimes({
 							{linkedSnapshot && linkedSnapshot !== ihsgPosture.snapshotId && (
 								<div
 									role="status"
-									className="mb-4 rounded-2xl bg-white border border-amber-200/90 border-l-4 border-l-amber-500 p-3.5 text-xs font-medium text-amber-900"
+									className="mb-4 rounded-2xl bg-amber-50/45 border border-amber-200/80 p-3.5 text-xs font-medium text-amber-900"
 								>
 									Explorer used a different snapshot. This view was computed{" "}
 									{ihsgPosture.computedAt &&
@@ -356,10 +356,10 @@ export default function OverviewRegimes({
 					{/* Asymmetry Zone Callout Banner */}
 					{regime.asymmetryZone && (
 						<div
-							className={`mb-4 p-3.5 sm:p-4 rounded-2xl bg-white border transition-colors ${
+							className={`mb-4 p-3.5 sm:p-4 rounded-2xl border transition-colors ${
 								regime.asymmetryZone.type === "accumulation"
-									? "border-emerald-200/90 border-l-4 border-l-emerald-600 text-slate-900"
-									: "border-rose-200/90 border-l-4 border-l-rose-600 text-slate-900"
+									? "bg-emerald-50/45 border-emerald-200/80 text-slate-900"
+									: "bg-rose-50/45 border-rose-200/80 text-slate-900"
 							}`}
 						>
 							<div className="flex items-center gap-2 mb-1">

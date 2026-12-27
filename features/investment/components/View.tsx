@@ -426,7 +426,7 @@ export default function InvestmentCompassView({
 				{error && (
 					<div
 						role="alert"
-						className="rounded-3xl border border-rose-200 border-l-4 border-l-rose-600 bg-white p-5 text-sm text-rose-900 shadow-xs"
+						className="rounded-3xl border border-rose-200/80 bg-rose-50/45 p-5 text-sm text-rose-900 shadow-xs"
 					>
 						<p>
 							{error}{" "}

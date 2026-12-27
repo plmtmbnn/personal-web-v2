@@ -129,7 +129,7 @@ export default function PermissionsMatrix({
 
 			{/* 1. Capital Preservation Banner (if in Stress/Defensive) */}
 			{permissions.globalStressActive && (
-				<div className="bg-white border border-rose-200/90 border-l-4 border-l-rose-600 rounded-3xl p-5 sm:p-6 shadow-xs text-slate-900">
+				<div className="bg-rose-50/45 border border-rose-200/80 rounded-3xl p-5 sm:p-6 shadow-xs text-slate-900">
 					<div className="flex flex-col sm:flex-row items-start gap-3.5 sm:gap-4">
 						<div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-700 flex items-center justify-center shrink-0">
 							<ShieldAlert className="w-5 h-5" />
@@ -166,7 +166,7 @@ export default function PermissionsMatrix({
 
 			{/* Advisory Correlation Guard (when both IHSG & Crypto are Risk-On) */}
 			{permissions.correlationWarning && (
-				<div className="bg-white border border-amber-200/90 border-l-4 border-l-amber-500 rounded-3xl p-4 sm:p-5 shadow-xs text-slate-900 flex items-start gap-3">
+				<div className="bg-amber-50/45 border border-amber-200/80 rounded-3xl p-4 sm:p-5 shadow-xs text-slate-900 flex items-start gap-3">
 					<AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
 					<div className="min-w-0">
 						<span className="text-xs font-bold text-amber-900 block">

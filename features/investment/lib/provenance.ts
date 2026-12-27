@@ -2,6 +2,7 @@ import {
 	completedIdxSession,
 	idxEvidence,
 	jakartaDate,
+	latestCompletedIdxSession,
 	marketEvidence,
 	monthlyPeriodEnd,
 	type MarketEvidence,
@@ -71,18 +72,24 @@ export function applyMarketProvenance(data: InvestmentCompassData) {
 		indexDate,
 		idx?.retrievedAt,
 	);
+	const latestIdx = latestCompletedIdxSession(fetchedAt);
+	const alignIdxFreshness = (evidence: MarketEvidence): MarketEvidence =>
+		evidence.status === "stale" &&
+		evidence.origin !== "static" &&
+		evidence.asOf != null &&
+		jakartaDate(evidence.asOf) >= latestIdx
+			? { ...evidence, status: "current", reason: undefined }
+			: evidence;
 	const quotes = Object.fromEntries(
 		INSTRUMENTS.map(({ id: key }) => {
 			const quote = markets.quotes[key];
-			return [
-				key,
-				observe(
-					quote?.source ?? "CNBC / Yahoo",
-					quote,
-					quote?.lastTime,
-					key === "BTC" || key === "ETH" ? 0.25 : 4,
-				),
-			];
+			const evidence = observe(
+				quote?.source ?? "CNBC / Yahoo",
+				quote,
+				quote?.lastTime,
+				key === "BTC" || key === "ETH" ? 0.25 : 4,
+			);
+			return [key, key === "JKSE" ? alignIdxFreshness(evidence) : evidence];
 		}),
 	);
 	sources("quotes", quotes);
@@ -132,15 +139,13 @@ export function applyMarketProvenance(data: InvestmentCompassData) {
 		Object.fromEntries(
 			HISTORY_SYMBOLS.map((key) => {
 				const series = markets.history?.[key];
-				return [
-					key,
-					observe(
-						"Yahoo Finance",
-						series,
-						series?.points.at(-1)?.t,
-						key === "BTC-USD" || key === "ETH-USD" ? 2 : 5,
-					),
-				];
+				const evidence = observe(
+					"Yahoo Finance",
+					series,
+					series?.points.at(-1)?.t,
+					key === "BTC-USD" || key === "ETH-USD" ? 2 : 5,
+				);
+				return [key, key === "^JKSE" ? alignIdxFreshness(evidence) : evidence];
 			}),
 		),
 	);

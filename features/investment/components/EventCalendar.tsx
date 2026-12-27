@@ -94,10 +94,10 @@ export default function EventCalendar({
 							{criticalPreAlerts.map((pa) => (
 								<div
 									key={pa.event.id}
-									className={`p-4 rounded-2xl bg-white border space-y-2 transition-colors ${
+									className={`p-4 rounded-2xl border space-y-2 transition-colors ${
 										pa.urgency === "imminent"
-											? "border-rose-200/90 border-l-4 border-l-rose-600"
-											: "border-amber-200/90 border-l-4 border-l-amber-500"
+											? "bg-rose-50/45 border-rose-200/80"
+											: "bg-amber-50/45 border-amber-200/80"
 									}`}
 								>
 									<div className="flex items-center justify-between gap-2">
@@ -252,7 +252,7 @@ export default function EventCalendar({
 									key={ev.id}
 									className={`flex items-start gap-3 p-3.5 sm:p-4 rounded-2xl border transition-colors ${
 										isImminentCritical
-											? "bg-white border-amber-200/90 border-l-4 border-l-amber-500"
+											? "bg-amber-50/45 border-amber-200/80"
 											: "border-slate-200/70 bg-slate-50/50 hover:bg-slate-50"
 									}`}
 								>

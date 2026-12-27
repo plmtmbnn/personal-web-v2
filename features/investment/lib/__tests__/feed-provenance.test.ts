@@ -179,4 +179,26 @@ describe("Expected market evidence", () => {
 			currentMarketInputs(mismatchedData).markets.idxResearchBreadth,
 		).toBeNull();
 	});
+
+	it("keeps JKSE quote current across multi-day IDX holidays when matching latest completed BEI session", () => {
+		const holidayData = fixture();
+		// 2026-12-24/25 are BEI Christmas holidays and 26/27 are weekend; latest session is 2026-12-23
+		holidayData.fetchedAt = "2026-12-27T14:10:14Z";
+		holidayData.markets.quotes.JKSE = {
+			last: 7100,
+			lastTime: "2026-12-23T09:00:00Z",
+			source: "yahoo",
+			origin: "backup",
+		} as MarketQuote;
+		applyMarketProvenance(holidayData);
+		expect(holidayData.sources.quotes.evidence?.JKSE).toMatchObject({
+			status: "current",
+			reason: undefined,
+		});
+
+		// Once Monday 2026-12-28 completes, 2026-12-23 becomes genuinely stale
+		holidayData.fetchedAt = "2026-12-28T11:00:00Z";
+		applyMarketProvenance(holidayData);
+		expect(holidayData.sources.quotes.evidence?.JKSE.status).toBe("stale");
+	});
 });

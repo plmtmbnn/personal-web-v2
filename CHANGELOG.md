@@ -1,3 +1,10 @@
+## [0.143.2](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.1...v0.143.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **investment:** align all .JK quotes and quoteIsCurrent to IDX holidays ([88140f7](https://github.com/plmtmbnn/personal-web-v2/commit/88140f7bebd3f15ef495df9a99830273fc190e8e))
+
 ## [0.143.1](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.0...v0.143.1) (2026-12-27)
 
 

@@ -1,6 +1,10 @@
 import { INSTRUMENTS } from "@/features/investment/data/instruments";
 import type { MacroSeries, MarketQuote } from "./types";
-import { marketEvidence } from "./provenance";
+import {
+	alignIdxFreshness,
+	isIdxMarketSymbol,
+	marketEvidence,
+} from "./provenance";
 
 export const FRED_SERIES = [
 	{ id: "FEDFUNDS", frequency: "Monthly", maxAgeDays: 75 },
@@ -56,17 +60,18 @@ export function quoteIsCurrent(
 	quote: MarketQuote | undefined,
 	now = new Date().toISOString(),
 ) {
-	return (
-		!!quote &&
-		Number.isFinite(quote.last) &&
-		marketEvidence(
-			quote.source,
-			quote.origin ?? "live",
-			quote.lastTime,
-			now,
-			id === "BTC" || id === "ETH" ? 0.25 : 4,
-		).status === "current"
+	if (!quote || !Number.isFinite(quote.last)) return false;
+	const evidence = marketEvidence(
+		quote.source,
+		quote.origin ?? "live",
+		quote.lastTime,
+		now,
+		id === "BTC" || id === "ETH" ? 0.25 : 4,
 	);
+	const aligned = isIdxMarketSymbol(id)
+		? alignIdxFreshness(evidence, now)
+		: evidence;
+	return aligned.status === "current";
 }
 
 export function registeredQuotes(quotes: Record<string, MarketQuote>) {

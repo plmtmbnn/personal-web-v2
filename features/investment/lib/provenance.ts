@@ -1,8 +1,9 @@
 import {
+	alignIdxFreshness,
 	completedIdxSession,
 	idxEvidence,
+	isIdxMarketSymbol,
 	jakartaDate,
-	latestCompletedIdxSession,
 	marketEvidence,
 	monthlyPeriodEnd,
 	type MarketEvidence,
@@ -72,14 +73,6 @@ export function applyMarketProvenance(data: InvestmentCompassData) {
 		indexDate,
 		idx?.retrievedAt,
 	);
-	const latestIdx = latestCompletedIdxSession(fetchedAt);
-	const alignIdxFreshness = (evidence: MarketEvidence): MarketEvidence =>
-		evidence.status === "stale" &&
-		evidence.origin !== "static" &&
-		evidence.asOf != null &&
-		jakartaDate(evidence.asOf) >= latestIdx
-			? { ...evidence, status: "current", reason: undefined }
-			: evidence;
 	const quotes = Object.fromEntries(
 		INSTRUMENTS.map(({ id: key }) => {
 			const quote = markets.quotes[key];
@@ -89,7 +82,12 @@ export function applyMarketProvenance(data: InvestmentCompassData) {
 				quote?.lastTime,
 				key === "BTC" || key === "ETH" ? 0.25 : 4,
 			);
-			return [key, key === "JKSE" ? alignIdxFreshness(evidence) : evidence];
+			return [
+				key,
+				isIdxMarketSymbol(key)
+					? alignIdxFreshness(evidence, fetchedAt)
+					: evidence,
+			];
 		}),
 	);
 	sources("quotes", quotes);
@@ -145,7 +143,12 @@ export function applyMarketProvenance(data: InvestmentCompassData) {
 					series?.points.at(-1)?.t,
 					key === "BTC-USD" || key === "ETH-USD" ? 2 : 5,
 				);
-				return [key, key === "^JKSE" ? alignIdxFreshness(evidence) : evidence];
+				return [
+					key,
+					isIdxMarketSymbol(key)
+						? alignIdxFreshness(evidence, fetchedAt)
+						: evidence,
+				];
 			}),
 		),
 	);

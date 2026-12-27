@@ -160,6 +160,22 @@ export function latestCompletedIdxSession(now: string): string {
 	return new Date(date).toISOString().slice(0, 10);
 }
 
+export function isIdxMarketSymbol(id: string): boolean {
+	return id === "JKSE" || id === "^JKSE" || id.endsWith(".JK");
+}
+
+export function alignIdxFreshness(
+	evidence: MarketEvidence,
+	now: string,
+): MarketEvidence {
+	return evidence.status === "stale" &&
+		evidence.origin !== "static" &&
+		evidence.asOf != null &&
+		jakartaDate(evidence.asOf) >= latestCompletedIdxSession(now)
+		? { ...evidence, status: "current", reason: undefined }
+		: evidence;
+}
+
 export function idxEvidence(
 	date: string | null,
 	now: string,

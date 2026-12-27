@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { quoteIsCurrent } from "@/services/market-data/registry";
 import { applyMarketProvenance, currentMarketInputs } from "../provenance";
 import { INSTRUMENTS } from "../../data/instruments";
 import type { InvestmentCompassData } from "../../types";
@@ -180,25 +181,51 @@ describe("Expected market evidence", () => {
 		).toBeNull();
 	});
 
-	it("keeps JKSE quote current across multi-day IDX holidays when matching latest completed BEI session", () => {
+	it("keeps JKSE and .JK quotes current across multi-day IDX holidays when matching latest completed BEI session", () => {
 		const holidayData = fixture();
 		// 2026-12-24/25 are BEI Christmas holidays and 26/27 are weekend; latest session is 2026-12-23
 		holidayData.fetchedAt = "2026-12-27T14:10:14Z";
-		holidayData.markets.quotes.JKSE = {
+		const idxQuote = {
 			last: 7100,
 			lastTime: "2026-12-23T09:00:00Z",
 			source: "yahoo",
 			origin: "backup",
 		} as MarketQuote;
+		for (const inst of INSTRUMENTS) {
+			holidayData.markets.quotes[inst.id] =
+				inst.id === "JKSE" || inst.id.endsWith(".JK")
+					? idxQuote
+					: ({
+							last: 100,
+							lastTime: holidayData.fetchedAt,
+							source: "cnbc",
+							origin: "live",
+						} as MarketQuote);
+		}
+		expect(quoteIsCurrent("JKSE", idxQuote, holidayData.fetchedAt)).toBe(true);
+		expect(quoteIsCurrent("BBCA.JK", idxQuote, holidayData.fetchedAt)).toBe(
+			true,
+		);
 		applyMarketProvenance(holidayData);
+		expect(holidayData.sources.quotes.status).toBe("current");
 		expect(holidayData.sources.quotes.evidence?.JKSE).toMatchObject({
+			status: "current",
+			reason: undefined,
+		});
+		expect(holidayData.sources.quotes.evidence?.["BBCA.JK"]).toMatchObject({
 			status: "current",
 			reason: undefined,
 		});
 
 		// Once Monday 2026-12-28 completes, 2026-12-23 becomes genuinely stale
 		holidayData.fetchedAt = "2026-12-28T11:00:00Z";
+		expect(quoteIsCurrent("BBCA.JK", idxQuote, holidayData.fetchedAt)).toBe(
+			false,
+		);
 		applyMarketProvenance(holidayData);
 		expect(holidayData.sources.quotes.evidence?.JKSE.status).toBe("stale");
+		expect(holidayData.sources.quotes.evidence?.["BBCA.JK"].status).toBe(
+			"stale",
+		);
 	});
 });

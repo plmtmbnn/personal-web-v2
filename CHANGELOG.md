@@ -1,3 +1,10 @@
+## [0.143.3](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.2...v0.143.3) (2026-12-27)
+
+
+### Bug Fixes
+
+* **investment:** include ID10Y in IDX holiday freshness check ([f93ee2f](https://github.com/plmtmbnn/personal-web-v2/commit/f93ee2f2fa6065e08db963fe724e164db0ad1b81))
+
 ## [0.143.2](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.1...v0.143.2) (2026-12-27)
 
 

@@ -193,7 +193,7 @@ describe("Expected market evidence", () => {
 		} as MarketQuote;
 		for (const inst of INSTRUMENTS) {
 			holidayData.markets.quotes[inst.id] =
-				inst.id === "JKSE" || inst.id.endsWith(".JK")
+				inst.id === "JKSE" || inst.id === "ID10Y" || inst.id.endsWith(".JK")
 					? idxQuote
 					: ({
 							last: 100,
@@ -203,12 +203,17 @@ describe("Expected market evidence", () => {
 						} as MarketQuote);
 		}
 		expect(quoteIsCurrent("JKSE", idxQuote, holidayData.fetchedAt)).toBe(true);
+		expect(quoteIsCurrent("ID10Y", idxQuote, holidayData.fetchedAt)).toBe(true);
 		expect(quoteIsCurrent("BBCA.JK", idxQuote, holidayData.fetchedAt)).toBe(
 			true,
 		);
 		applyMarketProvenance(holidayData);
 		expect(holidayData.sources.quotes.status).toBe("current");
 		expect(holidayData.sources.quotes.evidence?.JKSE).toMatchObject({
+			status: "current",
+			reason: undefined,
+		});
+		expect(holidayData.sources.quotes.evidence?.ID10Y).toMatchObject({
 			status: "current",
 			reason: undefined,
 		});
@@ -219,11 +224,15 @@ describe("Expected market evidence", () => {
 
 		// Once Monday 2026-12-28 completes, 2026-12-23 becomes genuinely stale
 		holidayData.fetchedAt = "2026-12-28T11:00:00Z";
+		expect(quoteIsCurrent("ID10Y", idxQuote, holidayData.fetchedAt)).toBe(
+			false,
+		);
 		expect(quoteIsCurrent("BBCA.JK", idxQuote, holidayData.fetchedAt)).toBe(
 			false,
 		);
 		applyMarketProvenance(holidayData);
 		expect(holidayData.sources.quotes.evidence?.JKSE.status).toBe("stale");
+		expect(holidayData.sources.quotes.evidence?.ID10Y.status).toBe("stale");
 		expect(holidayData.sources.quotes.evidence?.["BBCA.JK"].status).toBe(
 			"stale",
 		);

@@ -161,7 +161,9 @@ export function latestCompletedIdxSession(now: string): string {
 }
 
 export function isIdxMarketSymbol(id: string): boolean {
-	return id === "JKSE" || id === "^JKSE" || id.endsWith(".JK");
+	return (
+		id === "JKSE" || id === "^JKSE" || id === "ID10Y" || id.endsWith(".JK")
+	);
 }
 
 export function alignIdxFreshness(

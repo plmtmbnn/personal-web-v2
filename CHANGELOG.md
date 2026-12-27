@@ -1,3 +1,10 @@
+## [0.143.1](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.0...v0.143.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **investment:** align JKSE holiday freshness and clean notice card borders ([10d49aa](https://github.com/plmtmbnn/personal-web-v2/commit/10d49aa1d0270f3acb6af0f58c5979895543603b))
+
 # [0.143.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.142.0...v0.143.0) (2026-12-26)
 
 

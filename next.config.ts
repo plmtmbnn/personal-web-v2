@@ -11,8 +11,11 @@ const nextConfig: NextConfig = {
 	compiler: {
 		// Enable styled-components optimization if used
 		styledComponents: false,
-		// Remove console logs in production
-		removeConsole: process.env.NODE_ENV === "production",
+		// Remove verbose console logs in production while preserving error and warn logs
+		removeConsole:
+			process.env.NODE_ENV === "production"
+				? { exclude: ["error", "warn"] }
+				: false,
 	},
 
 	// Enable build caching
@@ -128,6 +131,45 @@ const nextConfig: NextConfig = {
 
 	// Optimize static generation
 	staticPageGenerationTimeout: 120,
+
+	async headers() {
+		return [
+			{
+				source: "/:path*",
+				headers: [
+					{ key: "X-Content-Type-Options", value: "nosniff" },
+					{ key: "X-Frame-Options", value: "DENY" },
+					{
+						key: "Referrer-Policy",
+						value: "strict-origin-when-cross-origin",
+					},
+					{
+						key: "Permissions-Policy",
+						value: "camera=(), microphone=(), geolocation=()",
+					},
+					{
+						key: "Strict-Transport-Security",
+						value: "max-age=63072000; includeSubDomains; preload",
+					},
+				],
+			},
+		];
+	},
+
+	async redirects() {
+		return [
+			{
+				source: "/admin/historical-trade",
+				destination: "/admin/swing-trade",
+				permanent: false,
+			},
+			{
+				source: "/movement",
+				destination: "/admin/movement",
+				permanent: false,
+			},
+		];
+	},
 };
 
 let finalConfig = nextConfig;

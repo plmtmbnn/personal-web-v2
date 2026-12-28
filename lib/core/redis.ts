@@ -163,6 +163,7 @@ export async function updateTickerHistoryRingBuffer(stocks: any[]) {
 		}
 
 		if (sessionDateStr) {
+			const nowIso = new Date().toISOString();
 			const daySnapshot: Record<
 				string,
 				{
@@ -179,8 +180,7 @@ export async function updateTickerHistoryRingBuffer(stocks: any[]) {
 			for (const stock of stocks) {
 				if (
 					!stock?.StockCode ||
-					completedIdxSession(stock.Date, new Date().toISOString()) !==
-						sessionDateStr
+					completedIdxSession(stock.Date, nowIso) !== sessionDateStr
 				)
 					continue;
 				const vwap =
@@ -329,13 +329,13 @@ export async function getAuthSession(
 			return parsed;
 		}
 
-		// Fallback for legacy sessions without structured metadata
+		// Fallback for legacy sessions without structured metadata: never grant admin implicitly
 		if (userId) {
 			const now = Date.now();
 			return {
 				sessionId,
 				userId,
-				isAdmin: true,
+				isAdmin: false,
 				googleAuthenticated: true,
 				pinAuthenticated: false,
 				mode: "login_only",
@@ -361,10 +361,7 @@ export async function updateSessionPinAuth(
 	try {
 		const session = await getAuthSession(sessionId);
 		if (!session) {
-			console.warn(
-				"[Redis] Cannot update PIN auth for non-existent session:",
-				sessionId,
-			);
+			console.warn("[Redis] Cannot update PIN auth for non-existent session");
 			return false;
 		}
 
@@ -402,7 +399,7 @@ export async function refreshSession(sessionId: string): Promise<boolean> {
 		// Check if session exists
 		const userId = await redis.get<string>(key);
 		if (!userId) {
-			console.warn("[Redis] Cannot refresh non-existent session:", sessionId);
+			console.warn("[Redis] Cannot refresh non-existent session");
 			return false;
 		}
 
@@ -424,11 +421,11 @@ export async function refreshSession(sessionId: string): Promise<boolean> {
 				expiresAt: now + ttlSeconds * 1000,
 			};
 		} else {
-			// Recreate metadata if missing
+			// Recreate metadata if missing: never grant admin implicitly
 			metadata = {
 				sessionId,
 				userId,
-				isAdmin: true,
+				isAdmin: false,
 				googleAuthenticated: true,
 				pinAuthenticated: false,
 				mode: "login_only",
@@ -444,7 +441,6 @@ export async function refreshSession(sessionId: string): Promise<boolean> {
 			redis.set(metaKey, JSON.stringify(metadata), { ex: ttlSeconds }),
 		]);
 
-		console.log("[Redis] Session refreshed:", sessionId);
 		return true;
 	} catch (err) {
 		console.error("Redis Refresh Session Error:", err);

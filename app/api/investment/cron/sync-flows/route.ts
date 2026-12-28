@@ -1,24 +1,21 @@
 import { NextResponse } from "next/server";
 import { fetchIhsgForeignFlow } from "@/services/market-data/idx-flows";
 import { ENV_GLOBAL } from "@/lib/core/env";
+import { isCronAuthorized } from "@/lib/server/cron-auth";
 
 export const dynamic = "force-dynamic";
 
 /**
  * API Route for forcing an end-of-day IHSG Net Foreign Flow sync.
  * Designed to be triggered by Vercel Cron at 16:30 Jakarta Time (09:30 UTC).
- * Secured via CRON_SECRET Authorization Bearer header or query fallback.
+ * Secured via CRON_SECRET Authorization Bearer header or legacy query fallback.
  */
 export async function GET(request: Request) {
-	const authHeader = request.headers.get("Authorization");
-	const { searchParams } = new URL(request.url);
-	const bearer = authHeader?.replace(/^Bearer\s+/i, "").trim();
-	const secret = bearer || searchParams.get("secret");
-
-	const CRON_SECRET = ENV_GLOBAL.CRON_SECRET;
-
-	// Security check: Fail shut if CRON_SECRET is not configured or secret is invalid
-	if (!CRON_SECRET || secret !== CRON_SECRET) {
+	if (
+		!isCronAuthorized(request, ENV_GLOBAL.CRON_SECRET, {
+			allowQuerySecret: true,
+		})
+	) {
 		console.warn("[API Cron Sync] Unauthorized attempt blocked.");
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
@@ -52,9 +49,10 @@ export async function GET(request: Request) {
 			data: flowSnapshot,
 		});
 	} catch (error) {
-		const message =
-			error instanceof Error ? error.message : "Internal server error";
-		console.error("[API Cron Sync] Failure:", message);
-		return NextResponse.json({ error: message }, { status: 500 });
+		console.error("[API Cron Sync] Failure:", error);
+		return NextResponse.json(
+			{ error: "Internal server error" },
+			{ status: 500 },
+		);
 	}
 }

@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { requireAuth } from "@/features/auth/server";
 import SwingTradeTabs from "@/features/swing-trade/components/SwingTradeTabs";
+import { createMetadata } from "@/lib/shared/metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = createMetadata({
 	title: "Swing Trade Hub | Admin Hub",
 	description:
 		"Access swing trade data feeds, daily historical summaries, and quantitative datasets.",
-};
+	path: "/admin/swing-trade",
+	noIndex: true,
+});
 
 export const dynamic = "force-dynamic";
 

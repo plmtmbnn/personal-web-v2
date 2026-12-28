@@ -9,6 +9,7 @@ export const metadata: Metadata = createMetadata({
 	description:
 		"Create and manage dynamic mock API endpoints with custom responses and status codes.",
 	path: "/utils/mock-api",
+	noIndex: true,
 	keywords: [
 		"Mock API",
 		"Developer Tools",

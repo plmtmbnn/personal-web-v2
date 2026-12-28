@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { redis } from "@/lib/core/redis";
+import { getClientIp } from "@/lib/server/client-ip";
 import { Ratelimit } from "@upstash/ratelimit";
 
 /**
@@ -78,15 +79,25 @@ async function handleMockRequest(req: NextRequest, pathArray: string[]) {
 			);
 		}
 
+		const isRawString = typeof data.body === "string";
+		let contentType = "application/json";
+		if (isRawString) {
+			try {
+				JSON.parse(data.body);
+			} catch {
+				contentType = "text/plain; charset=utf-8";
+			}
+		}
+
 		const headers: Record<string, string> = {
-			"Content-Type": "application/json",
+			"Content-Type": contentType,
 			"Access-Control-Allow-Origin": "*",
 			"Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, PATCH, OPTIONS",
 			"Access-Control-Allow-Headers": "Content-Type, Authorization",
 		};
 
 		if (data.enableRateLimit && ratelimit) {
-			const ip = req.headers.get("x-forwarded-for") ?? "127.0.0.1";
+			const ip = getClientIp(req);
 			const { success, limit, reset, remaining } = await ratelimit.limit(
 				`${redisKey}:${ip}`,
 			);

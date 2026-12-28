@@ -14,16 +14,15 @@ export async function POST(_request: NextRequest) {
 				{ success: true, message: "Session refreshed successfully" },
 				{ status: 200 },
 			);
-		} else {
-			return NextResponse.json(
-				{ success: false, message: "Failed to refresh session" },
-				{ status: 500 },
-			);
 		}
-	} catch (error: any) {
+		return NextResponse.json(
+			{ success: false, message: "Unauthorized or expired session" },
+			{ status: 401 },
+		);
+	} catch (error) {
 		console.error("[API] Session refresh error:", error);
 		return NextResponse.json(
-			{ success: false, message: error.message || "Internal server error" },
+			{ success: false, message: "Internal server error" },
 			{ status: 500 },
 		);
 	}

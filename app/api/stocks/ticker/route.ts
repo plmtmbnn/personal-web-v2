@@ -52,8 +52,21 @@ const FALLBACK_STOCKS = [
 ];
 
 export async function GET() {
+	// 1. Check 60s Redis cache first
 	try {
-		// 1. Try server-side fetch from CNBC using native fetch to avoid browser CORS
+		const cached = await redis.get(REDIS_TICKER_KEY);
+		if (cached) {
+			const quotes = typeof cached === "string" ? JSON.parse(cached) : cached;
+			if (Array.isArray(quotes) && quotes.length > 0) {
+				return NextResponse.json({ stocks: quotes });
+			}
+		}
+	} catch (e) {
+		console.warn("Redis ticker cache read error:", e);
+	}
+
+	// 2. Fetch from CNBC on cache miss
+	try {
 		const response = await fetch(CNBC_URL, {
 			headers: {
 				Referer: "https://www.cnbc.com/",
@@ -65,11 +78,12 @@ export async function GET() {
 		});
 
 		if (response.ok) {
-			const body = (await response.json()) as any;
+			const body = (await response.json()) as {
+				FormattedQuoteResult?: { FormattedQuote?: unknown[] };
+			};
 			const quotes = body?.FormattedQuoteResult?.FormattedQuote;
 
 			if (Array.isArray(quotes) && quotes.length > 0) {
-				// Cache to Redis for 60 seconds
 				try {
 					await redis.set(REDIS_TICKER_KEY, JSON.stringify(quotes), {
 						ex: 60,
@@ -82,39 +96,37 @@ export async function GET() {
 			}
 		}
 	} catch (err) {
-		console.warn(
-			"Server fetch from CNBC failed, attempting Redis cache fallback...",
-			err,
-		);
-	}
-
-	// 2. Try Redis ticker cache
-	try {
-		const cached = await redis.get(REDIS_TICKER_KEY);
-		if (cached) {
-			const quotes = typeof cached === "string" ? JSON.parse(cached) : cached;
-			if (Array.isArray(quotes) && quotes.length > 0) {
-				return NextResponse.json({ stocks: quotes });
-			}
-		}
-	} catch (e) {
-		console.warn("Redis fallback error:", e);
+		console.warn("Server fetch from CNBC failed, trying backup cache...", err);
 	}
 
 	// 3. Try Market Quotes Backup from Investment Compass
 	try {
-		const backup = await redis.get<Record<string, any>>(
+		const backup = await redis.get<Record<string, unknown> | string>(
 			CACHE_KEYS.MARKET_QUOTES_BACKUP,
 		);
+		const parsed = typeof backup === "string" ? JSON.parse(backup) : backup;
 		if (
-			backup &&
-			typeof backup === "object" &&
-			Object.keys(backup).length > 0
+			parsed &&
+			typeof parsed === "object" &&
+			Object.keys(parsed).length > 0
 		) {
-			const parsed = typeof backup === "string" ? JSON.parse(backup) : backup;
-			const mappedStocks = Object.values(parsed)
+			const mappedStocks = Object.values(
+				parsed as Record<
+					string,
+					{
+						symbol?: string;
+						id?: string;
+						name?: string;
+						label?: string;
+						source?: string;
+						change?: number | null;
+						changePct?: number | null;
+						last?: number | null;
+					}
+				>,
+			)
 				.slice(0, 15)
-				.map((q: any) => ({
+				.map((q) => ({
 					symbol: q.symbol || q.id,
 					shortName: q.name || q.label || q.id,
 					exchange: q.source || "Market",

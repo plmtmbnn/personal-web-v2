@@ -36,8 +36,8 @@ const FETCH_ATTEMPT_KEY = "idx:last-fetch-attempt";
 // Schema for validating query parameters
 const stockDataQuerySchema = z
 	.object({
-		limit: z.coerce.number().optional(),
-		offset: z.coerce.number().optional().default(0),
+		limit: z.coerce.number().int().min(1).max(1000).optional(),
+		offset: z.coerce.number().int().min(0).default(0),
 	})
 	.partial();
 

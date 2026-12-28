@@ -63,10 +63,10 @@ export async function POST() {
 			message: "Strava activities live synced successfully.",
 			data: freshData,
 		});
-	} catch (error: any) {
+	} catch (error) {
 		console.error("[Strava Sync API Error]:", error);
 		return NextResponse.json(
-			{ error: error?.message || "Failed to sync Strava activities." },
+			{ error: "Failed to sync Strava activities." },
 			{ status: 500 },
 		);
 	}

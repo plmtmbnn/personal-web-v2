@@ -1,4 +1,5 @@
 import { ENV_GLOBAL } from "@/lib/core/env";
+import { isCronAuthorized } from "@/lib/server/cron-auth";
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { getInvestmentCompass } from "@/features/investment/actions";
@@ -47,12 +48,11 @@ async function refreshHostedMacro() {
  */
 export async function GET(request: Request) {
 	// 1. Verify Authorization
-	const authHeader = request.headers.get("authorization");
-	const { searchParams } = new URL(request.url);
-	const secret =
-		searchParams.get("secret") || authHeader?.replace("Bearer ", "");
-
-	if (!ENV_GLOBAL.CRON_SECRET || secret !== ENV_GLOBAL.CRON_SECRET) {
+	if (
+		!isCronAuthorized(request, ENV_GLOBAL.CRON_SECRET, {
+			allowQuerySecret: true,
+		})
+	) {
 		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 	}
 
@@ -127,12 +127,11 @@ export async function GET(request: Request) {
 			cryptoSync: await cryptoSync,
 			macroSync: macroResult,
 		});
-	} catch (error: any) {
+	} catch (error) {
 		console.error("[Cron:Snapshot] Failed:", error);
 		return NextResponse.json(
 			{
 				error: "Internal Server Error",
-				details: error.message,
 				macroSync: await macroSync,
 			},
 			{ status: 500 },

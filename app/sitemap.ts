@@ -19,6 +19,32 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 			priority: 0.85,
 		}));
 
+	const publicUtilPaths = [
+		"/utils/case-converter",
+		"/utils/code-to-image",
+		"/utils/cron-builder",
+		"/utils/csv-to-json",
+		"/utils/device-inspector",
+		"/utils/diff-viewer",
+		"/utils/file-renamer",
+		"/utils/football-formation",
+		"/utils/hash-password-generator",
+		"/utils/image-converter",
+		"/utils/json-converter-advanced",
+		"/utils/json-formatter",
+		"/utils/json-to-csv",
+		"/utils/jwt-inspector",
+		"/utils/qr-code-generator",
+		"/utils/rebuild-rulebook",
+		"/utils/social-canvas",
+		"/utils/spinner-wheel",
+		"/utils/sql-formatter",
+		"/utils/stock-crypto-calculator",
+		"/utils/text-compare",
+		"/utils/timer",
+		"/utils/url-inspector",
+	];
+
 	return [
 		{
 			url: `${SITE.url}/`,
@@ -40,7 +66,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 		},
 		{
 			url: `${SITE.url}/adventures`,
-			lastModified: new Date(),
 			changeFrequency: "weekly",
 			priority: 0.7,
 		},
@@ -56,20 +81,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 		},
 		{
 			url: `${SITE.url}/blog`,
-			lastModified: new Date(),
 			changeFrequency: "weekly",
 			priority: 0.9,
 		},
 		...blogEntries,
 		{
 			url: `${SITE.url}/liverpool`,
-			lastModified: new Date(),
 			changeFrequency: "daily",
 			priority: 0.8,
 		},
 		{
 			url: `${SITE.url}/insights`,
-			lastModified: new Date(),
 			changeFrequency: "weekly",
 			priority: 0.8,
 		},
@@ -80,7 +102,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 		},
 		{
 			url: `${SITE.url}/utils`,
-			lastModified: new Date(),
 			changeFrequency: "weekly",
 			priority: 0.8,
 		},
@@ -94,9 +115,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 			changeFrequency: "daily",
 			priority: 0.8,
 		},
+		...publicUtilPaths.map((path) => ({
+			url: `${SITE.url}${path}`,
+			changeFrequency: "monthly" as const,
+			priority: 0.6,
+		})),
 		{
 			url: `${SITE.url}/contact`,
-			lastModified: new Date(),
 			changeFrequency: "yearly",
 			priority: 0.5,
 		},

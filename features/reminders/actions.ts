@@ -13,6 +13,7 @@ import {
 
 const KEY_PREFIX = "admin:reminder:";
 const REMINDER_SET_KEY = "admin:reminder:ids";
+const REMINDER_INIT_KEY = "admin:reminder:ids:initialized";
 const NINETY_DAYS_SECONDS = 90 * 86400;
 
 function revalidateReminderPaths() {
@@ -75,8 +76,18 @@ export async function getReminders(): Promise<Reminder[]> {
 	if (indexedIds.length > 0) {
 		keys = indexedIds.map((id) => `${KEY_PREFIX}${id}`);
 	} else {
+		const initialized =
+			typeof redis.get === "function"
+				? await redis.get(REMINDER_INIT_KEY)
+				: null;
+		if (initialized) return [];
 		const rawKeys = await redis.keys(`${KEY_PREFIX}*`);
-		keys = rawKeys.filter((k) => k !== REMINDER_SET_KEY);
+		keys = rawKeys.filter(
+			(k) => k !== REMINDER_SET_KEY && k !== REMINDER_INIT_KEY,
+		);
+		if (typeof redis.set === "function") {
+			await redis.set(REMINDER_INIT_KEY, "1");
+		}
 	}
 
 	if (keys.length === 0) return [];
@@ -149,14 +160,23 @@ export async function getReminderCount(): Promise<number> {
 	try {
 		let count = (await redis.scard(REMINDER_SET_KEY)) || 0;
 		if (count === 0) {
-			// Self-seed from existing item keys when set is uninitialized
-			const keys = (await redis.keys(`${KEY_PREFIX}*`)).filter(
-				(k) => k !== REMINDER_SET_KEY,
-			);
-			const ids = keys.map((k) => k.replace(KEY_PREFIX, ""));
-			if (ids.length > 0) {
-				await redis.sadd(REMINDER_SET_KEY, ids[0], ...ids.slice(1));
-				count = ids.length;
+			const initialized =
+				typeof redis.get === "function"
+					? await redis.get(REMINDER_INIT_KEY)
+					: null;
+			if (!initialized) {
+				// Self-seed once from existing item keys when set is uninitialized
+				const keys = (await redis.keys(`${KEY_PREFIX}*`)).filter(
+					(k) => k !== REMINDER_SET_KEY && k !== REMINDER_INIT_KEY,
+				);
+				const ids = keys.map((k) => k.replace(KEY_PREFIX, ""));
+				if (ids.length > 0) {
+					await redis.sadd(REMINDER_SET_KEY, ids[0], ...ids.slice(1));
+					count = ids.length;
+				}
+				if (typeof redis.set === "function") {
+					await redis.set(REMINDER_INIT_KEY, "1");
+				}
 			}
 		}
 		return count;

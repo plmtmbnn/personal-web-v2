@@ -403,4 +403,68 @@ describe("Centralized Server Auth Guards", () => {
 			expect(auth.user?.id).toBe("dev-admin");
 		});
 	});
+
+	describe("Fail-closed security invariants", () => {
+		it("does not fall back to Redis session when Supabase throws", async () => {
+			mockEnv.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH = true;
+			mockEnv.NEXT_PUBLIC_ENABLE_PINGUARD = false;
+
+			vi.mocked(createClient).mockRejectedValueOnce(
+				new Error("Supabase unreachable"),
+			);
+			vi.mocked(getAuthSession).mockResolvedValue({
+				sessionId: "sess-123",
+				userId: "revoked-admin",
+				isAdmin: true,
+				googleAuthenticated: true,
+				pinAuthenticated: true,
+				mode: "login_only",
+				createdAt: Date.now(),
+				lastRefreshedAt: Date.now(),
+				expiresAt: Date.now() + 100000,
+			});
+
+			const result = await checkAuth({ requireAdmin: true });
+			expect(result.authorized).toBe(false);
+			expect(result.status).toBe("unauthenticated");
+		});
+
+		it("re-verifies profiles.is_admin instead of trusting stale Redis isAdmin", async () => {
+			mockEnv.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH = true;
+			mockEnv.NEXT_PUBLIC_ENABLE_PINGUARD = false;
+
+			const mockSingle = vi.fn().mockResolvedValue({
+				data: { is_admin: false, is_verified: true },
+				error: null,
+			});
+			const mockEq = vi.fn().mockReturnValue({ single: mockSingle });
+			const mockSelect = vi.fn().mockReturnValue({ eq: mockEq });
+			const mockFrom = vi.fn().mockReturnValue({ select: mockSelect });
+
+			vi.mocked(createClient).mockResolvedValue({
+				auth: {
+					getUser: vi.fn().mockResolvedValue({
+						data: { user: { id: "demoted-1", email: "user@example.com" } },
+						error: null,
+					}),
+				},
+				from: mockFrom,
+			} as any);
+			vi.mocked(getAuthSession).mockResolvedValue({
+				sessionId: "sess-123",
+				userId: "demoted-1",
+				isAdmin: true,
+				googleAuthenticated: true,
+				pinAuthenticated: true,
+				mode: "login_only",
+				createdAt: Date.now(),
+				lastRefreshedAt: Date.now(),
+				expiresAt: Date.now() + 100000,
+			});
+
+			const result = await checkAuth({ requireAdmin: true });
+			expect(result.authorized).toBe(false);
+			expect(result.status).toBe("forbidden");
+		});
+	});
 });

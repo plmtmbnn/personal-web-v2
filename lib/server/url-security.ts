@@ -83,6 +83,9 @@ export async function assertSafeExternalUrl(value: string): Promise<URL> {
 
 export async function inspectExternalRedirect(value: string) {
 	const { url, hostname, address } = await resolveExternalUrl(value);
+	if (url.port && url.port !== "80" && url.port !== "443") {
+		throw new Error("Non-standard ports are not allowed");
+	}
 	const request = url.protocol === "https:" ? httpsRequest : httpRequest;
 
 	return new Promise<{ status: number; location?: string }>(

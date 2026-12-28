@@ -113,13 +113,10 @@ export async function GET(request: Request) {
 		return NextResponse.redirect(
 			new URL("/adventures/running?success=true", siteUrl),
 		);
-	} catch (err: any) {
+	} catch (err) {
 		console.error("Strava OAuth token exchange exception:", err);
 		return NextResponse.redirect(
-			new URL(
-				`/adventures/running?error=${encodeURIComponent(err.message || "token_exchange_failed")}`,
-				siteUrl,
-			),
+			new URL("/adventures/running?error=token_exchange_failed", siteUrl),
 		);
 	}
 }

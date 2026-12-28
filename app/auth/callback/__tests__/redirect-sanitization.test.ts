@@ -1,42 +1,5 @@
 import { describe, it, expect } from "vitest";
-
-// Extracted sanitization logic from app/auth/callback/route.ts
-function sanitizeRedirectPath(path: string): string {
-	const defaultPath = "/admin";
-
-	// Must start with / but not //
-	if (!path?.startsWith("/") || path.startsWith("//")) {
-		return defaultPath;
-	}
-
-	// Additional validation: check if path looks like a valid internal route
-	try {
-		const url = new URL(path, "http://localhost");
-		if (url.hostname !== "localhost") {
-			return defaultPath;
-		}
-	} catch {
-		// Invalid URL format, continue with whitelist check
-	}
-
-	// Whitelist known admin route patterns
-	const adminRoutePatterns = [
-		/^\/admin(\/.*)?$/, // /admin, /admin/blog, etc.
-		/^\/tasks(\/.*)?$/, // /tasks, /tasks/123, etc.
-		/^\/adventures\/running$/, // Running admin features
-		/^\/utils\/.*\/admin$/, // Utility admin pages
-	];
-
-	const isValidAdminRoute = adminRoutePatterns.some((pattern) =>
-		pattern.test(path),
-	);
-
-	if (!isValidAdminRoute) {
-		return defaultPath;
-	}
-
-	return path;
-}
+import { sanitizeRedirectPath } from "@/features/auth/redirect";
 
 describe("Auth Callback Redirect Sanitization", () => {
 	describe("Valid admin routes", () => {
@@ -212,6 +175,11 @@ describe("Auth Callback Redirect Sanitization", () => {
 		it("should block backslash attempts", () => {
 			const result = sanitizeRedirectPath("/\\evil.com");
 			expect(result).toBe("/admin");
+		});
+
+		it("should block dot-segment traversal out of admin whitelist", () => {
+			expect(sanitizeRedirectPath("/admin/../contact")).toBe("/admin");
+			expect(sanitizeRedirectPath("/utils/a/b/admin")).toBe("/admin");
 		});
 	});
 });

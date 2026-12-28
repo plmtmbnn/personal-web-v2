@@ -30,8 +30,10 @@ export async function POST(request: NextRequest) {
 		}
 
 		const redirectChain: string[] = [currentUrl];
+		const visited = new Set<string>([currentUrl]);
 		let finalUrl = currentUrl;
 		let hops = 0;
+		let truncated = false;
 		const maxHops = 6;
 
 		while (hops < maxHops) {
@@ -40,7 +42,15 @@ export async function POST(request: NextRequest) {
 				const locationHeader = response.location;
 				if (response.status >= 300 && response.status < 400 && locationHeader) {
 					const nextUrl = new URL(locationHeader, currentUrl).toString();
-					if (hops === maxHops - 1) break;
+					if (visited.has(nextUrl)) {
+						truncated = true;
+						break;
+					}
+					if (hops === maxHops - 1) {
+						truncated = true;
+						break;
+					}
+					visited.add(nextUrl);
 					redirectChain.push(nextUrl);
 					currentUrl = nextUrl;
 					finalUrl = nextUrl;
@@ -61,6 +71,7 @@ export async function POST(request: NextRequest) {
 			unmaskedUrl: finalUrl,
 			redirectChain,
 			hopsCount: hops,
+			truncated,
 		});
 	} catch (error: unknown) {
 		console.error("Failed to unmask URL redirects:", error);

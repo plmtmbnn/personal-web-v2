@@ -5,6 +5,23 @@ import { redis } from "@/lib/core/redis";
 const TTL = 2592000; // 30 Days in seconds
 const MAX_ENDPOINTS = 15;
 const ALLOWED_METHODS = ["GET", "POST", "PUT", "DELETE", "PATCH"];
+const MOCK_KEYS_SET = "mock:keys";
+const MOCK_KEYS_INIT = "mock:keys:initialized";
+
+async function listMockKeys(): Promise<string[]> {
+	const initialized = await redis.get(MOCK_KEYS_INIT);
+	if (!initialized) {
+		const scanned = (await redis.keys("mock:*")).filter(
+			(key) => key !== MOCK_KEYS_SET && key !== MOCK_KEYS_INIT,
+		);
+		if (scanned.length > 0) {
+			await redis.sadd(MOCK_KEYS_SET, scanned[0], ...scanned.slice(1));
+		}
+		await redis.set(MOCK_KEYS_INIT, "1");
+		return scanned;
+	}
+	return (await redis.smembers(MOCK_KEYS_SET)) ?? [];
+}
 
 export async function GET() {
 	if (!(await checkAdmin())) {
@@ -12,29 +29,44 @@ export async function GET() {
 	}
 
 	try {
-		const keys = await redis.keys("mock:*");
+		const keys = await listMockKeys();
 		if (keys.length === 0) {
 			return NextResponse.json([]);
 		}
 
-		const mocks = await Promise.all(
-			keys.map(async (key) => {
-				const data = await redis.get<any>(key);
-				// Key format: mock:METHOD:PATH
-				const parts = key.split(":");
-				const method = parts[1];
-				const path = parts.slice(2).join(":"); // Rejoin path in case it contains colons
+		const staleKeys: string[] = [];
+		const mocks = (
+			await Promise.all(
+				keys.map(async (key) => {
+					const data = await redis.get<{
+						status?: number;
+						body?: unknown;
+						enableRateLimit?: boolean;
+					}>(key);
+					if (!data) {
+						staleKeys.push(key);
+						return null;
+					}
+					// Key format: mock:METHOD:PATH
+					const parts = key.split(":");
+					const method = parts[1];
+					const path = parts.slice(2).join(":");
 
-				return {
-					key,
-					method,
-					path,
-					status: data?.status || 200,
-					body: data?.body || {},
-					enableRateLimit: !!data?.enableRateLimit,
-				};
-			}),
-		);
+					return {
+						key,
+						method,
+						path,
+						status: data.status ?? 200,
+						body: data.body ?? {},
+						enableRateLimit: !!data.enableRateLimit,
+					};
+				}),
+			)
+		).filter((item): item is NonNullable<typeof item> => item !== null);
+
+		if (staleKeys.length > 0) {
+			await redis.srem(MOCK_KEYS_SET, ...staleKeys);
+		}
 
 		return NextResponse.json(mocks, {
 			headers: {
@@ -57,7 +89,20 @@ export async function POST(req: NextRequest) {
 	}
 
 	try {
-		const { method, path, status, body, enableRateLimit } = await req.json();
+		const rawPayload = await req.json().catch(() => null);
+		if (!rawPayload || typeof rawPayload !== "object") {
+			return NextResponse.json(
+				{ error: "Invalid JSON request body" },
+				{ status: 400 },
+			);
+		}
+		const { method, path, status, body, enableRateLimit } = rawPayload as {
+			method?: unknown;
+			path?: unknown;
+			status?: unknown;
+			body?: unknown;
+			enableRateLimit?: unknown;
+		};
 
 		if (!method || !path || status === undefined || status === null) {
 			return NextResponse.json(
@@ -179,7 +224,7 @@ export async function POST(req: NextRequest) {
 		const isExisting = existsCount > 0;
 
 		if (!isExisting) {
-			const keys = await redis.keys("mock:*");
+			const keys = await listMockKeys();
 			if (keys.length >= MAX_ENDPOINTS) {
 				return NextResponse.json(
 					{
@@ -193,11 +238,14 @@ export async function POST(req: NextRequest) {
 			}
 		}
 
-		await redis.set(
-			redisKey,
-			{ status: numericStatus, body, enableRateLimit: !!enableRateLimit },
-			{ ex: TTL },
-		);
+		await Promise.all([
+			redis.set(
+				redisKey,
+				{ status: numericStatus, body, enableRateLimit: !!enableRateLimit },
+				{ ex: TTL },
+			),
+			redis.sadd(MOCK_KEYS_SET, redisKey),
+		]);
 
 		return NextResponse.json({
 			success: true,
@@ -227,7 +275,7 @@ export async function DELETE(req: NextRequest) {
 			return NextResponse.json({ error: "Invalid mock key" }, { status: 400 });
 		}
 
-		await redis.del(key);
+		await Promise.all([redis.del(key), redis.srem(MOCK_KEYS_SET, key)]);
 		return NextResponse.json({ success: true });
 	} catch (error) {
 		console.error("Manage Mock DELETE Error:", error);

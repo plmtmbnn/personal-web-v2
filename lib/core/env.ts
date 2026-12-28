@@ -160,11 +160,11 @@ const validateEnv = () => {
 			EMAIL_API_KEY: process.env.EMAIL_API_KEY,
 			EMAIL_DEFAULT_FROM: process.env.EMAIL_DEFAULT_FROM,
 			WEBHOOK_SECRET: process.env.WEBHOOK_SECRET,
-			MAX_UPLOAD_SIZE: process.env.MAX_UPLOAD_SIZE
-				? Number(process.env.MAX_UPLOAD_SIZE)
+			MAX_UPLOAD_SIZE: process.env.MAX_UPLOAD_SIZE?.trim()
+				? Number(process.env.MAX_UPLOAD_SIZE.trim())
 				: undefined,
-			DEFAULT_LIMIT: process.env.DEFAULT_LIMIT
-				? Number(process.env.DEFAULT_LIMIT)
+			DEFAULT_LIMIT: process.env.DEFAULT_LIMIT?.trim()
+				? Number(process.env.DEFAULT_LIMIT.trim())
 				: undefined,
 		});
 

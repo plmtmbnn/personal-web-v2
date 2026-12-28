@@ -685,14 +685,14 @@ img {
 		transform var(--fast),
 		opacity var(--fast);
 }
-.btn:hover:not(:disabled) {
-	filter: brightness(1.1);
-	transform: translateY(-2px);
-}
 .btn:disabled {
 	opacity: 0.5;
 	cursor: not-allowed;
 	transform: none;
+}
+.btn:hover:not(:disabled) {
+	filter: brightness(1.1);
+	transform: translateY(-2px);
 }
 
 .btn:active:not(:disabled),

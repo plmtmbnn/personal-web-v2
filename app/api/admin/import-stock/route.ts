@@ -33,10 +33,10 @@ export async function GET() {
 			state: primary ? "active" : backup ? "backup" : "empty",
 			ttlSeconds: ttlSeconds > 0 ? ttlSeconds : null,
 		});
-	} catch (error: any) {
+	} catch (error) {
 		console.error("Stock Status API Error:", error);
 		return NextResponse.json(
-			{ error: "Internal Server Error", details: error.message },
+			{ error: "Internal Server Error" },
 			{ status: 500 },
 		);
 	}
@@ -60,10 +60,10 @@ export async function DELETE() {
 			message:
 				"Stock cache and fetch cooldown successfully cleared from Redis.",
 		});
-	} catch (error: any) {
+	} catch (error) {
 		console.error("Stock Clear API Error:", error);
 		return NextResponse.json(
-			{ error: "Internal Server Error", details: error.message },
+			{ error: "Internal Server Error" },
 			{ status: 500 },
 		);
 	}
@@ -111,10 +111,10 @@ export async function POST(req: Request) {
 			message: `Successfully imported ${data.length} instruments to Redis (12h TTL).`,
 			count: data.length,
 		});
-	} catch (error: any) {
+	} catch (error) {
 		console.error("Stock Import API Error:", error);
 		return NextResponse.json(
-			{ error: "Internal Server Error", details: error.message },
+			{ error: "Internal Server Error" },
 			{ status: 500 },
 		);
 	}

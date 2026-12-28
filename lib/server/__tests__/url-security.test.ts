@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { assertSafeExternalUrl, isPrivateIpAddress } from "../url-security";
+import {
+	assertSafeExternalUrl,
+	inspectExternalRedirect,
+	isPrivateIpAddress,
+} from "../url-security";
 
 describe("URL security", () => {
 	it.each([
@@ -33,5 +37,11 @@ describe("URL security", () => {
 		await expect(
 			assertSafeExternalUrl("http://[::ffff:127.0.0.1]"),
 		).rejects.toThrow("Private network URLs are not allowed");
+	});
+
+	it("rejects non-standard ports during redirect inspection", async () => {
+		await expect(
+			inspectExternalRedirect("http://1.1.1.1:6379/"),
+		).rejects.toThrow("Non-standard ports are not allowed");
 	});
 });

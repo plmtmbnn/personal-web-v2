@@ -25,6 +25,7 @@ import { revalidatePath } from "next/cache";
 
 vi.mock("@/lib/core/redis", () => ({
 	redis: {
+		get: vi.fn().mockResolvedValue(null),
 		set: vi.fn(),
 		keys: vi.fn(),
 		mget: vi.fn(),
@@ -206,6 +207,16 @@ describe("Reminders Actions", () => {
 			const count = await getReminderCount();
 			expect(count).toBe(1);
 			expect(redis.sadd).toHaveBeenCalledWith("admin:reminder:ids", "k1");
+		});
+
+		it("skips redis.keys scan when sentinel is initialized", async () => {
+			vi.mocked(checkAdmin).mockResolvedValue(true);
+			vi.mocked(redis.scard).mockResolvedValue(0 as any);
+			vi.mocked(redis.get).mockResolvedValue("1" as any);
+
+			const count = await getReminderCount();
+			expect(count).toBe(0);
+			expect(redis.keys).not.toHaveBeenCalled();
 		});
 	});
 

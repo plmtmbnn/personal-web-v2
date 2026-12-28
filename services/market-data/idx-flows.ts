@@ -85,7 +85,7 @@ async function syncSummary(
 			};
 		}
 
-		const body = (await res.json()) as any;
+		const body = (await res.json()) as { data?: IDXStock[] } | null;
 		if (body && Array.isArray(body.data) && body.data.length > 0) {
 			const now = new Date().toISOString();
 			const date = sessionDate(body.data[0]?.Date);

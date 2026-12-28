@@ -76,24 +76,14 @@ export async function checkAuth(
 			} = await supabase.auth.getUser();
 
 			if (!userError && user) {
-				// Fast-path: If Redis session already contains verified admin status for this user, use it
-				const cachedAdmin =
-					authSession?.userId === user.id &&
-					typeof authSession.isAdmin === "boolean"
-						? authSession.isAdmin
-						: null;
-
-				let isAdmin = cachedAdmin ?? false;
-
-				if (cachedAdmin === null) {
-					const adminClient = await createAdminClient();
-					const { data: profile } = await adminClient
-						.from("profiles")
-						.select("is_admin, is_verified")
-						.eq("id", user.id)
-						.single();
-					isAdmin = !!profile?.is_admin;
-				}
+				// Always verify admin status against Supabase profiles so demotions take effect immediately
+				const adminClient = await createAdminClient();
+				const { data: profile } = await adminClient
+					.from("profiles")
+					.select("is_admin, is_verified")
+					.eq("id", user.id)
+					.single();
+				const isAdmin = Boolean(profile?.is_admin);
 
 				googleUser = {
 					id: user.id,
@@ -108,16 +98,9 @@ export async function checkAuth(
 				};
 			}
 		} catch (err) {
+			// Fail closed on Supabase outage instead of trusting long-lived Redis session flags
 			console.error("[checkAuth] Supabase auth check error:", err);
-			if (authSession?.googleAuthenticated && authSession.userId) {
-				googleUser = {
-					id: authSession.userId,
-					email: authSession.email,
-					name: authSession.name,
-					avatarUrl: authSession.avatarUrl,
-					isAdmin: authSession.isAdmin,
-				};
-			}
+			googleUser = null;
 		}
 	}
 

@@ -10,7 +10,12 @@ vi.mock("@/features/auth/actions", () => ({
 
 vi.mock("@/lib/core/redis", () => ({
 	redis: {
+		get: vi.fn(),
+		set: vi.fn(),
 		keys: vi.fn(),
+		smembers: vi.fn(),
+		sadd: vi.fn(),
+		srem: vi.fn(),
 		del: vi.fn(),
 	},
 }));

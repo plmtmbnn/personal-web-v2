@@ -1,3 +1,10 @@
+## [0.143.4](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.3...v0.143.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* **security:** harden auth, api routes, proxy, headers, and tests ([eb8a764](https://github.com/plmtmbnn/personal-web-v2/commit/eb8a76457353c40ef43e3f8cea7658c8328ab6e0))
+
 ## [0.143.3](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.2...v0.143.3) (2026-12-27)
 
 

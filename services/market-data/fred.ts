@@ -33,11 +33,15 @@ export async function fetchFredSeries(
 	}
 
 	const maxAttempts = 3;
+	const fredPolicy: FetchPolicy = {
+		...policy,
+		timeoutMs: policy.timeoutMs ?? 12_000,
+	};
 	for (let attempt = 0; attempt < maxAttempts; attempt++) {
 		try {
 			const res = await fetch(
 				url.toString(),
-				buildFetchInit(policy, {
+				buildFetchInit(fredPolicy, {
 					Accept: "application/json",
 					"User-Agent": BROWSER_USER_AGENT,
 				}),
@@ -95,17 +99,18 @@ export async function fetchFredSeries(
 				data: validObs,
 			};
 		} catch (e) {
-			if (attempt < maxAttempts - 1) {
+			const isTimeout =
+				e instanceof Error &&
+				(e.name === "TimeoutError" || e.name === "AbortError");
+			// Cap timeout retries at 1 so slow FRED responses do not blow serverless budgets.
+			if (attempt < (isTimeout ? 1 : maxAttempts - 1)) {
 				if (process.env.NODE_ENV !== "test") {
 					await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
 				}
 				continue;
 			}
 			policy.onError?.(
-				e instanceof Error &&
-					(e.name === "TimeoutError" || e.name === "AbortError")
-					? "FRED request timed out"
-					: "FRED request failed",
+				isTimeout ? "FRED request timed out" : "FRED request failed",
 			);
 			console.error(`[FRED] Fetch failed for series ${seriesId}:`, e);
 			return null;

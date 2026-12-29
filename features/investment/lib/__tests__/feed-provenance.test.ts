@@ -237,4 +237,27 @@ describe("Expected market evidence", () => {
 			"stale",
 		);
 	});
+
+	it("keeps daily FRED H.15 Treasury series current over a holiday week and rejects older dates", () => {
+		const data = fixture();
+		data.fetchedAt = "2026-12-29T10:47:00Z";
+		for (const id of ["DGS10", "DGS2", "DFII10"]) {
+			data.markets.macro[id] = {
+				id,
+				name: id,
+				frequency: "Daily",
+				units: "Percent",
+				origin: "backup",
+				data: [{ date: "2026-12-22", value: 4.5 }],
+			};
+		}
+		applyMarketProvenance(data);
+		for (const id of ["DGS10", "DGS2", "DFII10"]) {
+			expect(data.sources.fred.evidence?.[id].status).toBe("current");
+		}
+
+		data.fetchedAt = "2027-01-03T10:00:00Z";
+		applyMarketProvenance(data);
+		expect(data.sources.fred.evidence?.DGS10.status).toBe("stale");
+	});
 });

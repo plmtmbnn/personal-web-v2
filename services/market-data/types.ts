@@ -94,4 +94,5 @@ export interface FetchPolicy {
 	onError?: (reason: string) => void;
 	revalidate?: number;
 	fresh?: boolean;
+	timeoutMs?: number;
 }

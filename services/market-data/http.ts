@@ -13,7 +13,7 @@ export function buildFetchInit(
 	policy: FetchPolicy,
 	headers: Record<string, string>,
 ): RequestInit {
-	const signal = AbortSignal.timeout(DEFAULT_TIMEOUT_MS);
+	const signal = AbortSignal.timeout(policy.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 	if (policy.fresh) {
 		return { cache: "no-store", headers, signal };
 	}

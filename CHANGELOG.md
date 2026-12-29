@@ -1,3 +1,10 @@
+## [0.143.5](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.4...v0.143.5) (2026-12-29)
+
+
+### Bug Fixes
+
+* **investment:** widen FRED timeout and holiday H.15 freshness window ([fa208c8](https://github.com/plmtmbnn/personal-web-v2/commit/fa208c8e6a550796d7581923e9861b65aa96cac4))
+
 ## [0.143.4](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.3...v0.143.4) (2026-12-28)
 
 

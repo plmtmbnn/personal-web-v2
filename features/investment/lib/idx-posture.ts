@@ -21,8 +21,10 @@ export function getIdxPosture(
 		headline: regime.headline,
 		trendState: regime.dualAxis?.trendState ?? regime.state,
 		valuationState: regime.dualAxis?.valuationState ?? "neutral",
-		maxExposurePct: mandate?.maxPortfolioExposurePct ?? 0,
-		riskPerTradePct: mandate?.maxRiskPerTradePct ?? 0,
+		maxExposurePct:
+			mandate?.postedExposureTargetPct ?? mandate?.maxPortfolioExposurePct ?? 0,
+		riskPerTradePct:
+			mandate?.effectiveRiskPerTradePct ?? mandate?.maxRiskPerTradePct ?? 0,
 		isTradingLocked: mandate?.isTradingLocked ?? true,
 		streakDays:
 			flow?.status === "current" ? data.markets.ihsgFlows?.streakDays : null,

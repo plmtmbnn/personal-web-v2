@@ -413,6 +413,7 @@ export default function ScenarioSandbox({
 		return computeCompass(simulatedData, undefined, {
 			simulatedKeys,
 			redactNfci,
+			disableHysteresis: true,
 		});
 	}, [
 		currentData,

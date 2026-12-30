@@ -17,7 +17,6 @@ import {
 	registeredMacro,
 } from "@/services/market-data/registry";
 import { fetchIndonesiaMacro } from "@/services/market-data/indonesia-macro";
-import { MODEL_VERSION } from "./lib/engine/evidence";
 import {
 	fetchCnbcQuotes,
 	fetchYahooQuote,
@@ -27,11 +26,15 @@ import { fetchFredSeries } from "@/services/market-data/fred";
 import { getOrFetchHistory } from "@/services/market-data/history";
 import { fetchStablecoinSupply30d } from "@/services/market-data/defillama";
 import { fetchOkxCryptoMetrics } from "@/services/market-data/okx";
+import { fetchCrossVenuePerpBenchmarks } from "@/services/market-data/crypto-derivatives";
+import { readCryptoOutcomeSummary } from "@/services/market-data/crypto-research-store";
+import { fetchPolymarketFedExpectations } from "@/services/market-data/polymarket";
 import {
 	readIdxOutcomeSummary,
 	readIdxResearch,
 } from "@/services/market-data/idx-research-store";
 import { computeCompass } from "./lib/engine";
+import { seriesDeltaByDays } from "./lib/indicators";
 import type {
 	MarketQuote,
 	MacroSeries,
@@ -40,7 +43,11 @@ import type {
 	CryptoGlobalSnapshot,
 } from "@/services/market-data/types";
 import { fetchBitcoinMvrvObservation } from "@/services/market-data/onchain";
-import { fetchIhsgForeignFlow } from "@/services/market-data/idx-flows";
+import {
+	fetchIdxIndexSummary,
+	fetchIhsgForeignFlow,
+} from "@/services/market-data/idx-flows";
+import { join } from "node:path";
 
 /**
  * Fetch Crypto Fear and Greed Index from Alternative.me (Free API, 30 days history)
@@ -69,7 +76,11 @@ async function getCryptoFearAndGreedData(): Promise<CryptoFearAndGreedResponse |
 			return null;
 		}
 
-		return data as CryptoFearAndGreedResponse;
+		return {
+			...(data as CryptoFearAndGreedResponse),
+			origin: "live",
+			retrievedAt: new Date().toISOString(),
+		};
 	} catch (error) {
 		console.error("Crypto Fear and Greed fetch failed:", error);
 		return null;
@@ -95,14 +106,18 @@ async function getMarketQuotes(
 				const cached: Record<string, MarketQuote> =
 					typeof cachedRaw === "string" ? JSON.parse(cachedRaw) : cachedRaw;
 				if (cached && Object.keys(cached).length > 0) {
+					const quotes = Object.fromEntries(
+						Object.entries(registeredQuotes(cached)).map(([id, q]) => [
+							id,
+							{ ...q, origin: q.origin === "backup" ? "backup" : "cache" },
+						]),
+					) as Record<string, MarketQuote>;
+					const freshCached = Object.values(quotes).filter(
+						(q) => q.origin !== "backup",
+					).length;
 					return {
-						quotes: Object.fromEntries(
-							Object.entries(registeredQuotes(cached)).map(([id, q]) => [
-								id,
-								{ ...q, origin: q.origin === "backup" ? "backup" : "cache" },
-							]),
-						),
-						sourceOk: true,
+						quotes,
+						sourceOk: freshCached >= Math.round(INSTRUMENTS.length * 0.5),
 					};
 				}
 			}
@@ -348,7 +363,7 @@ async function getMacroData(
 		const seriesConfigs = FRED_SERIES;
 		const macroData: Record<string, MacroSeries> = {};
 
-		const batchSize = 5;
+		const batchSize = 10;
 		for (let i = 0; i < seriesConfigs.length; i += batchSize) {
 			const batch = seriesConfigs.slice(i, i + batchSize);
 			await Promise.allSettled(
@@ -522,27 +537,31 @@ async function getCryptoFlowsData(
 	data: CryptoFlowsSnapshot | null;
 	sourceOk: boolean;
 }> {
-	const cacheKey = `${CACHE_KEYS.CRYPTO_FLOWS}:v5`;
-	const backupKey = `${CACHE_KEYS.CRYPTO_FLOWS_BACKUP}:v5`;
-	const oiHistoryKey = "compass:crypto:oi:v5";
+	const cacheKey = `${CACHE_KEYS.CRYPTO_FLOWS}:v6`;
+	const backupKey = `${CACHE_KEYS.CRYPTO_FLOWS_BACKUP}:v6`;
+	const oiHistoryKey = "compass:crypto:oi:v6";
 
 	if (!forceRefresh) {
 		try {
 			const cached = await redis.get<CryptoFlowsSnapshot | string>(cacheKey);
 			if (cached) {
 				const parsed = typeof cached === "string" ? JSON.parse(cached) : cached;
-				if (parsed)
+				if (parsed) {
+					const hasBackupComponent =
+						parsed.stablecoinOrigin === "backup" ||
+						parsed.fundingOrigin === "backup";
 					return {
 						data: {
 							...parsed,
-							origin: "cache",
+							origin: hasBackupComponent ? "backup" : "cache",
 							stablecoinOrigin:
 								parsed.stablecoinOrigin === "backup" ? "backup" : "cache",
 							fundingOrigin:
 								parsed.fundingOrigin === "backup" ? "backup" : "cache",
 						},
-						sourceOk: true,
+						sourceOk: !hasBackupComponent,
 					};
+				}
 			}
 		} catch (e) {
 			console.warn("[Investment] Crypto flows cache read failed:", e);
@@ -578,45 +597,73 @@ async function getCryptoFlowsData(
 		if (stableData || okxData || previous) {
 			const openInterestUsd =
 				okxData?.openInterestUsd ?? previous?.btcOpenInterestUsd ?? null;
-			let btcOi14dChangePct = previous?.btcOi14dChangePct ?? null;
+			const oiVenue = okxData?.oiVenue;
+			let btcOi14dChangePct: number | null = null;
 
-			if (openInterestUsd != null && openInterestUsd > 0) {
+			// Venue-keyed OI ring: never mix OKX and CoinGecko fallback scales.
+			if (openInterestUsd != null && openInterestUsd > 0 && oiVenue === "okx") {
 				try {
-					const rawOiHistory = await redis.get<Record<string, number> | string>(
+					type OiRingEntry = {
+						date: string;
+						oiUsd: number;
+						venue: "okx" | "hyperliquid";
+					};
+					const rawOiHistory = await redis.get<OiRingEntry[] | string>(
 						oiHistoryKey,
 					);
-					const oiMap: Record<string, number> = rawOiHistory
+					const entries: OiRingEntry[] = rawOiHistory
 						? typeof rawOiHistory === "string"
 							? JSON.parse(rawOiHistory)
 							: rawOiHistory
-						: {};
+						: [];
+					const safeEntries = Array.isArray(entries)
+						? entries.filter(
+								(e) =>
+									e &&
+									typeof e.date === "string" &&
+									typeof e.oiUsd === "number" &&
+									e.oiUsd > 0 &&
+									(e.venue === "okx" || e.venue === "hyperliquid"),
+							)
+						: [];
 					const todayKey = jakartaDate(new Date().toISOString());
-					oiMap[todayKey] = openInterestUsd;
-					const sortedDates = Object.keys(oiMap).sort().slice(-21);
-					const pruned: Record<string, number> = {};
-					for (const d of sortedDates) pruned[d] = oiMap[d];
+					const deduped = safeEntries.filter(
+						(e) => !(e.date === todayKey && e.venue === "okx"),
+					);
+					deduped.push({
+						date: todayKey,
+						oiUsd: openInterestUsd,
+						venue: "okx",
+					});
+					const pruned = deduped
+						.sort((a, b) => a.date.localeCompare(b.date))
+						.slice(-45);
 					await redis.set(oiHistoryKey, JSON.stringify(pruned));
 
+					const sameVenue = pruned.filter((e) => e.venue === "okx");
 					const targetPrior = new Date(Date.now() - 14 * 86_400_000)
 						.toISOString()
 						.slice(0, 10);
-					const baselineDate =
-						sortedDates.find((d) => d >= targetPrior && d < todayKey) ??
-						sortedDates[0];
+					const baseline = sameVenue
+						.filter((e) => e.date < todayKey && e.date <= targetPrior)
+						.at(-1);
 					if (
-						baselineDate &&
-						baselineDate < todayKey &&
-						pruned[baselineDate] > 0 &&
-						Date.parse(todayKey) - Date.parse(baselineDate) >= 7 * 86_400_000
+						baseline &&
+						baseline.oiUsd > 0 &&
+						Math.abs(Date.parse(targetPrior) - Date.parse(baseline.date)) <=
+							7 * 86_400_000
 					) {
 						btcOi14dChangePct =
-							((openInterestUsd - pruned[baselineDate]) /
-								pruned[baselineDate]) *
-							100;
+							((openInterestUsd - baseline.oiUsd) / baseline.oiUsd) * 100;
 					}
 				} catch {
 					// OI history ring buffer is opportunistic
 				}
+			} else if (
+				okxData?.oiVenue !== "coingecko" &&
+				previous?.btcOi14dChangePct != null
+			) {
+				btcOi14dChangePct = previous.btcOi14dChangePct;
 			}
 
 			const snapshot: CryptoFlowsSnapshot = {
@@ -811,6 +858,11 @@ export async function getInvestmentCompass(
 		ihsgFlowsResult,
 		idxResearchResult,
 		idxReplayResult,
+		cryptoPerpBenchResult,
+		cryptoReplayResult,
+		idxIndexSummaryResult,
+		polymarketResult,
+		usMacroPanelResult,
 	] = await Promise.allSettled([
 		getCryptoFearAndGreedData(),
 		getMarketQuotes(forceRefresh, fetchFailures),
@@ -825,6 +877,30 @@ export async function getInvestmentCompass(
 			: Promise.resolve(null),
 		typeof readIdxOutcomeSummary === "function"
 			? readIdxOutcomeSummary().catch(() => null)
+			: Promise.resolve(null),
+		typeof fetchCrossVenuePerpBenchmarks === "function"
+			? fetchCrossVenuePerpBenchmarks(forceRefresh).catch(() => null)
+			: Promise.resolve(null),
+		typeof readCryptoOutcomeSummary === "function"
+			? readCryptoOutcomeSummary().catch(() => null)
+			: Promise.resolve(null),
+		typeof fetchIdxIndexSummary === "function"
+			? fetchIdxIndexSummary(forceRefresh).catch(() => null)
+			: Promise.resolve(null),
+		typeof fetchPolymarketFedExpectations === "function"
+			? fetchPolymarketFedExpectations(forceRefresh).catch(() => null)
+			: Promise.resolve(null),
+		process.env.MACRO_RESEARCH_ENABLED === "1"
+			? import("./macro/read")
+					.then(({ readHostedMacroPanel, readMacroPanel }) =>
+						process.env.VERCEL === "1"
+							? readHostedMacroPanel(evaluatedAt)
+							: readMacroPanel(
+									join(process.cwd(), "data/macro/pilot.sqlite"),
+									evaluatedAt,
+								),
+					)
+					.catch(() => null)
 			: Promise.resolve(null),
 	]);
 
@@ -862,11 +938,81 @@ export async function getInvestmentCompass(
 		idxResearchResult.status === "fulfilled" ? idxResearchResult.value : null;
 	const idxReplayStats =
 		idxReplayResult.status === "fulfilled" ? idxReplayResult.value : null;
+	const cryptoPerpBenchmarks =
+		cryptoPerpBenchResult.status === "fulfilled"
+			? cryptoPerpBenchResult.value
+			: null;
+	const cryptoReplayStats =
+		cryptoReplayResult.status === "fulfilled" ? cryptoReplayResult.value : null;
+	const idxIndexSummary =
+		idxIndexSummaryResult.status === "fulfilled"
+			? idxIndexSummaryResult.value
+			: null;
+	const polymarketFed =
+		polymarketResult.status === "fulfilled" ? polymarketResult.value : null;
+	const usMacroPanel =
+		usMacroPanelResult.status === "fulfilled" ? usMacroPanelResult.value : null;
+	const usMacroAssessment =
+		usMacroPanel?.state === "ready" && "regime" in usMacroPanel.assessment
+			? {
+					label: usMacroPanel.assessment.regime,
+					stale: false,
+					signals: usMacroPanel.assessment.reason
+						? [usMacroPanel.assessment.reason]
+						: [],
+					latestDate: evaluatedAt,
+				}
+			: null;
+
+	// Track 30D BTC dominance ring for conditional BTC Trend x BTC.D delta matrix.
+	let btcDominance30dDeltaPp: number | null = null;
+	if (cgData.data && Number.isFinite(cgData.data.btcDominance)) {
+		try {
+			const btcdKey = "compass:crypto:btcd:30d";
+			type BtcdEntry = { date: string; value: number };
+			const rawBtcd = await redis.get<BtcdEntry[] | string>(btcdKey);
+			const entries: BtcdEntry[] = rawBtcd
+				? typeof rawBtcd === "string"
+					? JSON.parse(rawBtcd)
+					: rawBtcd
+				: [];
+			const todayKey = jakartaDate(evaluatedAt);
+			const safe = Array.isArray(entries)
+				? entries.filter(
+						(e) =>
+							e &&
+							typeof e.date === "string" &&
+							typeof e.value === "number" &&
+							Number.isFinite(e.value) &&
+							e.date !== todayKey,
+					)
+				: [];
+			safe.push({ date: todayKey, value: cgData.data.btcDominance });
+			const pruned = safe
+				.sort((a, b) => a.date.localeCompare(b.date))
+				.slice(-45);
+			await redis.set(btcdKey, JSON.stringify(pruned));
+			const delta = seriesDeltaByDays(pruned, 30, 7);
+			if (delta) btcDominance30dDeltaPp = Number(delta.delta.toFixed(2));
+		} catch {
+			// BTC.D ring is opportunistic
+		}
+	}
+
+	const degradedSources = [
+		!quotesData.sourceOk ? "quotes" : null,
+		!cgData.sourceOk ? "coingecko" : null,
+		!macroData.sourceOk ? "fred" : null,
+		!historyData.sourceOk ? "history" : null,
+		!flowsData.sourceOk ? "cryptoFlows" : null,
+		!onChainData.sourceOk ? "onchain" : null,
+	].filter((s): s is string => s != null);
 
 	const vixQuote = quotesData.quotes.VIX ?? null;
 
 	const compassData: InvestmentCompassData = {
 		fetchFailures,
+		degradedSources,
 		sentiment: {
 			crypto,
 			vix: vixQuote,
@@ -878,8 +1024,13 @@ export async function getInvestmentCompass(
 			macro: macroData.data,
 			history: historyData.history,
 			cryptoFlows: flowsData.data,
+			cryptoPerpBenchmarks,
+			btcDominance30dDeltaPp,
 			cryptoOnChain: onChainData.data,
 			ihsgFlows: ihsgFlowData.data,
+			idxIndexSummary,
+			polymarketFed,
+			usMacroAssessment,
 			idxResearchBreadth: idxResearch?.breadth
 				? {
 						above50: idxResearch.breadth.above50,
@@ -888,6 +1039,13 @@ export async function getInvestmentCompass(
 						session: idxResearch.session,
 						above200: idxResearch.breadth.above200,
 						covered200: idxResearch.breadth.covered200,
+						fastBreadth8Pct: idxResearch.breadth.fastBreadth8Pct ?? null,
+						slowBreadth200Pct: idxResearch.breadth.slowBreadth200Pct ?? null,
+						inPinkZone: idxResearch.breadth.inPinkZone ?? false,
+						breadthDivergence20dPp:
+							idxResearch.breadth.breadthDivergence20dPp ?? null,
+						cyclicalVsDefensivePp:
+							idxResearch.breadth.cyclicalVsDefensivePp ?? null,
 						developingCount: Object.values(idxResearch.results ?? {}).filter(
 							(r) => r.state === "developing",
 						).length,
@@ -909,6 +1067,7 @@ export async function getInvestmentCompass(
 					qualityScore: c.qualityScore,
 				})) ?? null,
 			idxReplayStats,
+			cryptoReplayStats,
 		},
 		sources: {
 			vix: {
@@ -962,17 +1121,19 @@ export async function getInvestmentCompass(
 				label: "IDX Foreign Flow",
 				stale: !ihsgFlowData.sourceOk,
 			},
+			...(polymarketFed
+				? {
+						polymarketFed: {
+							ok: true,
+							label: "Polymarket Fed Odds",
+							stale: false,
+							asOf: polymarketFed.asOf,
+						},
+					}
+				: {}),
 		},
 		fetchedAt: evaluatedAt,
 	};
-
-	try {
-		applyMarketProvenance(compassData);
-		compassData.engineOutput = computeCompass(compassData);
-		compassData.snapshotId = compassData.fetchedAt;
-	} catch (e) {
-		console.error("[Investment] Failed to compute compass engine:", e);
-	}
 
 	const today = jakartaDate(compassData.fetchedAt);
 	try {
@@ -985,7 +1146,7 @@ export async function getInvestmentCompass(
 			await redis.mget<InvestmentCompassData[]>(...priorKeys)
 		).find(
 			(item) =>
-				item?.engineOutput?.modelVersion === MODEL_VERSION &&
+				item?.engineOutput?.modelVersion &&
 				item?.fetchedAt &&
 				jakartaDate(item.fetchedAt) < today &&
 				item.engineOutput?.permissions.ihsg.mandate?.state,
@@ -1029,10 +1190,32 @@ export async function getInvestmentCompass(
 					crypto: previous.engineOutput.regimes.crypto.score,
 				},
 				regimesRaw: {
+					global:
+						previous.engineOutput.regimes.global.rawState ??
+						previous.engineOutput.regimes.global.state,
+					ihsg:
+						previous.engineOutput.regimes.ihsg.rawState ??
+						previous.engineOutput.regimes.ihsg.state,
+					crypto:
+						previous.engineOutput.regimes.crypto.rawState ??
+						previous.engineOutput.regimes.crypto.state,
+				},
+				regimesEffective: {
 					global: previous.engineOutput.regimes.global.state,
 					ihsg: previous.engineOutput.regimes.ihsg.state,
 					crypto: previous.engineOutput.regimes.crypto.state,
 				},
+				postedExposureTargets: {
+					ihsg: previous.engineOutput.permissions.ihsg.mandate
+						?.postedExposureTargetPct,
+					crypto:
+						previous.engineOutput.permissions.crypto.mandate
+							?.postedExposureTargetPct,
+					altcoins:
+						previous.engineOutput.permissions.altcoins.mandate
+							?.postedExposureTargetPct,
+				},
+				activeSignals: previous.engineOutput.activeSignals,
 				scores5dAgo,
 			};
 		}
@@ -1040,11 +1223,20 @@ export async function getInvestmentCompass(
 		console.warn("[Investment] Prior snapshot unavailable", error);
 	}
 
+	// Load prior snapshot BEFORE computeCompass so hysteresis, dead-band targets, and signal tracking stay live.
+	try {
+		applyMarketProvenance(compassData);
+		compassData.engineOutput = computeCompass(compassData);
+		compassData.snapshotId = compassData.fetchedAt;
+	} catch (e) {
+		console.error("[Investment] Failed to compute compass engine:", e);
+	}
+
 	return compassData;
 }
 
 export const getCachedInvestmentCompass = unstable_cache(
 	async () => getInvestmentCompass(false),
-	["investment-compass-data-v5.3"],
+	["investment-compass-data-v6.0"],
 	{ revalidate: 900, tags: ["compass-data"] },
 );

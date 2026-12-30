@@ -230,10 +230,19 @@ export default function MarketPlaybook({
 									<div className="flex items-baseline gap-1.5">
 										<dt className="font-medium text-slate-500">Cap</dt>
 										<dd className="font-semibold text-slate-900">
-											{sizingMandate.maxPortfolioExposurePct}%
-											{sizingMandate.eventRiskHaircut ? " (event cap)" : ""}
+											{sizingMandate.postedExposureTargetPct ??
+												sizingMandate.maxPortfolioExposurePct}
+											%{sizingMandate.eventRiskHaircut ? " (event cap)" : ""}
 										</dd>
 									</div>
+									{sizingMandate.maxConcurrentPositions != null && (
+										<div className="flex items-baseline gap-1.5">
+											<dt className="font-medium text-slate-500">Max open</dt>
+											<dd className="font-semibold text-slate-900">
+												{sizingMandate.maxConcurrentPositions}
+											</dd>
+										</div>
+									)}
 								</dl>
 							)}
 							<p className="text-xs font-medium text-slate-600 leading-relaxed">
@@ -245,6 +254,29 @@ export default function MarketPlaybook({
 								</p>
 							)}
 						</div>
+
+						{script.stopEvolution && script.stopEvolution.length > 0 && (
+							<div className="pt-2 border-t border-slate-100 space-y-2">
+								<span className="text-xs font-semibold text-slate-700 block">
+									Stop progression
+								</span>
+								<dl className="divide-y divide-slate-100 text-xs">
+									{script.stopEvolution.map((step) => (
+										<div
+											key={step.phase}
+											className="py-1.5 first:pt-0 last:pb-0 flex flex-col @[24rem]:flex-row @[24rem]:items-baseline gap-x-3 gap-y-0.5"
+										>
+											<dt className="font-semibold text-slate-900 shrink-0">
+												{step.phase}
+											</dt>
+											<dd className="font-medium text-slate-600 leading-relaxed">
+												{step.rule}
+											</dd>
+										</div>
+									))}
+								</dl>
+							</div>
+						)}
 
 						<div className="flex items-start gap-2.5 bg-amber-50/45 p-3.5 rounded-2xl border border-amber-200/80">
 							<ShieldAlert className="w-4 h-4 text-amber-800 shrink-0 mt-0.5" />

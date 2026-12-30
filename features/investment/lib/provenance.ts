@@ -155,7 +155,7 @@ export function applyMarketProvenance(data: InvestmentCompassData) {
 	sources("cryptoFng", {
 		sentiment: observe(
 			"Alternative.me",
-			null,
+			data.sentiment.crypto,
 			Number(data.sentiment.crypto?.data[0]?.timestamp) || null,
 			2,
 		),
@@ -206,6 +206,16 @@ export function applyMarketProvenance(data: InvestmentCompassData) {
 		),
 	});
 	sources("idxFlows", { session: flow });
+	if (markets.polymarketFed) {
+		sources("polymarketFed", {
+			fedOdds: observe(
+				"Polymarket",
+				markets.polymarketFed,
+				markets.polymarketFed.asOf,
+				1,
+			),
+		});
+	}
 	if (idx && flow.status !== "current") idx.topAlphaPicks = [];
 }
 
@@ -284,6 +294,12 @@ export function currentMarketInputs(
 				: null,
 			idxSwingPicks: idxResearchMatchingSession ? markets.idxSwingPicks : null,
 			idxReplayStats: markets.idxReplayStats,
+			cryptoReplayStats: markets.cryptoReplayStats,
+			cryptoPerpBenchmarks: markets.cryptoPerpBenchmarks,
+			btcDominance30dDeltaPp: markets.btcDominance30dDeltaPp,
+			idxIndexSummary: markets.idxIndexSummary,
+			polymarketFed: markets.polymarketFed,
+			usMacroAssessment: markets.usMacroAssessment,
 		},
 	};
 }

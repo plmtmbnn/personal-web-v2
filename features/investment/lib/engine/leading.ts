@@ -16,8 +16,6 @@ import {
 } from "../indicators";
 import { buildNetLiquiditySeries } from "./global";
 
-const redactHostedNfci = () => process.env.VERCEL === "1";
-
 interface ScoredLeadingSignal extends LeadingSignalItem {
 	score: number;
 }
@@ -195,60 +193,74 @@ export function computeGlobalLeading(
 		});
 	}
 
-	// 4. High-Yield OAS 20D Velocity
-	const hyDelta20 =
-		seriesDeltaByDays(macro.BAMLH0A0HYM2?.data, 28, 14) ??
-		seriesDelta(macro.BAMLH0A0HYM2?.data, 20);
-	if (hyDelta20) {
-		const score = Math.round(linearRamp(hyDelta20.delta, -0.35, 85, 0.4, 15));
+	// 4. 5D VIX Shock Velocity (replaces duplicated HY 20D & NFCI 4W level factors)
+	const vixPts = data.markets.history?.["^VIX"]?.points ?? [];
+	const vixQuote = data.markets.quotes.VIX?.last ?? null;
+	if (vixQuote != null && vixPts.length >= 20) {
+		const vixMa20 = sma(vixPts, 20);
+		if (vixMa20 != null && vixMa20 > 0) {
+			const ratio = vixQuote / vixMa20;
+			const score = Math.round(linearRamp(ratio, 0.85, 85, 1.35, 15));
+			const dir = directionOf(score);
+			signals.push({
+				key: "vix_velocity_5d",
+				label: "VIX vs 20D Average",
+				valueStr: `${ratio.toFixed(2)}x (${vixQuote.toFixed(1)})`,
+				score,
+				direction: dir,
+				note:
+					dir === "bullish"
+						? "Volatility compressing below its 20-day mean signals calming equity risk."
+						: dir === "bearish"
+							? "Volatility expanding rapidly above its 20-day average warns of forced de-risking."
+							: "Volatility velocity sits near its 20-day baseline.",
+				asOf: data.markets.quotes.VIX?.lastTime ?? undefined,
+			});
+		}
+	}
+
+	// 5. 5D DXY Impulse & Optional Polymarket Rate Divergence
+	const dxyPts = data.markets.history?.["DX-Y.NYB"]?.points ?? [];
+	if (dxyPts.length >= 6) {
+		const roc5 = distancePct(dxyPts.at(-1)!.c, dxyPts[dxyPts.length - 6].c);
+		if (roc5 != null) {
+			const score = Math.round(linearRamp(roc5, -1.5, 85, 1.5, 15));
+			const dir = directionOf(score);
+			signals.push({
+				key: "dxy_impulse_5d",
+				label: "DXY 5D Impulse",
+				valueStr: `${roc5 >= 0 ? "+" : ""}${roc5.toFixed(2)}%`,
+				score,
+				direction: dir,
+				note:
+					dir === "bullish"
+						? "Dollar momentum is rolling over on a 5-day basis."
+						: dir === "bearish"
+							? "Short-term dollar bid is accelerating against EM and crypto."
+							: "5-day dollar momentum is flat.",
+				asOf: data.markets.quotes.DXY?.lastTime ?? undefined,
+			});
+		}
+	}
+
+	const poly = data.markets.polymarketFed;
+	if (poly) {
+		const score = Math.round(
+			linearRamp(poly.cutProbPct - poly.hikeProbPct, -40, 20, 60, 80),
+		);
 		const dir = directionOf(score);
-		const bps = Math.round(hyDelta20.delta * 100);
 		signals.push({
-			key: "hy_velocity_20d",
-			label: "High-Yield Spread (20D Change)",
-			valueStr: `${bps >= 0 ? "+" : ""}${bps} bps`,
+			key: "polymarket_fed_odds",
+			label: "Polymarket FOMC Cut Odds",
+			valueStr: `${poly.cutProbPct.toFixed(0)}% cut / ${poly.holdProbPct.toFixed(0)}% hold`,
 			score,
 			direction: dir,
-			note:
-				dir === "bullish"
-					? "Credit spreads are tightening quickly, showing firmer risk appetite."
-					: dir === "bearish"
-						? "Widening credit spreads often show up before equity and crypto pullbacks."
-						: "Credit spread momentum is flat.",
-			asOf: hyDelta20.date,
+			note: `Market-implied odds for ${poly.meetingLabel} ($${(poly.volumeUsd / 1e6).toFixed(1)}M vol).`,
+			asOf: poly.asOf,
 		});
 	}
 
-	// 5. Chicago Fed NFCI 4W Delta
-	const nfciDelta4w =
-		seriesDeltaByDays(macro.NFCI?.data, 28, 14) ??
-		seriesDelta(macro.NFCI?.data, 4);
-	if (nfciDelta4w) {
-		const score = Math.round(linearRamp(nfciDelta4w.delta, -0.08, 85, 0.1, 15));
-		const dir = directionOf(score);
-		const hideNfciValue = options?.redactNfci ?? redactHostedNfci();
-		signals.push({
-			key: "nfci_4w",
-			label: "Financial Conditions (4W Delta)",
-			valueStr: hideNfciValue
-				? nfciDelta4w.delta < 0
-					? "Easing"
-					: nfciDelta4w.delta > 0
-						? "Tightening"
-						: "Steady"
-				: `${nfciDelta4w.delta >= 0 ? "+" : ""}${nfciDelta4w.delta.toFixed(2)}`,
-			score,
-			direction: dir,
-			note:
-				dir === "bullish"
-					? "Financial conditions loosening across money and debt markets."
-					: dir === "bearish"
-						? "Tightening funding conditions signal building cross-asset friction."
-						: "Weekly financial conditions impulse is neutral.",
-			asOf: nfciDelta4w.date,
-		});
-	}
-
+	void options;
 	return classifyLeadingPulse(coreState, "Global Liquidity", signals);
 }
 
@@ -300,13 +312,17 @@ export function computeIhsgLeading(
 		});
 	}
 
-	// 2. Big-4 Banks Above 20D MA
+	// 2. Big-4 Banks Above 20D MA (live-quote stitched for session parity)
 	const big4Ids = ["BBCA.JK", "BBRI.JK", "BMRI.JK", "BBNI.JK"];
 	const bankStates = big4Ids
 		.map((id) => {
 			const pts = data.markets.history?.[id]?.points ?? [];
 			if (pts.length < 20) return null;
-			const price = pts[pts.length - 1].c;
+			const live = data.markets.quotes[id]?.last;
+			const price =
+				live != null && Number.isFinite(live) && live > 0
+					? live
+					: pts[pts.length - 1].c;
 			const ma20 = sma(pts, 20);
 			if (ma20 == null) return null;
 			return price >= ma20;
@@ -365,31 +381,27 @@ export function computeIhsgLeading(
 		});
 	}
 
-	// 4. Foreign 5D Flow Inflection
+	// 4. Foreign Flow Acceleration (1D vs 5D daily avg, orthogonal to 5D level in ihsg.ts)
 	const flows = data.markets.ihsgFlows;
+	const net1d = flows?.netBuySell1dIdr ?? null;
 	const net5d = flows?.netBuySell5dIdr ?? null;
-	const streak = flows?.streakDays ?? null;
-	if (net5d != null || streak != null) {
-		const score =
-			net5d != null
-				? Math.round(linearRamp(net5d, -1.5e12, 15, 1.5e12, 85))
-				: Math.round(linearRamp(streak ?? 0, -3, 15, 3, 85));
+	const avg5d = net5d != null ? net5d / 5 : null;
+	const accel = net1d != null && avg5d != null ? net1d - avg5d : null;
+	if (accel != null) {
+		const score = Math.round(linearRamp(accel, -600e9, 15, 600e9, 85));
 		const dir = directionOf(score);
 		signals.push({
-			key: "foreign_5d_inflection",
-			label: "Foreign Flow Inflection (5D)",
-			valueStr:
-				net5d != null
-					? `${fmtIdrCompact(net5d)} 5D`
-					: `${streak! > 0 ? "+" : ""}${streak}D streak`,
+			key: "foreign_flow_accel",
+			label: "Foreign Flow Acceleration",
+			valueStr: `${fmtIdrCompact(accel)} vs 5D avg`,
 			score,
 			direction: dir,
 			note:
 				dir === "bullish"
-					? "Net foreign inflows returning early across IDX regular sessions."
+					? "Latest foreign demand accelerated above its 5-session pace."
 					: dir === "bearish"
-						? "5-day foreign distribution creating early supply pressure."
-						: "5-day foreign positioning shows no directional inflection.",
+						? "Latest foreign flow deteriorated below its 5-session average."
+						: "Foreign flow pace is steady versus its 5-session average.",
 			asOf: flows?.asOf,
 		});
 	}
@@ -430,87 +442,53 @@ export function computeCryptoLeading(
 	const signals: ScoredLeadingSignal[] = [];
 	const flows = data.markets.cryptoFlows;
 
-	// 1. Stablecoin 30D Net Issuance Velocity
-	const stable30d = flows?.stablecoin30dChangePct ?? null;
-	if (stable30d != null) {
-		const score = Math.round(
-			linearRamp(
-				stable30d,
-				DEFAULT_THRESHOLDS.crypto.stablecoinContractionPct,
-				15,
-				DEFAULT_THRESHOLDS.crypto.stablecoinExpansionPct,
-				85,
-			),
-		);
+	// 1. BTC.D 30D Velocity (orthogonal to static level and stablecoin 30D in crypto.ts)
+	const btcdDelta = data.markets.btcDominance30dDeltaPp ?? null;
+	if (btcdDelta != null) {
+		const score = Math.round(linearRamp(btcdDelta, 2.0, 20, -2.0, 80));
 		const dir = directionOf(score);
 		signals.push({
-			key: "stablecoin_30d",
-			label: "Stablecoin 30D Supply",
-			valueStr: `${stable30d >= 0 ? "+" : ""}${stable30d.toFixed(2)}%`,
+			key: "btcd_30d_velocity",
+			label: "BTC.D 30D Velocity",
+			valueStr: `${btcdDelta >= 0 ? "+" : ""}${btcdDelta.toFixed(2)} pp`,
 			score,
 			direction: dir,
 			note:
 				dir === "bullish"
-					? "Fresh fiat-backed stablecoin issuance leads spot accumulation."
+					? "Falling BTC dominance signals capital rotating out on the risk curve."
 					: dir === "bearish"
-						? "Net stablecoin redemptions drain spot bid liquidity."
-						: "Stablecoin circulation stable over the trailing month.",
-			asOf:
-				flows?.stablecoinAsOf != null
-					? new Date(
-							flows.stablecoinAsOf < 1e11
-								? flows.stablecoinAsOf * 1000
-								: flows.stablecoinAsOf,
-						).toISOString()
-					: undefined,
+						? "Rising BTC dominance shows defensive rotation back toward BTC."
+						: "BTC dominance trajectory is flat over 30 days.",
 		});
 	}
 
-	// 2. Perpetual Funding & OI Crowding
-	const funding =
-		flows?.btcFundingRate7dAvg8hPct ?? flows?.btcFundingRate8hPct ?? null;
-	const oiDelta14d = flows?.btcOi14dChangePct ?? null;
-	if (funding != null) {
-		let score = DEFAULT_THRESHOLDS.crypto.fundingNeutralScore;
-		let note = "Balanced perpetual positioning with low liquidation risk.";
-		if (
-			funding >= DEFAULT_THRESHOLDS.crypto.fundingOverheated &&
-			oiDelta14d != null &&
-			oiDelta14d >= 15
-		) {
-			score = 15;
-			note = "Crowded leverage and rising OI heighten long-flush risk.";
-		} else if (funding >= DEFAULT_THRESHOLDS.crypto.fundingOverheated) {
-			score = 30;
-			note = "Elevated perpetual funding warns of long crowding.";
-		} else if (funding <= -0.01 && (stable30d ?? 0) >= -0.5) {
-			score = 80;
-			note =
-				"Negative funding with steady stablecoins sets up short-squeeze fuel.";
-		} else if (funding <= -0.01) {
-			score = 50;
-			note = "Heavy short crowding alongside muted spot stablecoin demand.";
-		} else if (oiDelta14d != null && oiDelta14d >= 25) {
-			score = 42;
-			note =
-				"Rapid 14-day OI expansion increases near-term leverage fragility.";
-		}
+	// 2. Cross-Venue Funding Spread / Basis Velocity (orthogonal to level in crypto.ts)
+	const bench = data.markets.cryptoPerpBenchmarks?.btc ?? null;
+	if (bench?.venueSpread8hPct != null || bench?.markOracleBasisPct != null) {
+		const basis = bench.markOracleBasisPct ?? 0;
+		const spread = bench.venueSpread8hPct ?? 0;
+		const score = Math.round(
+			Math.min(
+				85,
+				Math.max(
+					15,
+					linearRamp(basis, -0.15, 75, 0.35, 25) - (spread > 0.04 ? 10 : 0),
+				),
+			),
+		);
 		const dir = directionOf(score);
 		signals.push({
-			key: "perp_crowding",
-			label: "Perp Funding & OI Lead",
-			valueStr: `${funding >= 0 ? "+" : ""}${funding.toFixed(3)}%${oiDelta14d != null ? ` (${oiDelta14d >= 0 ? "+" : ""}${oiDelta14d.toFixed(1)}% OI)` : ""}`,
+			key: "perp_basis_dispersion",
+			label: "3-Venue Perp Basis & Spread",
+			valueStr: `${basis >= 0 ? "+" : ""}${basis.toFixed(3)}% basis${spread > 0 ? ` (${spread.toFixed(3)}% spr)` : ""}`,
 			score,
 			direction: dir,
-			note,
-			asOf:
-				flows?.fundingAsOf != null
-					? new Date(
-							flows.fundingAsOf < 1e11
-								? flows.fundingAsOf * 1000
-								: flows.fundingAsOf,
-						).toISOString()
-					: undefined,
+			note:
+				dir === "bullish"
+					? "Discounted perp basis indicates low speculative froth."
+					: dir === "bearish"
+						? "Elevated mark-oracle basis and venue dispersion flag leverage froth."
+						: "Cross-venue perp basis sits in normal equilibrium.",
 		});
 	}
 

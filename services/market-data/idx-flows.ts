@@ -12,15 +12,29 @@ import {
 	sessionDate,
 	jakartaDate,
 } from "./provenance";
-import type { FetchPolicy, RetrievedMarketData } from "./types";
+import type {
+	FetchPolicy,
+	IdxIndexSummarySnapshot,
+	RetrievedMarketData,
+} from "./types";
 import type { IDXStock } from "@/features/utils/stock-tools/stock-explorer/types";
 import { processIdxMarketData } from "@/features/utils/stock-tools/stock-explorer/hooks/useMarketData";
 import type { IhsgAlphaCandidate } from "@/features/investment/types";
 
+type EnrichedIdxStock = IDXStock & {
+	foreign_unit?: "shares" | "idr" | "zero" | "ambiguous";
+	foreign_net_idr?: number | null;
+	non_regular_ratio?: number;
+};
+
 export interface IhsgForeignFlowSnapshot extends RetrievedMarketData {
 	netBuySell1dIdr?: number | null;
+	rawNetBuySell1dIdr?: number | null;
 	netBuySell5dIdr?: number | null;
 	netBuySell10dIdr?: number | null;
+	regularTurnoverIdr?: number | null;
+	net5dPctOfTurnover?: number | null;
+	ambiguousRowCount?: number;
 	streakDays?: number | null;
 	asOf?: string;
 	advancers?: number;
@@ -34,6 +48,15 @@ export interface IhsgForeignFlowSnapshot extends RetrievedMarketData {
 export const PEOEL_STOCK_SUMMARY_URL =
 	process.env.PEOEL_SCREENER_SUMMARY_URL ||
 	"https://peoel-screener-py.vercel.app/api/v1/stock-summary";
+
+export const PEOEL_INDEX_SUMMARY_URL =
+	process.env.PEOEL_SCREENER_INDEX_SUMMARY_URL ||
+	PEOEL_STOCK_SUMMARY_URL.replace(
+		/\/stock-summary(\?.*)?$/,
+		"/idx/index-summary",
+	);
+
+const INDEX_SUMMARY_CACHE_KEY = "idx:index-summary:latest:v1";
 
 const FLOW_HISTORY_KEY = "idx:flow:history";
 const COMPLETED_SUMMARY_KEY = "idx:stock-summary:completed:v4";
@@ -140,32 +163,144 @@ async function syncSummary(
 	}
 }
 
-/**
- * Calculates net foreign flow (IDR) from a raw IDXStock payload.
- */
-export function calculateNetFlow(stocks: IDXStock[]): number {
+/** Calculates net foreign flow (IDR) preferring backend unit metadata with a two-bound fallback. */
+export function resolveStockForeignNetIdr(stock: EnrichedIdxStock): {
+	netIdr: number | null;
+	unit: "shares" | "idr" | "zero" | "ambiguous";
+} {
+	if (stock.foreign_unit === "zero") return { netIdr: 0, unit: "zero" };
+	if (
+		(stock.foreign_unit === "shares" || stock.foreign_unit === "idr") &&
+		typeof stock.foreign_net_idr === "number" &&
+		Number.isFinite(stock.foreign_net_idr)
+	) {
+		return { netIdr: stock.foreign_net_idr, unit: stock.foreign_unit };
+	}
+	if (stock.foreign_unit === "ambiguous") {
+		return { netIdr: null, unit: "ambiguous" };
+	}
+
+	const fb = Number.isFinite(stock.ForeignBuy) ? stock.ForeignBuy : 0;
+	const fs = Number.isFinite(stock.ForeignSell) ? stock.ForeignSell : 0;
+	const vol = Number.isFinite(stock.Volume) ? stock.Volume : 0;
+	const val = Number.isFinite(stock.Value) ? stock.Value : 0;
+	const gross = Math.abs(fb) + Math.abs(fs);
+	if (gross === 0) return { netIdr: 0, unit: "zero" };
+
+	if (vol > 0 && gross <= vol * 1.02) {
+		let vwap = val > 0 ? val / vol : stock.Close || stock.Previous || 0;
+		const low = Number(stock.Low ?? 0);
+		const high = Number(stock.High ?? 0);
+		if (low > 0 && high >= low) vwap = Math.max(low, Math.min(high, vwap));
+		return vwap > 0
+			? { netIdr: (fb - fs) * vwap, unit: "shares" }
+			: { netIdr: null, unit: "ambiguous" };
+	}
+	if (val > 0 && gross <= val * 1.05) {
+		return { netIdr: fb - fs, unit: "idr" };
+	}
+	return { netIdr: null, unit: "ambiguous" };
+}
+
+export function calculateNetFlow(stocks: EnrichedIdxStock[]): number {
 	let totalNet = 0;
 	for (const stock of stocks) {
-		const vwap =
-			stock.Volume > 0
-				? stock.Value / stock.Volume
-				: stock.Close || stock.Previous || 0;
-		// IDX live API sometimes returns volume in shares, sometimes nominal value. We check the scale.
-		const isForeignNominalValue = stock.ForeignBuy > stock.Volume * 5;
-
-		const foreignNetVol = isForeignNominalValue
-			? vwap > 0
-				? Math.round((stock.ForeignBuy - stock.ForeignSell) / vwap)
-				: 0
-			: stock.ForeignBuy - stock.ForeignSell;
-
-		const foreignNet = isForeignNominalValue
-			? stock.ForeignBuy - stock.ForeignSell
-			: foreignNetVol * vwap;
-
-		totalNet += foreignNet;
+		const { netIdr } = resolveStockForeignNetIdr(stock);
+		if (netIdr != null) totalNet += netIdr;
 	}
 	return totalNet;
+}
+
+export async function fetchIdxIndexSummary(
+	forceRefresh = false,
+): Promise<IdxIndexSummarySnapshot | null> {
+	if (!forceRefresh) {
+		try {
+			const cached = await redis.get<IdxIndexSummarySnapshot | string>(
+				INDEX_SUMMARY_CACHE_KEY,
+			);
+			if (cached) {
+				const parsed = (
+					typeof cached === "string" ? JSON.parse(cached) : cached
+				) as IdxIndexSummarySnapshot;
+				if (parsed?.session) return { ...parsed, origin: "cache" };
+			}
+		} catch {
+			// Fall through to live fetch
+		}
+	}
+
+	try {
+		const res = await fetch(PEOEL_INDEX_SUMMARY_URL, {
+			headers: { Accept: "application/json" },
+			signal: AbortSignal.timeout(6000),
+		});
+		if (!res.ok) return null;
+		const body = (await res.json()) as {
+			by_code?: Record<
+				string,
+				{
+					Date?: string;
+					Volume?: number | null;
+					Value?: number | null;
+					PerCent?: number | null;
+				}
+			>;
+		} | null;
+		const byCode = body?.by_code;
+		if (!byCode || typeof byCode !== "object") return null;
+		const composite = byCode.COMPOSITE;
+		if (!composite) return null;
+		const now = new Date().toISOString();
+		const session =
+			sessionDate(composite.Date) ?? latestCompletedIdxSession(now);
+		const sectors: Record<string, number> = {};
+		for (const [code, row] of Object.entries(byCode)) {
+			if (
+				code.startsWith("IDX") &&
+				code !== "IDX80" &&
+				typeof row?.PerCent === "number" &&
+				Number.isFinite(row.PerCent)
+			) {
+				sectors[code] = Number(row.PerCent.toFixed(2));
+			}
+		}
+		const snapshot: IdxIndexSummarySnapshot = {
+			session,
+			compositeVolume:
+				typeof composite.Volume === "number" &&
+				Number.isFinite(composite.Volume)
+					? composite.Volume
+					: null,
+			compositeValueIdr:
+				typeof composite.Value === "number" && Number.isFinite(composite.Value)
+					? composite.Value
+					: null,
+			lq45ChangePct:
+				typeof byCode.LQ45?.PerCent === "number" &&
+				Number.isFinite(byCode.LQ45.PerCent)
+					? Number(byCode.LQ45.PerCent.toFixed(2))
+					: null,
+			idx80ChangePct:
+				typeof byCode.IDX80?.PerCent === "number" &&
+				Number.isFinite(byCode.IDX80.PerCent)
+					? Number(byCode.IDX80.PerCent.toFixed(2))
+					: null,
+			sectors: Object.keys(sectors).length > 0 ? sectors : undefined,
+			origin: "live",
+			retrievedAt: now,
+		};
+		try {
+			await redis.set(INDEX_SUMMARY_CACHE_KEY, JSON.stringify(snapshot), {
+				ex: 900,
+			});
+		} catch {
+			// Non-fatal
+		}
+		return snapshot;
+	} catch {
+		return null;
+	}
 }
 
 /**
@@ -225,25 +360,53 @@ export async function fetchIhsgForeignFlow(
 				Number.isFinite(s.ForeignSell),
 		);
 		if (!stocksData.length) return null;
-		const todayNetIdr = calculateNetFlow(stocksData);
+		let rawTodayNetIdr = 0;
+		let grossMarketFlowIdr = 0;
+		let regularTurnoverIdr = 0;
+		let ambiguousRowCount = 0;
+		let maxAbsStock = 0;
+		let maxSignedStock = 0;
+		let topTicker = "";
+		let topChangePct = 0;
+		let topNonRegRatio = 0;
+
+		for (const raw of stocksData as EnrichedIdxStock[]) {
+			regularTurnoverIdr +=
+				Number.isFinite(raw.Value) && raw.Value > 0 ? raw.Value : 0;
+			const resolved = resolveStockForeignNetIdr(raw);
+			if (resolved.unit === "ambiguous" || resolved.netIdr == null) {
+				ambiguousRowCount++;
+				continue;
+			}
+			const sNet = resolved.netIdr;
+			rawTodayNetIdr += sNet;
+			grossMarketFlowIdr += Math.abs(sNet);
+			if (Math.abs(sNet) > maxAbsStock) {
+				maxAbsStock = Math.abs(sNet);
+				maxSignedStock = sNet;
+				topTicker = raw.StockCode;
+				topChangePct =
+					raw.Previous > 0
+						? ((raw.Close - raw.Previous) / raw.Previous) * 100
+						: 0;
+				topNonRegRatio = Number(raw.non_regular_ratio ?? 0);
+			}
+		}
+
+		let todayNetIdr = rawTodayNetIdr;
 		let crossingDistortionNote: string | null = null;
-		if (Math.abs(todayNetIdr) >= 100_000_000_000) {
-			let maxAbsStock = 0;
-			let topTicker = "";
-			let topChangePct = 0;
-			for (const s of stocksData) {
-				const sNet = calculateNetFlow([s]);
-				if (Math.abs(sNet) > maxAbsStock) {
-					maxAbsStock = Math.abs(sNet);
-					topTicker = s.StockCode;
-					topChangePct =
-						s.Previous > 0 ? ((s.Close - s.Previous) / s.Previous) * 100 : 0;
-				}
-			}
-			const share = maxAbsStock / Math.abs(todayNetIdr);
-			if (share >= 0.5 && Math.abs(topChangePct) <= 0.5) {
-				crossingDistortionNote = `Possible crossing distortion: ${topTicker} drove ${Math.round(share * 100)}% of net flow on a ${topChangePct >= 0 ? "+" : ""}${topChangePct.toFixed(2)}% move.`;
-			}
+		const grossShare =
+			grossMarketFlowIdr > 0 ? maxAbsStock / grossMarketFlowIdr : 0;
+		const netShare =
+			Math.abs(rawTodayNetIdr) > 0 ? maxAbsStock / Math.abs(rawTodayNetIdr) : 0;
+		const isCrossingDistorted =
+			Math.abs(rawTodayNetIdr) >= 100_000_000_000 &&
+			(topNonRegRatio >= 0.35 ||
+				grossShare >= 0.6 ||
+				(netShare >= 0.5 && Math.abs(topChangePct) <= 0.5));
+		if (isCrossingDistorted) {
+			todayNetIdr = rawTodayNetIdr - maxSignedStock;
+			crossingDistortionNote = `Crossing excluded from 5D flow: ${topTicker} drove ${Math.round(Math.max(netShare, grossShare) * 100)}% of flow on a ${topChangePct >= 0 ? "+" : ""}${topChangePct.toFixed(2)}% move.`;
 		}
 
 		// 2. Fetch history from Redis
@@ -390,10 +553,24 @@ export async function fetchIhsgForeignFlow(
 			console.warn("Failed to compute IDX alpha shortlist in idx-flows:", e);
 		}
 
+		const net5dPctOfTurnover =
+			regularTurnoverIdr > 0 && recentFlows.length > 0
+				? Number(
+						(
+							(netBuySell5dIdr / (regularTurnoverIdr * recentFlows.length)) *
+							100
+						).toFixed(2),
+					)
+				: null;
+
 		return {
 			netBuySell1dIdr: effective1dNet,
+			rawNetBuySell1dIdr: rawTodayNetIdr,
 			netBuySell5dIdr,
 			netBuySell10dIdr,
+			regularTurnoverIdr: regularTurnoverIdr > 0 ? regularTurnoverIdr : null,
+			net5dPctOfTurnover,
+			ambiguousRowCount,
 			streakDays,
 			asOf: effectiveDateStr,
 			advancers,

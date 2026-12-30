@@ -20,12 +20,17 @@ import {
 	downsideRealizedVol,
 	drawdownFromHigh,
 	getHalvingCyclePhase,
-	rollingCorrelation,
 	sma,
 	trailingHigh,
+	weeklyAlignedCorrelation,
+	weeklyPortfolioVolatilityPct,
 } from "../indicators";
+import {
+	evaluateCatalystReactionFailures,
+	reconcileActiveSignals,
+} from "../signal-tracker";
 import { enforceEvidence, MODEL_VERSION } from "./evidence";
-import { getStateLabel } from "./states";
+import { determineState, getStateLabel } from "./states";
 import {
 	computeGlobalLeading,
 	computeIhsgLeading,
@@ -39,6 +44,7 @@ export function computeCompass(
 		/** Quote, macro, or history keys overridden by ScenarioSandbox; bypasses stale stripping. */
 		simulatedKeys?: Set<string>;
 		redactNfci?: boolean;
+		disableHysteresis?: boolean;
 	},
 ): CompassOutput {
 	const asOf = new Date(input.fetchedAt);
@@ -82,35 +88,54 @@ export function computeCompass(
 	const priorAgeMs = data.previousSnapshot?.asOf
 		? asOf.getTime() - Date.parse(data.previousSnapshot.asOf)
 		: Infinity;
+	// 120h window keeps Friday snapshots valid on Mondays and across 3-day holidays.
 	const hasFreshPrior =
+		!options?.disableHysteresis &&
 		Number.isFinite(priorAgeMs) &&
 		priorAgeMs >= 0 &&
-		priorAgeMs <= 48 * 3_600_000;
+		priorAgeMs <= 120 * 3_600_000;
 	const priorIhsgState = hasFreshPrior
-		? (data.previousSnapshot?.regimesRaw?.ihsg ?? data.previousSnapshot?.regime)
+		? (data.previousSnapshot?.regimesEffective?.ihsg ??
+			data.previousSnapshot?.regimesRaw?.ihsg ??
+			data.previousSnapshot?.regime)
 		: undefined;
 	const priorCryptoState = hasFreshPrior
-		? data.previousSnapshot?.regimesRaw?.crypto
+		? (data.previousSnapshot?.regimesEffective?.crypto ??
+			data.previousSnapshot?.regimesRaw?.crypto)
 		: undefined;
 	const priorGlobalState = hasFreshPrior
-		? (data.previousSnapshot?.regimesRaw?.global ??
+		? (data.previousSnapshot?.regimesEffective?.global ??
+			data.previousSnapshot?.regimesRaw?.global ??
 			(data.previousSnapshot?.scores?.global != null
-				? data.previousSnapshot.scores.global >= thresholds.scoring.riskOnMin
-					? "risk_on"
-					: "selective"
+				? determineState(data.previousSnapshot.scores.global, 1, thresholds)
+						.state
 				: undefined))
 		: undefined;
 
-	// 1. Score Global Macro Liquidity
+	// 1. Score Global Macro Liquidity (hysteresis resolved before headline/diagnosis)
 	const globalRegime = enforceEvidence(
-		scoreGlobalLiquidity(data, thresholds, { redactNfci: options?.redactNfci }),
+		scoreGlobalLiquidity(data, thresholds, {
+			redactNfci: options?.redactNfci,
+			priorState: priorGlobalState,
+		}),
 		thresholds,
 	);
+	const usMacroLabel = data.markets.usMacroAssessment?.label ?? null;
 	if (
-		priorGlobalState &&
-		priorGlobalState !== "risk_on" &&
-		globalRegime.state === "risk_on" &&
-		globalRegime.score < thresholds.scoring.riskOnMin + 2
+		usMacroLabel &&
+		(usMacroLabel.startsWith("Contraction") ||
+			usMacroLabel === "Stagflation risk") &&
+		globalRegime.state === "risk_on"
+	) {
+		globalRegime.state = "selective";
+		globalRegime.tone = "neutral";
+		globalRegime.contextFlags.push(
+			`US Macro Cap: ${usMacroLabel} blocks Global Risk-On upgrade`,
+		);
+	}
+	if (
+		globalRegime.contextFlags.some((f) => f.startsWith("Minsky Fragility:")) &&
+		globalRegime.state === "risk_on"
 	) {
 		globalRegime.state = "selective";
 		globalRegime.tone = "neutral";
@@ -199,12 +224,20 @@ export function computeCompass(
 	const ihsgDrawdownPct = drawdownFromHigh(ihsgPrice, effectiveIhsgHigh);
 	const spxHistory = data.markets.history?.["^GSPC"]?.points ?? [];
 	const correlation30d = {
-		ihsgBtc: rollingCorrelation(ihsgHistory, btcHistory, 30),
+		ihsgBtc: weeklyAlignedCorrelation(ihsgHistory, btcHistory, 16, 10),
 		btcSpx:
 			spxHistory.length >= 21
-				? rollingCorrelation(btcHistory, spxHistory, 30)
+				? weeklyAlignedCorrelation(btcHistory, spxHistory, 16, 10)
 				: null,
 	};
+	const portfolioAnnualizedVolPct = weeklyPortfolioVolatilityPct(
+		[
+			{ weight: 0.45, points: ihsgHistory },
+			{ weight: 0.15, points: btcHistory },
+		],
+		16,
+		10,
+	);
 
 	const id10yQuote = data.markets.quotes.ID10Y?.last ?? null;
 	const biRateLatest =
@@ -231,12 +264,18 @@ export function computeCompass(
 		{
 			ihsgRealizedVol: ihsgVol,
 			btcRealizedVol: btcVol,
+			portfolioAnnualizedVolPct,
 			btcDominance,
 			adjustedBtcDominance,
 			btcAbove200Ma: btcAbove200,
 			ethBtcAbove50Ma,
 			ihsgDrawdownPct,
 			imminentCriticalEvents: criticalPreAlerts,
+			idxReplayStats: data.markets.idxReplayStats,
+			cryptoReplayStats: data.markets.cryptoReplayStats,
+			priorPostedTargets: options?.disableHysteresis
+				? undefined
+				: data.previousSnapshot?.postedExposureTargets,
 			correlation30d,
 			commodityQuotes: {
 				oilBrentChangePct: data.markets.quotes.OIL_BRENT?.changePct ?? null,
@@ -274,12 +313,25 @@ export function computeCompass(
 		thresholds,
 	);
 
-	// 7. Delta and Volatility Alerts
-	const alerts = deriveAlerts(data, thresholds, {
-		global: globalRegime,
-		ihsg: ihsgRegime,
-		crypto: cryptoRegime,
-	});
+	// 7. Delta, Volatility, and 3D Catalyst Reaction-Failure Alerts + Stateful Signals
+	const alerts = [
+		...deriveAlerts(data, thresholds, {
+			global: globalRegime,
+			ihsg: ihsgRegime,
+			crypto: cryptoRegime,
+		}),
+		...evaluateCatalystReactionFailures(data, upcomingEvents),
+	];
+	const activeSignals = reconcileActiveSignals(
+		data.previousSnapshot?.activeSignals,
+		{
+			global: globalRegime,
+			ihsg: ihsgRegime,
+			crypto: cryptoRegime,
+		},
+		input.fetchedAt,
+		usMacroLabel,
+	);
 
 	// 8. Static & Cycle Context
 	const activeSeasonality = getActiveSeasonality(asOf);
@@ -299,7 +351,9 @@ export function computeCompass(
 				? `Recomputed with calendar revision ${CALENDAR_VERSION}. The historical schedule revision is unavailable; use the saved output for original event evidence.`
 				: !upcomingEvents.some(
 							(event) =>
-								event.verified && event.date >= input.fetchedAt.slice(0, 10),
+								event.verified &&
+								event.id.startsWith("fomc-") &&
+								event.date >= input.fetchedAt.slice(0, 10),
 						)
 					? "No verified FOMC dates are available in this window. Recurrence estimates are context only."
 					: undefined,
@@ -316,6 +370,7 @@ export function computeCompass(
 		activeSeasonality,
 		upcomingEvents,
 		criticalPreAlerts,
+		activeSignals,
 		halvingCycle,
 	};
 }

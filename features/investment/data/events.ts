@@ -1,8 +1,14 @@
-export const CALENDAR_VERSION = "2026-12-25";
+export const CALENDAR_VERSION = "2026-12-30";
 const FOMC_SOURCE =
 	"https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm";
 const FOMC_DECEMBER_SOURCE =
 	"https://www.federalreserve.gov/newsevents/2026-December.htm";
+const BI_RDG_SOURCE =
+	"https://www.bi.go.id/en/fungsi-utama/moneter/bi-rate/Default.aspx";
+const BLS_CPI_SOURCE = "https://www.bls.gov/schedule/news_release/cpi.htm";
+const DERIBIT_EXPIRY_SOURCE =
+	"https://www.deribit.com/kb/expiration-settlement";
+
 const FOMC_DECISIONS: Record<number, string[]> = {
 	2026: [
 		"01-28",
@@ -23,6 +29,69 @@ const FOMC_DECISIONS: Record<number, string[]> = {
 		"09-15",
 		"10-27",
 		"12-08",
+	],
+};
+
+// Official scheduled announcement dates (verified annually against bi.go.id and bls.gov).
+const BI_RDG_DECISIONS: Record<number, string[]> = {
+	2026: [
+		"01-21",
+		"02-18",
+		"03-18",
+		"04-22",
+		"05-20",
+		"06-17",
+		"07-22",
+		"08-19",
+		"09-16",
+		"10-21",
+		"11-18",
+		"12-16",
+	],
+	2027: [
+		"01-20",
+		"02-17",
+		"03-17",
+		"04-21",
+		"05-19",
+		"06-16",
+		"07-21",
+		"08-18",
+		"09-15",
+		"10-20",
+		"11-17",
+		"12-15",
+	],
+};
+
+const US_CPI_RELEASES: Record<number, string[]> = {
+	2026: [
+		"01-13",
+		"02-11",
+		"03-11",
+		"04-10",
+		"05-12",
+		"06-10",
+		"07-14",
+		"08-12",
+		"09-11",
+		"10-14",
+		"11-10",
+		"12-10",
+	],
+	2027: [
+		"01-12",
+		"02-10",
+		"03-10",
+		"04-13",
+		"05-12",
+		"06-11",
+		"07-13",
+		"08-11",
+		"09-14",
+		"10-13",
+		"11-10",
+		"12-14",
 	],
 };
 
@@ -108,16 +177,23 @@ export function generateRecurrentEvents(
 		const m = targetDate.getUTCMonth(); // 0-11
 		const monthNum = m + 1;
 
-		// 1. Bank Indonesia RDG (3rd Thursday of each month)
-		const biRdgDate = getNthWeekdayOfMonth(y, m, 4, 3);
+		// 1. Bank Indonesia RDG (verified annual schedule with 3rd-Wednesday fallback)
+		const biOfficial = BI_RDG_DECISIONS[y]?.find(
+			(d) => Number(d.slice(0, 2)) === monthNum,
+		);
+		const biRdgDateStr = biOfficial
+			? `${y}-${biOfficial}`
+			: toIsoDate(getNthWeekdayOfMonth(y, m, 3, 3));
 		events.push({
 			id: `bi-rdg-${y}-${monthNum}`,
-			date: toIsoDate(biRdgDate),
+			date: biRdgDateStr,
 			title: "Bank Indonesia RDG Rate Decision",
 			market: "ID",
 			impact: "Critical",
 			notes:
 				"BI benchmark policy rate decision and Rupiah stability interventions directly impacting banking liquidity.",
+			verified: Boolean(biOfficial),
+			source: biOfficial ? BI_RDG_SOURCE : undefined,
 		});
 
 		// 2. US Non-Farm Payrolls & Unemployment Print (1st Friday of each month)
@@ -132,16 +208,23 @@ export function generateRecurrentEvents(
 				"Monthly labor market telemetry drives Fed dual-mandate policy expectations and Sahm Rule recession triggers.",
 		});
 
-		// 3. US CPI Inflation Print (2nd Wednesday of each month)
-		const usCpiDate = getNthWeekdayOfMonth(y, m, 3, 2);
+		// 3. US CPI Inflation Print (verified BLS schedule with 2nd-Wednesday fallback)
+		const cpiOfficial = US_CPI_RELEASES[y]?.find(
+			(d) => Number(d.slice(0, 2)) === monthNum,
+		);
+		const usCpiDateStr = cpiOfficial
+			? `${y}-${cpiOfficial}`
+			: toIsoDate(getNthWeekdayOfMonth(y, m, 3, 2));
 		events.push({
 			id: `us-cpi-${y}-${monthNum}`,
-			date: toIsoDate(usCpiDate),
+			date: usCpiDateStr,
 			title: "US CPI Inflation Print",
 			market: "US",
 			impact: "Critical",
 			notes:
 				"Headline and core inflation trends dictate Federal Reserve terminal rate trajectory and discount rates. Drives cross-asset volatility in Bitcoin and USD/IDR.",
+			verified: Boolean(cpiOfficial),
+			source: cpiOfficial ? BLS_CPI_SOURCE : undefined,
 		});
 
 		// 4. US Core PCE Price Index (Last Friday of each month)
@@ -156,19 +239,23 @@ export function generateRecurrentEvents(
 				"The Federal Reserve's primary gauge of underlying consumer inflation, setting real interest rate trajectory.",
 		});
 
-		// 3. Crypto Derivatives Monthly / Quarterly Expiry (Last Friday of each month)
+		// 5. Crypto Derivatives Monthly / Quarterly Expiry (exact last Friday 08:00 UTC spec)
 		const cryptoExpiryDate = getLastWeekdayOfMonth(y, m, 5);
+		const cryptoExpiryIso = toIsoDate(cryptoExpiryDate);
 		const isQuarterly = [3, 6, 9, 12].includes(monthNum);
 		events.push({
 			id: `crypto-expiry-${y}-${monthNum}`,
-			date: toIsoDate(cryptoExpiryDate),
+			date: cryptoExpiryIso,
 			title: isQuarterly
 				? "Quarterly Bitcoin & Crypto Mega Expiry"
 				: "Monthly Crypto Derivatives Expiry",
 			market: "Crypto",
 			impact: isQuarterly ? "Critical" : "High",
 			notes:
-				"Deribit and CME options & futures settlement. Post-expiry volatility unwind historically triggers momentum continuation.",
+				"Deribit and CME options & futures settlement (08:00 UTC). Post-expiry volatility unwind historically triggers momentum continuation.",
+			verified: true,
+			source: DERIBIT_EXPIRY_SOURCE,
+			scheduledAt: `${cryptoExpiryIso}T08:00:00Z`,
 		});
 
 		const decision = FOMC_DECISIONS[y]?.find(

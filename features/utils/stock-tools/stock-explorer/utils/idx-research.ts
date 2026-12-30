@@ -77,6 +77,11 @@ export const breadthSchema = z.object({
 	above200: z.number().int().nonnegative(),
 	covered200: z.number().int().nonnegative(),
 	total: z.number().int().nonnegative(),
+	fastBreadth8Pct: z.number().nullable().optional(),
+	slowBreadth200Pct: z.number().nullable().optional(),
+	inPinkZone: z.boolean().optional(),
+	breadthDivergence20dPp: z.number().nullable().optional(),
+	cyclicalVsDefensivePp: z.number().nullable().optional(),
 });
 const swingCandidateSchema = z.object({
 	symbol: z.string(),
@@ -604,6 +609,109 @@ export function evaluateIdxResearch(
 					: "The base meets the contraction check. Await a confirmed breakout.";
 		}
 	}
+	const emaOf = (values: number[], period: number): number[] => {
+		if (!values.length) return [];
+		const k = 2 / (period + 1);
+		const out = [values[0]];
+		for (let i = 1; i < values.length; i++) {
+			out.push(values[i] * k + out[i - 1] * (1 - k));
+		}
+		return out;
+	};
+
+	// Compute rolling 8-EMA (% > SMA50), 20-EMA (% > SMA200), Pink Zone, and cyclical vs defensive spread.
+	const CYCLICAL_SECTORS = new Set([
+		"Energy",
+		"Basic Materials",
+		"Industrials",
+		"Consumer Cyclicals",
+		"Properties & Real Estate",
+		"Financials",
+		"Technology",
+		"Transportation & Logistic",
+	]);
+	const DEFENSIVE_SECTORS = new Set([
+		"Consumer Non-Cyclicals",
+		"Healthcare",
+		"Infrastructures",
+	]);
+	const daily50 = new Array<{ above: number; total: number }>(25)
+		.fill(null as never)
+		.map(() => ({ above: 0, total: 0 }));
+	const daily200 = new Array<{ above: number; total: number }>(25)
+		.fill(null as never)
+		.map(() => ({ above: 0, total: 0 }));
+	for (const stock of universe) {
+		const bars = seriesThrough(
+			rows[stock.symbol] ?? [],
+			sessions,
+			285,
+			session,
+		);
+		for (let offset = 0; offset < 25; offset++) {
+			const end = bars.length - (24 - offset);
+			if (end < 50) continue;
+			const closeBar = bars[end - 1]?.close;
+			if (!closeBar) continue;
+			const avg50 = mean(bars.slice(end - 50, end).map((b) => b.close));
+			daily50[offset].total++;
+			if (closeBar > avg50) daily50[offset].above++;
+			if (end >= 200) {
+				const avg200 = mean(bars.slice(end - 200, end).map((b) => b.close));
+				daily200[offset].total++;
+				if (closeBar > avg200) daily200[offset].above++;
+			}
+		}
+	}
+	const pct50Series = daily50
+		.filter((d) => d.total >= 20)
+		.map((d) => (d.above / d.total) * 100);
+	const pct200Series = daily200
+		.filter((d) => d.total >= 20)
+		.map((d) => (d.above / d.total) * 100);
+	const fastSeries = emaOf(pct50Series, 8);
+	const slowSeries = emaOf(pct200Series, 20);
+	const fastBreadth8Pct = fastSeries.length
+		? Number(fastSeries.at(-1)!.toFixed(1))
+		: null;
+	const slowBreadth200Pct = slowSeries.length
+		? Number(slowSeries.at(-1)!.toFixed(1))
+		: null;
+	const slowSlope5d =
+		slowSeries.length >= 6
+			? slowSeries.at(-1)! - slowSeries[slowSeries.length - 6]
+			: 0;
+	const inPinkZone =
+		fastBreadth8Pct != null &&
+		slowBreadth200Pct != null &&
+		fastBreadth8Pct < slowBreadth200Pct &&
+		slowSlope5d < 0;
+	const breadthDivergence20dPp =
+		pct50Series.length >= 21
+			? Number(
+					(pct50Series.at(-1)! - pct50Series[pct50Series.length - 21]).toFixed(
+						1,
+					),
+				)
+			: null;
+	const cycVals: number[] = [];
+	const defVals: number[] = [];
+	for (const [sectorName, sBreadth] of Object.entries(breadth.sectors)) {
+		if (sBreadth.covered50 < 2) continue;
+		const pctAbove = (sBreadth.above50 / sBreadth.covered50) * 100;
+		if (CYCLICAL_SECTORS.has(sectorName)) cycVals.push(pctAbove);
+		else if (DEFENSIVE_SECTORS.has(sectorName)) defVals.push(pctAbove);
+	}
+	const cyclicalVsDefensivePp =
+		cycVals.length > 0 && defVals.length > 0
+			? Number((mean(cycVals) - mean(defVals)).toFixed(1))
+			: null;
+	breadth.fastBreadth8Pct = fastBreadth8Pct;
+	breadth.slowBreadth200Pct = slowBreadth200Pct;
+	breadth.inPinkZone = inPinkZone;
+	breadth.breadthDivergence20dPp = breadthDivergence20dPp;
+	breadth.cyclicalVsDefensivePp = cyclicalVsDefensivePp;
+
 	return { session, version: IDX_RESEARCH_VERSION, results, breadth };
 }
 

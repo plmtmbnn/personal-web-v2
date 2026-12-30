@@ -54,4 +54,70 @@ describe("InvestmentCompassView", () => {
 		await waitFor(() => expect(queryByRole("alert")).toBeNull());
 		expect(refreshInvestmentCompass).toHaveBeenCalledTimes(2);
 	});
+
+	it("surfaces degraded sources first, filters to issues with readable labels, and refreshes from inside the dialog", async () => {
+		const partialData: InvestmentCompassData = {
+			...data,
+			sources: {
+				quotes: {
+					ok: true,
+					status: "current",
+					label: "Global Quotes",
+					evidence: {
+						SPX: {
+							provider: "cnbc",
+							origin: "live",
+							status: "current",
+							asOf: "2026-11-18T12:00:00Z",
+							retrievedAt: "2026-11-18T12:00:00Z",
+						},
+					},
+				},
+				fred: {
+					ok: true,
+					stale: true,
+					status: "partial",
+					label: "FRED Macro",
+					evidence: {
+						DGS10: {
+							provider: "FRED",
+							origin: "live",
+							status: "current",
+							asOf: "2026-11-18T00:00:00Z",
+							retrievedAt: "2026-11-18T12:00:00Z",
+						},
+						BAMLH0A0HYM2: {
+							provider: "FRED",
+							origin: "unknown",
+							status: "missing",
+							reason: "FRED HTTP 429",
+							asOf: null,
+							retrievedAt: null,
+						},
+					},
+				},
+			},
+		};
+		vi.mocked(refreshInvestmentCompass).mockResolvedValueOnce(partialData);
+
+		const { getByRole, getByText, queryByText } = render(
+			<InvestmentCompassView initialData={partialData} />,
+		);
+
+		fireEvent.click(getByRole("button", { name: /Sources: Partial \(1\)/ }));
+		expect(getByRole("dialog", { name: "Data sources" })).toBeDefined();
+		expect(
+			getByText("1 of 2 feed groups current, 1 needing attention."),
+		).toBeDefined();
+
+		fireEvent.click(getByRole("button", { name: "Issues (1)" }));
+		expect(getByText("US High Yield Credit Spread")).toBeDefined();
+		expect(getByText("FRED HTTP 429")).toBeDefined();
+		expect(queryByText("Global Quotes")).toBeNull();
+
+		fireEvent.click(getByRole("button", { name: "Refresh" }));
+		await waitFor(() =>
+			expect(refreshInvestmentCompass).toHaveBeenCalledTimes(1),
+		);
+	});
 });

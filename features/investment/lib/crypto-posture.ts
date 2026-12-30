@@ -44,14 +44,16 @@ export function getCryptoPosture(
 		btcDominancePct != null && btcDominancePct > altcoinBtcDominanceMax;
 
 	return {
-		modelVersion: output.modelVersion ?? "5.3.0",
+		modelVersion: output.modelVersion ?? "6.0.0",
 		state: effectiveState,
 		stateLabel: STATE_LABELS[effectiveState] ?? "Selective",
 		score: regime.score,
 		headline: regime.headline,
 		isTradingLocked: mandate?.isTradingLocked ?? true,
-		riskPerTradePct: mandate?.maxRiskPerTradePct ?? 0,
-		maxExposurePct: mandate?.maxPortfolioExposurePct ?? 0,
+		riskPerTradePct:
+			mandate?.effectiveRiskPerTradePct ?? mandate?.maxRiskPerTradePct ?? 0,
+		maxExposurePct:
+			mandate?.postedExposureTargetPct ?? mandate?.maxPortfolioExposurePct ?? 0,
 		btcDominancePct,
 		altcoinBtcDominanceMax,
 		isAltcoinGateClosed,

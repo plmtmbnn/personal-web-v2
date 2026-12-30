@@ -115,7 +115,10 @@ it("uses the published December FOMC date and excludes estimated recurrence aler
 	expect(decision.scheduledAt).toBe("2026-12-09T19:00:00Z");
 	expect(decision.source).toContain("federalreserve.gov");
 	const alerts = getCriticalPreAlerts(events, new Date("2026-12-07T12:00:00Z"));
-	expect(alerts.map((alert) => alert.event.id)).toEqual([decision.id]);
+	expect(alerts.map((alert) => alert.event.id)).toEqual([
+		decision.id,
+		"us-cpi-2026-12",
+	]);
 	expect(
 		getCriticalPreAlerts(
 			events.filter((event) => !event.verified),

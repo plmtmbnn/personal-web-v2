@@ -13,6 +13,8 @@ import {
 	sma,
 	trailingHigh,
 } from "../indicators";
+import { resolvePolicyTransition } from "@/services/market-data/indonesia-macro";
+import { analyzeMarketStructure } from "../market-structure";
 
 function scoreIndexTrend(
 	price: number,
@@ -242,6 +244,40 @@ export function scoreIhsg(
 				: breadthScore <= 40
 					? "bearish"
 					: "neutral";
+		let adjBreadthScore = breadthScore;
+		const hasFullResearchBreadth =
+			idxBreadth != null && idxBreadth.covered50 >= 30;
+		const effectiveBreadthWeight = hasFullResearchBreadth
+			? wBreadth
+			: sectorPerf.length >= 3
+				? Math.min(wBreadth, 14)
+				: 7;
+		if (idxBreadth?.inPinkZone) {
+			adjBreadthScore = Math.max(10, adjBreadthScore - 15);
+			contextFlags.push("IDX Breadth Pink Zone (8-EMA < 200-EMA declining)");
+		}
+		if (idxBreadth?.cyclicalVsDefensivePp != null) {
+			if (idxBreadth.cyclicalVsDefensivePp >= 10) {
+				adjBreadthScore = Math.min(92, adjBreadthScore + 8);
+				contextFlags.push(
+					`Cyclical Leadership (+${idxBreadth.cyclicalVsDefensivePp.toFixed(1)} pp vs Defensives)`,
+				);
+			} else if (idxBreadth.cyclicalVsDefensivePp <= -10) {
+				adjBreadthScore = Math.max(10, adjBreadthScore - 10);
+				contextFlags.push(
+					`Defensive Rotation (${idxBreadth.cyclicalVsDefensivePp.toFixed(1)} pp Cyclicals vs Defensives)`,
+				);
+			}
+		}
+		const idxSummary = data.markets.idxIndexSummary;
+		if (idxSummary?.lq45ChangePct != null && ihsgQuote?.changePct != null) {
+			const lqGap = idxSummary.lq45ChangePct - ihsgQuote.changePct;
+			if (Math.abs(lqGap) >= 0.75) {
+				contextFlags.push(
+					`LQ45 vs IHSG ${lqGap >= 0 ? "+" : ""}${lqGap.toFixed(2)} pp (${lqGap > 0 ? "Blue-chip led" : "Narrow/conglomerate led"})`,
+				);
+			}
+		}
 		const valueParts = [
 			bankPerf.length >= 2
 				? `Big-4 Banks ${banksAbove}/${bankPerf.length}`
@@ -250,22 +286,33 @@ export function scoreIhsg(
 				? `Sectors ${sectorsAbove}/${sectorPerf.length}`
 				: null,
 			idxBreadthPct != null ? `IDX ${idxBreadthPct}% > 50D` : null,
+			idxBreadth?.fastBreadth8Pct != null
+				? `8-EMA ${idxBreadth.fastBreadth8Pct.toFixed(0)}%`
+				: null,
 			liqBreadth != null ? `${liqBreadth}% Adv` : null,
 		].filter(Boolean);
 
 		factors.push({
 			key: "ihsg_breadth",
-			label: "Big-4 Bank & Sector Breadth",
+			label: hasFullResearchBreadth
+				? "IDX Breadth & Sector Cycle"
+				: "Big-4 Bank & Sector Breadth (Partial)",
 			valueStr: valueParts.join(" | "),
-			score: breadthScore,
-			weight: wBreadth,
-			direction: dir,
-			note:
-				dir === "bullish"
-					? "Banks and broader sectors are participating together, supporting the move."
-					: dir === "bearish"
-						? "Big-4 banks or wider sectors lag their 50-day averages, leaving index moves fragile."
-						: "Leadership is split across banks and sectors, favoring rotation over broad beta.",
+			score: adjBreadthScore,
+			weight: effectiveBreadthWeight,
+			direction:
+				adjBreadthScore >= 60
+					? "bullish"
+					: adjBreadthScore <= 40
+						? "bearish"
+						: dir,
+			note: hasFullResearchBreadth
+				? adjBreadthScore >= 60
+					? "Broad universe participation and cyclical leadership support index swings."
+					: adjBreadthScore <= 40
+						? "Weak breadth or Pink Zone pressure leaves index moves vulnerable to fade."
+						: "Leadership is split across banks and sectors, favoring rotation over broad beta."
+				: "Full 260-session universe breadth is unavailable, so bank-only breadth carries capped weight.",
 		});
 	}
 
@@ -409,24 +456,13 @@ export function scoreIhsg(
 
 	if (biRateSeries && biRateSeries.length > 0) {
 		const latestBi = biRateSeries[biRateSeries.length - 1];
-		const priorDistinct = [...biRateSeries]
-			.reverse()
-			.find((row) => row.value !== latestBi.value);
 		const rate = latestBi.value;
 		const realBiRate = latestIdCpi != null ? rate - latestIdCpi : null;
 		const policySpread = latestFedFunds != null ? rate - latestFedFunds : null;
-		const refMs = Date.parse(data.fetchedAt);
-		const changeAgeDays =
-			priorDistinct && Number.isFinite(refMs)
-				? (refMs - Date.parse(latestBi.date)) / 86_400_000
-				: Infinity;
-		const recentChange =
-			priorDistinct != null &&
-			Number.isFinite(changeAgeDays) &&
-			changeAgeDays >= 0 &&
-			changeAgeDays <= 90;
-		const isCutting = recentChange && rate < priorDistinct.value;
-		const isHiking = recentChange && rate > priorDistinct.value;
+		const transition = resolvePolicyTransition(biRateSeries, data.fetchedAt);
+		const recentChange = transition.ageDays != null && transition.ageDays <= 90;
+		const isCutting = recentChange && transition.direction === "cutting";
+		const isHiking = recentChange && transition.direction === "hiking";
 
 		let score = linearRamp(
 			rate,
@@ -516,6 +552,58 @@ export function scoreIhsg(
 		});
 	}
 
+	// Session-matched 5D EIDO excess premium decomposition: EIDO_adj - (JKSE - USDIDR)
+	const eidoPts5 = eidoHistory.slice(-6);
+	const jksePts5 = ihsgHistory.slice(-6);
+	const fxPts5 = usdIdrHistory.slice(-6);
+	if (eidoPts5.length >= 6 && jksePts5.length >= 6 && fxPts5.length >= 6) {
+		const eidoBase = eidoPts5[0].adjC ?? eidoPts5[0].c;
+		const eidoLast = eidoPts5.at(-1)!.adjC ?? eidoPts5.at(-1)!.c;
+		const eidoRet = eidoBase > 0 ? ((eidoLast - eidoBase) / eidoBase) * 100 : 0;
+		const jkseRet =
+			jksePts5[0].c > 0
+				? ((jksePts5.at(-1)!.c - jksePts5[0].c) / jksePts5[0].c) * 100
+				: 0;
+		const fxRet =
+			fxPts5[0].c > 0
+				? ((fxPts5.at(-1)!.c - fxPts5[0].c) / fxPts5[0].c) * 100
+				: 0;
+		const eidoExcess5d = eidoRet - (jkseRet - fxRet);
+		if (eidoExcess5d >= 1.5) {
+			contextFlags.push(
+				`EIDO Offshore Premium (+${eidoExcess5d.toFixed(1)}% 5D excess vs FX-adjusted IHSG)`,
+			);
+		} else if (eidoExcess5d <= -1.5) {
+			contextFlags.push(
+				`EIDO Offshore Discount (${eidoExcess5d.toFixed(1)}% 5D excess vs FX-adjusted IHSG)`,
+			);
+		}
+	}
+
+	// O'Neil market structure on ^JKSE (official composite volume if present, else EIDO proxy)
+	const idxVolPoints = ihsgHistory.some(
+		(p) => typeof p.v === "number" && p.v > 0,
+	)
+		? ihsgHistory.map((p, i) =>
+				i === ihsgHistory.length - 1 &&
+				data.markets.idxIndexSummary?.compositeVolume
+					? { ...p, v: data.markets.idxIndexSummary.compositeVolume }
+					: p,
+			)
+		: [];
+	const marketStructure =
+		analyzeMarketStructure(idxVolPoints, {
+			volumeProxy: data.markets.idxIndexSummary?.compositeVolume
+				? "index"
+				: "yahoo",
+		}) ??
+		analyzeMarketStructure(eidoHistory, {
+			volumeProxy: "eido",
+		});
+	if (marketStructure && marketStructure.state !== "confirmed_uptrend") {
+		contextFlags.push(`IDX Structure: ${marketStructure.note}`);
+	}
+
 	// Compute Weighted Composite
 	const totalWeight = 100;
 	const availableWeight = factors.reduce((sum, f) => sum + f.weight, 0);
@@ -539,6 +627,7 @@ export function scoreIhsg(
 		thresholds,
 		priorState,
 	);
+	const rawState = determineState(compositeScore, coverage, thresholds).state;
 
 	const IHSG_DRIVER_NAMES: Record<
 		string,
@@ -634,14 +723,13 @@ export function scoreIhsg(
 		};
 	}
 
-	// Dual-Axis: Trend Gate vs Pure 52W Drawdown Discount Zone
+	// Orthogonal Dual-Axis: pure price/breadth/flow trend vs extension & yield valuation
 	const trendFactorKeys = [
 		"ihsg_trend",
 		"ihsg_breadth",
 		"ihsg_foreign_flow",
 		"usdidr_trend",
 		"bi_carry",
-		"global_liquidity_carry",
 	];
 	const trendFactors = factors.filter((f) => trendFactorKeys.includes(f.key));
 	const trendWeight = trendFactors.reduce((sum, f) => sum + f.weight, 0);
@@ -665,18 +753,53 @@ export function scoreIhsg(
 		Math.max(ihsgQuote?.high52w ?? 0, historyHigh52w ?? 0, ihsgPrice ?? 0) ||
 		null;
 	const dd = drawdownFromHigh(ihsgPrice, effectiveHigh52w);
+	const sma200Idx = sma(ihsgHistory, 200);
+	const sma50Idx = sma(ihsgHistory, 50);
+	const extension200dPct =
+		ihsgPrice != null && sma200Idx != null && sma200Idx > 0
+			? ((ihsgPrice - sma200Idx) / sma200Idx) * 100
+			: null;
+	const atr14Idx =
+		ihsgHistory.length >= 15
+			? ihsgHistory.slice(-14).reduce((sum, b, idx, arr) => {
+					const prev =
+						idx === 0 ? ihsgHistory[ihsgHistory.length - 15].c : arr[idx - 1].c;
+					const hi = b.h ?? Math.max(b.c, prev);
+					const lo = b.l ?? Math.min(b.c, prev);
+					return (
+						sum + Math.max(hi - lo, Math.abs(hi - prev), Math.abs(lo - prev))
+					);
+				}, 0) / 14
+			: null;
+	const atrMultiple50d =
+		ihsgPrice != null && sma50Idx != null && atr14Idx != null && atr14Idx > 0
+			? (ihsgPrice - sma50Idx) / atr14Idx
+			: null;
+
 	let valuationState: "accumulation" | "fair" | "distribution" | "neutral" =
 		"neutral";
 	let valuationScore = 50;
 
-	if (dd != null) {
-		valuationScore = Math.round(linearRamp(-dd, 0, 35, 25, 90));
-		if (dd <= -thresholds.ihsg.bearDrawdownPct) {
+	if (dd != null || extension200dPct != null) {
+		const ddScore = dd != null ? linearRamp(-dd, 0, 40, 25, 90) : 50;
+		const extScore =
+			extension200dPct != null
+				? linearRamp(extension200dPct, -12, 90, 20, 15)
+				: 50;
+		valuationScore = Math.round(ddScore * 0.55 + extScore * 0.45);
+		const isOverextended =
+			(extension200dPct != null && extension200dPct >= 18) ||
+			(atrMultiple50d != null && atrMultiple50d >= 4.5) ||
+			(marketStructure != null && marketStructure.effectiveDistCount >= 5);
+		if (
+			(dd != null && dd <= -thresholds.ihsg.bearDrawdownPct) ||
+			(extension200dPct != null && extension200dPct <= -5)
+		) {
 			valuationState = "accumulation";
-		} else if (dd <= -thresholds.ihsg.correctionDrawdownPct) {
-			valuationState = "fair";
-		} else if (dd >= -2.5 && trendScore >= 75) {
+		} else if (isOverextended) {
 			valuationState = "distribution";
+		} else {
+			valuationState = "fair";
 		}
 	}
 
@@ -694,6 +817,7 @@ export function scoreIhsg(
 		title: "IHSG Market Regime",
 		marketName: "Indonesian Equities (IDX)",
 		state,
+		rawState,
 		score: compositeScore,
 		coverage,
 		headline,
@@ -703,13 +827,21 @@ export function scoreIhsg(
 		factors,
 		contextFlags,
 		asymmetryZone,
+		marketStructure,
+		transmissionChain: [
+			"BI carry & USD/IDR",
+			"Foreign flow & IDX breadth",
+			marketStructure
+				? `IDX structure (${marketStructure.state.replace(/_/g, " ")})`
+				: "IHSG swing budget",
+		],
 		dualAxis: {
 			trendState,
 			valuationState,
 			trendScore,
 			valuationScore,
-			valuationAvailable: dd != null,
-			valuationLabel: "52W drawdown band",
+			valuationAvailable: dd != null || extension200dPct != null,
+			valuationLabel: "Extension & drawdown band",
 		},
 	};
 }

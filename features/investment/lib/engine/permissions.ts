@@ -1,4 +1,5 @@
 import type {
+	EmpiricalFollowThrough,
 	MarketRegimeScore,
 	PermissionsMatrixData,
 	MarketPermissions,
@@ -26,6 +27,18 @@ function applyTradingPolicy(
 		state === "risk_on"
 	)
 		state = "selective";
+
+	// O'Neil market structure cap (distribution / correction overlays)
+	const structState = regime.marketStructure?.state;
+	if (
+		structState === "market_in_correction" &&
+		(state === "risk_on" || state === "selective")
+	) {
+		state = "defensive";
+	} else if (structState === "uptrend_under_pressure" && state === "risk_on") {
+		state = "selective";
+	}
+
 	if (
 		regime.id === "crypto" &&
 		(state === "risk_on" || state === "selective") &&
@@ -54,8 +67,12 @@ function applyTradingPolicy(
 			global.state === "stress"
 				? "Global liquidity stress blocks new swing entries. Exits and risk reduction remain available."
 				: active
-					? "The trend gate permits eligible setups. Confirm the stock or coin passes its own entry checks."
-					: "Trend or data limits block new swing entries. Exits and risk reduction remain available.",
+					? structState === "uptrend_under_pressure"
+						? "Market structure is under distribution pressure. Trade selective A+ setups with smaller size."
+						: "The trend gate permits eligible setups. Confirm the stock or coin passes its own entry checks."
+					: structState === "market_in_correction"
+						? "Market structure is in correction. Wait for a confirmed Follow-Through Day before resuming swings."
+						: "Trend or data limits block new swing entries. Exits and risk reduction remain available.",
 	};
 	permissions.scalp = {
 		...permissions.swing,
@@ -75,6 +92,31 @@ function applyTradingPolicy(
 	return state;
 }
 
+function buildBasePermissions(
+	state: RegimeState,
+	label: string,
+	reason: string,
+): MarketPermissions {
+	const mandate = getSizingMandate(state);
+	return {
+		scalp: { status: "not_allowed", label: "Pending policy", reason: "" },
+		swing: { status: "not_allowed", label: "Pending policy", reason: "" },
+		dca: {
+			status:
+				state === "risk_on" || state === "selective"
+					? "allowed"
+					: state === "defensive" || state === "insufficient"
+						? "selective"
+						: "paused",
+			label,
+			reason,
+		},
+		maxExposure: `${mandate.maxPortfolioExposurePct}% of total investable equity`,
+		riskPerTrade: `${mandate.maxRiskPerTradePct}% of the allocated trading bucket`,
+		mandate,
+	};
+}
+
 export function derivePermissions(
 	globalRegime: MarketRegimeScore,
 	ihsgRegime: MarketRegimeScore,
@@ -83,12 +125,28 @@ export function derivePermissions(
 	options?: {
 		ihsgRealizedVol?: number | null;
 		btcRealizedVol?: number | null;
+		portfolioAnnualizedVolPct?: number | null;
 		btcDominance?: number | null;
 		adjustedBtcDominance?: number | null;
 		btcAbove200Ma?: boolean;
 		ethBtcAbove50Ma?: boolean | null;
 		ihsgDrawdownPct?: number | null;
 		imminentCriticalEvents?: CriticalPreAlert[];
+		idxReplayStats?: {
+			sampleSize: number;
+			winRatePct: number;
+			expectancyR: number;
+		} | null;
+		cryptoReplayStats?: {
+			sampleSize: number;
+			winRatePct: number;
+			expectancyR: number;
+		} | null;
+		priorPostedTargets?: {
+			ihsg?: number;
+			crypto?: number;
+			altcoins?: number;
+		};
 		correlation30d?: {
 			ihsgBtc: number | null;
 			btcSpx: number | null;
@@ -118,12 +176,11 @@ export function derivePermissions(
 		);
 	}
 
-	// 1. IHSG Permissions
+	// 1. IHSG Permissions (single authoritative path via applyTradingPolicy)
 	let ihsgEffectiveState = ihsgRegime.state;
 	if (globalStressActive && ihsgEffectiveState === "risk_on") {
 		ihsgEffectiveState = "selective";
 	}
-
 	const isIhsgVolExpanded =
 		options?.ihsgRealizedVol != null &&
 		options.ihsgRealizedVol > thresholds.ihsg.downsideVolCapPct;
@@ -134,134 +191,24 @@ export function derivePermissions(
 		);
 	}
 
-	let ihsgPerms: MarketPermissions;
-	const ihsgMandate = getSizingMandate(ihsgEffectiveState);
-
-	switch (ihsgEffectiveState) {
-		case "risk_on":
-			ihsgPerms = {
-				scalp: {
-					status: "allowed",
-					label: "Allowed",
-					reason:
-						"Favorable volatility and trend structure allow active intraday setups.",
-				},
-				swing: {
-					status: "allowed",
-					label: "Allowed",
-					reason:
-						"Strong upward momentum above 50D and 200D MA; ride leaders with trailing stops.",
-				},
-				dca: {
-					status: "allowed",
-					label: "Normal Pace",
-					reason: "Accumulate core blue-chip tranches on regular schedule.",
-				},
-				maxExposure:
-					"15% Tactical Swing Cap (100% Active) | 45% Core Compounding",
-				riskPerTrade: "Risk max 1.0% per setup",
-				mandate: ihsgMandate,
-			};
-			break;
-
-		case "selective":
-			ihsgPerms = {
-				scalp: {
-					status: "selective",
-					label: "Selective",
-					reason: "Sideways chop risk. Scalp only high-volume liquid leaders.",
-				},
-				swing: {
-					status: "selective",
-					label: "Selective",
-					reason:
-						"A+ setups only above 200D MA. Reduce sizing to 0.5% risk per trade.",
-				},
-				dca: {
-					status: "allowed",
-					label: "Normal Pace",
-					reason: "Continue scheduled blue-chip DCA near key support levels.",
-				},
-				maxExposure:
-					"10% Tactical Swing Cap (Selective) | 45% Core Compounding",
-				riskPerTrade: "Risk max 0.5% per setup",
-				mandate: ihsgMandate,
-			};
-			break;
-
-		case "defensive":
-			ihsgPerms = {
-				scalp: {
-					status: "not_allowed",
-					label: "Not Allowed",
-					reason: "High chop and downside risk. Do not attempt intraday longs.",
-				},
-				swing: {
-					status: "not_allowed",
-					label: "Not Allowed",
-					reason:
-						"Downtrend or Rupiah pressure. Close active swings; zero new trade entries.",
-				},
-				dca: {
-					status: "selective",
-					label: "Slow (Half Pace)",
-					reason:
-						"Halve monthly DCA pace to preserve dry powder in SBN / cash.",
-				},
-				maxExposure: "0% Tactical Swings (Closed) | 55%+ Safe Preservation",
-				riskPerTrade: "0% (Trading Closed)",
-				mandate: ihsgMandate,
-			};
-			break;
-
-		case "insufficient":
-			ihsgPerms = {
-				scalp: {
-					status: "not_allowed",
-					label: "Data Degraded",
-					reason: "Data telemetry incomplete. Pause active trade entries.",
-				},
-				swing: {
-					status: "not_allowed",
-					label: "Data Degraded",
-					reason: "Coverage below verification threshold. Stand aside.",
-				},
-				dca: {
-					status: "selective",
-					label: "Scheduled Only",
-					reason: "Maintain pre-existing automated DCA schedules.",
-				},
-				maxExposure: "0% Active Risk (Data Offline)",
-				riskPerTrade: "0% (Data Offline)",
-				mandate: ihsgMandate,
-			};
-			break;
-
-		default:
-			ihsgPerms = {
-				scalp: {
-					status: "not_allowed",
-					label: "Not Allowed",
-					reason: "Systemic volatility and severe selling pressure.",
-				},
-				swing: {
-					status: "not_allowed",
-					label: "Not Allowed",
-					reason:
-						"Severe breakdown. Standing aside is mandatory. Cash is an active position.",
-				},
-				dca: {
-					status: "paused",
-					label: "Tranche Plan Only",
-					reason:
-						"Pause market orders. Deploy only predetermined tranches on multi-year support.",
-				},
-				maxExposure: "Trading Bucket Frozen (0% active risk)",
-				riskPerTrade: "0% (Trading Frozen)",
-				mandate: ihsgMandate,
-			};
-			break;
-	}
+	const ihsgPerms = buildBasePermissions(
+		ihsgEffectiveState,
+		ihsgEffectiveState === "risk_on" || ihsgEffectiveState === "selective"
+			? "Normal Pace"
+			: ihsgEffectiveState === "defensive"
+				? "Slow (Half Pace)"
+				: ihsgEffectiveState === "insufficient"
+					? "Scheduled Only"
+					: "Tranche Plan Only",
+		ihsgEffectiveState === "risk_on" || ihsgEffectiveState === "selective"
+			? "Continue scheduled blue-chip DCA near key support levels."
+			: ihsgEffectiveState === "defensive"
+				? "Halve monthly DCA pace to preserve dry powder in SBN / cash."
+				: ihsgEffectiveState === "insufficient"
+					? "Maintain pre-existing automated DCA schedules."
+					: "Pause market orders. Deploy only predetermined tranches on multi-year support.",
+	);
+	const ihsgMandate = ihsgPerms.mandate!;
 
 	const ihsgValState = ihsgRegime.dualAxis?.valuationState;
 	if (ihsgValState === "distribution") {
@@ -271,7 +218,7 @@ export function derivePermissions(
 		) {
 			ihsgPerms.dca.label = "Value Caution (Trim Highs)";
 			ihsgPerms.dca.reason =
-				"Valuation stretched near 52W highs (Distribution Zone). Slow fresh market DCA and rotate partial swing profits into SBN/cash.";
+				"Valuation stretched (Distribution Zone). Slow fresh market DCA and rotate partial swing profits into SBN/cash.";
 		}
 	} else if (ihsgValState === "accumulation") {
 		if (ihsgEffectiveState === "stress") {
@@ -303,14 +250,18 @@ export function derivePermissions(
 		};
 		ihsgMandate.dcaPace = "tranche_only";
 	}
-	applyTradingPolicy(ihsgPerms, ihsgRegime, globalRegime, isIhsgVolExpanded);
+	ihsgEffectiveState = applyTradingPolicy(
+		ihsgPerms,
+		ihsgRegime,
+		globalRegime,
+		isIhsgVolExpanded,
+	);
 
 	// 2. Crypto (BTC / ETH Majors) Permissions
 	let cryptoEffectiveState = cryptoRegime.state;
 	if (globalStressActive && cryptoEffectiveState === "risk_on") {
 		cryptoEffectiveState = "selective";
 	}
-
 	const isBtcVolExpanded =
 		options?.btcRealizedVol != null &&
 		options.btcRealizedVol > thresholds.crypto.downsideVolCapPct;
@@ -321,130 +272,23 @@ export function derivePermissions(
 		);
 	}
 
-	let cryptoPerms: MarketPermissions;
-	const cryptoMandate = getSizingMandate(cryptoEffectiveState);
-
-	switch (cryptoEffectiveState) {
-		case "risk_on":
-			cryptoPerms = {
-				scalp: {
-					status: "allowed",
-					label: "Allowed (Spot)",
-					reason: "High volume and clear directional trend. Spot trading only.",
-				},
-				swing: {
-					status: "allowed",
-					label: "Allowed",
-					reason:
-						"BTC/ETH trending above 200D MA with stablecoin inflows. Trail stops.",
-				},
-				dca: {
-					status: "allowed",
-					label: "Normal Pace",
-					reason: "Regular DCA into BTC/ETH cold storage.",
-				},
-				maxExposure: "15% Swing Allocation | 45% Core Wealth Allocation",
-				riskPerTrade: "Risk max 1.0% per setup (Spot only)",
-				mandate: cryptoMandate,
-			};
-			break;
-
-		case "selective":
-			cryptoPerms = {
-				scalp: {
-					status: "not_allowed",
-					label: "Not Advised",
-					reason:
-						"Range chop and sudden leverage flushes. High risk of getting chopped out.",
-				},
-				swing: {
-					status: "selective",
-					label: "Selective (Spot Only)",
-					reason:
-						"Spot swing setups on BTC/ETH retests of 50D MA. Zero leverage.",
-				},
-				dca: {
-					status: "allowed",
-					label: "Normal Pace",
-					reason: "Disciplined accumulation near range support.",
-				},
-				maxExposure: "10% Swing Allocation (Selective) | Hold Stablecoins",
-				riskPerTrade: "Risk max 0.5% per setup (Strict stop)",
-				mandate: cryptoMandate,
-			};
-			break;
-
-		case "defensive":
-			cryptoPerms = {
-				scalp: {
-					status: "not_allowed",
-					label: "Not Allowed",
-					reason: "Macro liquidity tightening or BTC losing 200D MA.",
-				},
-				swing: {
-					status: "not_allowed",
-					label: "Not Allowed",
-					reason:
-						"Zero active swing longs. Move dry powder to stablecoins / cash.",
-				},
-				dca: {
-					status: "selective",
-					label: "Slow (Half Pace)",
-					reason: "Accumulate Bitcoin spot only at 50% normal pace.",
-				},
-				maxExposure: "0% Tactical Swings | Hold Stablecoins",
-				riskPerTrade: "0% (Spot DCA only at deep cycle)",
-				mandate: cryptoMandate,
-			};
-			break;
-
-		case "insufficient":
-			cryptoPerms = {
-				scalp: {
-					status: "not_allowed",
-					label: "Data Degraded",
-					reason: "Crypto flow telemetry incomplete.",
-				},
-				swing: {
-					status: "not_allowed",
-					label: "Data Degraded",
-					reason: "Incomplete on-chain coverage. Stand aside.",
-				},
-				dca: {
-					status: "selective",
-					label: "Scheduled Only",
-					reason: "Scheduled cold-storage spot DCA continues.",
-				},
-				maxExposure: "0% Active Risk (Data Offline)",
-				riskPerTrade: "0% (Data Offline)",
-				mandate: cryptoMandate,
-			};
-			break;
-
-		default:
-			cryptoPerms = {
-				scalp: {
-					status: "not_allowed",
-					label: "Not Allowed",
-					reason: "Cascading liquidation phase.",
-				},
-				swing: {
-					status: "not_allowed",
-					label: "Not Allowed",
-					reason: "Do not attempt to catch falling knives.",
-				},
-				dca: {
-					status: "paused",
-					label: "Tranche Plan Only",
-					reason:
-						"Spot accumulation restricted to 200-week MA deep value zones.",
-				},
-				maxExposure: "Trading Frozen: Maximum Stablecoin Defense",
-				riskPerTrade: "0% (Trading Frozen)",
-				mandate: cryptoMandate,
-			};
-			break;
-	}
+	const cryptoPerms = buildBasePermissions(
+		cryptoEffectiveState,
+		cryptoEffectiveState === "risk_on" || cryptoEffectiveState === "selective"
+			? "Normal Pace"
+			: cryptoEffectiveState === "defensive"
+				? "Slow (Half Pace)"
+				: cryptoEffectiveState === "insufficient"
+					? "Scheduled Only"
+					: "Tranche Plan Only",
+		cryptoEffectiveState === "risk_on" || cryptoEffectiveState === "selective"
+			? "Regular spot accumulation into BTC/ETH cold storage."
+			: cryptoEffectiveState === "defensive"
+				? "Accumulate Bitcoin spot only at 50% normal pace."
+				: cryptoEffectiveState === "insufficient"
+					? "Scheduled cold-storage spot DCA continues."
+					: "Spot accumulation restricted to 200-week MA deep value zones.",
+	);
 
 	const cryptoValState = cryptoRegime.dualAxis?.valuationState;
 	if (cryptoValState === "distribution") {
@@ -776,34 +620,112 @@ export function derivePermissions(
 		(pa) => pa.urgency === "imminent",
 	);
 
-	// Continuous inverse-volatility risk scaling + H-0/H-1 verified critical catalyst haircut
+	// Multiplicative sizing: weekly covariance vol, empirical s5_20 follow-through, and H-0/H-1 catalyst haircut.
 	const applyEffectiveRisk = (
 		perms: MarketPermissions,
 		realizedVol: number | null | undefined,
 		volCap: number,
 		label: string,
+		replay?: {
+			sampleSize: number;
+			winRatePct: number;
+			expectancyR: number;
+		} | null,
+		priorPosted?: number,
 	) => {
 		const mandate = perms.mandate;
-		if (
-			!mandate ||
-			mandate.isTradingLocked ||
-			mandate.maxRiskPerTradePct <= 0
-		) {
+		if (!mandate) return;
+		mandate.portfolioAnnualizedVolPct =
+			options?.portfolioAnnualizedVolPct ?? null;
+		mandate.maxConcurrentPositions = mandate.isTradingLocked
+			? 0
+			: mandate.state === "risk_on"
+				? 6
+				: mandate.state === "selective"
+					? 3
+					: 2;
+		const rawCap = mandate.maxPortfolioExposurePct;
+		mandate.postedExposureTargetPct =
+			priorPosted != null && Math.abs(rawCap - priorPosted) < 10
+				? priorPosted
+				: rawCap;
+
+		if (mandate.isTradingLocked || mandate.maxRiskPerTradePct <= 0) {
+			mandate.effectiveRiskPerTradePct = 0;
 			return;
 		}
 		let eff = mandate.maxRiskPerTradePct;
-		if (realizedVol != null && realizedVol > volCap * 0.75) {
-			const scalar = Math.min(1, volCap / realizedVol);
-			eff = Math.max(0.25, Math.floor(eff * scalar * 20) / 20);
+		let volMultiplier = 1;
+		if (
+			options?.portfolioAnnualizedVolPct != null &&
+			options.portfolioAnnualizedVolPct > volCap * 0.9
+		) {
+			volMultiplier = Math.max(
+				0.35,
+				Math.min(1, volCap / options.portfolioAnnualizedVolPct),
+			);
+		} else if (realizedVol != null && realizedVol > volCap * 0.75) {
+			volMultiplier = Math.max(0.35, Math.min(1, volCap / realizedVol));
 		}
+		mandate.volMultiplier = Number(volMultiplier.toFixed(2));
+		eff = eff * volMultiplier;
+
+		let followThrough: EmpiricalFollowThrough = {
+			active: false,
+			winRatePct: replay?.winRatePct ?? 0,
+			expectancyR: replay?.expectancyR ?? 0,
+			sampleSize: replay?.sampleSize ?? 0,
+			multiplier: 1,
+		};
+		if (
+			replay &&
+			replay.sampleSize >= 30 &&
+			(replay.winRatePct < 50 || replay.expectancyR <= 0)
+		) {
+			followThrough = {
+				active: true,
+				winRatePct: replay.winRatePct,
+				expectancyR: replay.expectancyR,
+				sampleSize: replay.sampleSize,
+				multiplier: 0.5,
+			};
+			if (perms.swing.status === "allowed") {
+				perms.swing.status = "selective";
+				perms.swing.label = "Selective (s5_20 gate)";
+			}
+			summaryNotes.push(
+				`${label}: empirical replay gate (${replay.winRatePct.toFixed(0)}% win rate, ${replay.expectancyR.toFixed(2)}R across ${replay.sampleSize} trades) cuts swing risk by 50%.`,
+			);
+		} else if (
+			replay &&
+			replay.sampleSize >= 20 &&
+			(replay.winRatePct < 45 || replay.expectancyR < -0.1)
+		) {
+			followThrough = {
+				active: true,
+				winRatePct: replay.winRatePct,
+				expectancyR: replay.expectancyR,
+				sampleSize: replay.sampleSize,
+				multiplier: 0.75,
+			};
+		}
+		mandate.empiricalFollowThrough = followThrough;
+		eff = eff * followThrough.multiplier;
+
 		if (imminentEvents.length > 0 && eff > 0.5) {
 			eff = Math.min(eff, 0.5);
 			mandate.eventRiskHaircut = true;
 			summaryNotes.push(
-				`${label}: imminent verified catalyst (${imminentEvents[0].badgeText}) caps swing risk at ${eff}%.`,
+				`${label}: imminent verified catalyst (${imminentEvents[0].badgeText}) caps swing risk at ${eff.toFixed(2)}%.`,
 			);
 		}
-		mandate.effectiveRiskPerTradePct = Number(eff.toFixed(2));
+		const rounded = Math.max(0.2, Math.floor(eff * 20) / 20);
+		mandate.effectiveRiskPerTradePct = Number(rounded.toFixed(2));
+		perms.riskPerTrade = `${mandate.effectiveRiskPerTradePct}% of the allocated trading bucket per setup${
+			mandate.effectiveRiskPerTradePct < mandate.maxRiskPerTradePct
+				? ` (base ${mandate.maxRiskPerTradePct}%)`
+				: ""
+		}`;
 	};
 
 	applyEffectiveRisk(
@@ -811,13 +733,37 @@ export function derivePermissions(
 		options?.ihsgRealizedVol,
 		thresholds.ihsg.downsideVolCapPct,
 		"IHSG",
+		options?.idxReplayStats,
+		options?.priorPostedTargets?.ihsg,
 	);
 	applyEffectiveRisk(
 		cryptoPerms,
 		options?.btcRealizedVol,
 		thresholds.crypto.downsideVolCapPct,
 		"Crypto",
+		options?.cryptoReplayStats,
+		options?.priorPostedTargets?.crypto,
 	);
+	if (altcoinPerms.mandate) {
+		altcoinPerms.mandate.effectiveRiskPerTradePct = altcoinPerms.mandate
+			.isTradingLocked
+			? 0
+			: altcoinPerms.mandate.maxRiskPerTradePct;
+		altcoinPerms.mandate.maxConcurrentPositions = altcoinPerms.mandate
+			.isTradingLocked
+			? 0
+			: altcoinPerms.mandate.state === "risk_on"
+				? 3
+				: 2;
+		altcoinPerms.mandate.postedExposureTargetPct =
+			options?.priorPostedTargets?.altcoins != null &&
+			Math.abs(
+				altcoinPerms.mandate.maxPortfolioExposurePct -
+					options.priorPostedTargets.altcoins,
+			) < 10
+				? options.priorPostedTargets.altcoins
+				: altcoinPerms.mandate.maxPortfolioExposurePct;
+	}
 
 	if (altcoinPerms.mandate) altcoinPerms.mandate.dcaPace = "paused";
 	const corrIhsgBtc = options?.correlation30d?.ihsgBtc ?? null;

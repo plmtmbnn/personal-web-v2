@@ -70,7 +70,7 @@ export async function fetchCnbcQuotes(
 		noform: "1",
 		partnerId: "2",
 		fund: "1",
-		exthrs: "1",
+		exthrs: "0",
 		output: "json",
 		events: "1",
 	});

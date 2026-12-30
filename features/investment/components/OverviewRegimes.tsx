@@ -7,6 +7,7 @@ import {
 	TrendingDown,
 	AlertTriangle,
 	ChevronDown,
+	ChevronRight,
 	Info,
 	Globe,
 	Coins,
@@ -232,7 +233,7 @@ export default function OverviewRegimes({
 							>
 								{leading.label}
 							</span>
-							<span className="text-xs font-mono font-bold text-slate-700 tabular-nums">
+							<span className="text-xs font-bold text-slate-700 tabular-nums">
 								{leading.score}/100
 							</span>
 						</div>
@@ -537,6 +538,56 @@ export default function OverviewRegimes({
 								{regime.asymmetryZone.description}
 							</p>
 						</div>
+					)}
+
+					{regime.marketStructure && (
+						<p className="mb-3 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-700">
+							<span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold text-slate-800">
+								{regime.marketStructure.state === "confirmed_uptrend"
+									? "Confirmed uptrend"
+									: regime.marketStructure.state === "uptrend_under_pressure"
+										? `Under pressure (${regime.marketStructure.effectiveDistCount} dist)`
+										: regime.marketStructure.state === "rally_attempt"
+											? `Rally attempt (Day ${regime.marketStructure.rallyDay})`
+											: "In correction"}
+							</span>
+							<span className="text-slate-600 tabular-nums">
+								{regime.marketStructure.note}
+							</span>
+						</p>
+					)}
+
+					{regime.cryptoTrendStack && (
+						<p className="mb-3 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-700">
+							<span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold text-slate-800">
+								{regime.cryptoTrendStack.label}
+							</span>
+							<span className="text-slate-600">
+								{regime.cryptoTrendStack.btcdMatrixLabel}
+								{regime.cryptoTrendStack.volTertile
+									? `, ${regime.cryptoTrendStack.volTertile} 1Y vol`
+									: ""}
+							</span>
+						</p>
+					)}
+
+					{regime.transmissionChain && regime.transmissionChain.length > 0 && (
+						<ol
+							aria-label="Causal transmission chain"
+							className="mb-3 flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-600"
+						>
+							{regime.transmissionChain.map((node, idx) => (
+								<li key={node} className="inline-flex items-center gap-1.5">
+									{idx > 0 && (
+										<ChevronRight
+											aria-hidden="true"
+											className="h-3.5 w-3.5 text-slate-400 shrink-0"
+										/>
+									)}
+									<span>{node}</span>
+								</li>
+							))}
+						</ol>
 					)}
 
 					{renderLeadingPulse(regime.leading)}

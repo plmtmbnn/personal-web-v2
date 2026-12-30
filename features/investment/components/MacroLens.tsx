@@ -60,19 +60,30 @@ export default function MacroLens({
 			windowWeeks > 0 ? seriesDelta(netLiqRaw, windowWeeks) : null;
 
 		const dxy = data.markets.quotes.DXY;
+		const vix = data.markets.quotes.VIX;
 		const pce = getLatest("PCEPILFE");
 		const dfii10 = getLatest("DFII10");
 		const dfiiDelta20 =
 			seriesDeltaByDays(data.markets.macro?.DFII10?.data, 28, 14) ??
 			seriesDelta(data.markets.macro?.DFII10?.data, 20);
+		const alignedBe =
+			dgs10 &&
+			breakeven &&
+			Math.abs(Date.parse(dgs10.date) - Date.parse(breakeven.date)) <=
+				5 * 86_400_000
+				? breakeven
+				: null;
 		const computedRealYieldVal =
-			dgs10 && pce
-				? dgs10.value - pce.value
-				: dgs10 && cpi
-					? dgs10.value - cpi.value
-					: null;
+			dgs10 && alignedBe
+				? dgs10.value - alignedBe.value
+				: dgs10 && pce
+					? dgs10.value - pce.value
+					: dgs10 && cpi
+						? dgs10.value - cpi.value
+						: null;
 		const realYieldVal = dfii10?.value ?? computedRealYieldVal;
 		const realYieldChange = dfii10 ? (dfiiDelta20?.delta ?? null) : null;
+		const poly = data.markets.polymarketFed;
 
 		const usTiles = [
 			{
@@ -126,11 +137,13 @@ export default function MacroLens({
 				changeSuffix: " bps 20D",
 				desc: dfii10
 					? "TIPS yield, true real cost of capital."
-					: pce
-						? "Computed real cost of capital (10Y Yield - Core PCE)."
-						: cpi
-							? "Computed real cost of capital (10Y Yield - Headline CPI)."
-							: "US 10-year real yield proxy.",
+					: alignedBe
+						? "Computed real yield (DGS10 minus 10Y breakeven)."
+						: pce
+							? "Lagged proxy (DGS10 minus Core PCE)."
+							: cpi
+								? "Lagged proxy (DGS10 minus Headline CPI)."
+								: "US 10-year real yield proxy.",
 				isInverse: true,
 				historicalMsg:
 					realYieldVal != null && realYieldVal > 2.0
@@ -138,8 +151,21 @@ export default function MacroLens({
 						: undefined,
 			},
 			{
-				label: "Chicago Fed NFCI",
+				label: "CBOE VIX",
 				badge: "Scored 10%",
+				value: vix?.last != null ? vix.last.toFixed(2) : "---",
+				change: vix?.changePct ?? null,
+				changeSuffix: "% 1D",
+				desc: "Implied US equity volatility gauge.",
+				isInverse: true,
+				historicalMsg:
+					vix?.last != null && vix.last >= 28
+						? "Elevated VIX flags rapid risk repricing across equities and crypto."
+						: undefined,
+			},
+			{
+				label: "Chicago Fed NFCI",
+				badge: "Gate 10% (min w/ Sahm)",
 				value: nfciLatest
 					? redactNfci
 						? nfciLatest.value <= 0
@@ -160,7 +186,7 @@ export default function MacroLens({
 			},
 			{
 				label: "Unemployment Rate",
-				badge: "Scored 10%",
+				badge: "Gate 10% (min w/ NFCI)",
 				value: unrate ? `${unrate.value.toFixed(1)}%` : "---",
 				change: unrate?.change ?? null,
 				changeSuffix: " pp MoM",
@@ -170,6 +196,20 @@ export default function MacroLens({
 					? `Sahm Rule Triggered (+${sahm.value}% above 12M low): signals active recession risk.`
 					: undefined,
 			},
+			...(poly
+				? [
+						{
+							label: "Polymarket FOMC Odds",
+							badge: "Context 0%",
+							value: `${poly.cutProbPct.toFixed(0)}% cut`,
+							change: null,
+							changeSuffix: "",
+							desc: `${poly.meetingLabel}: ${poly.holdProbPct.toFixed(0)}% hold, ${poly.hikeProbPct.toFixed(0)}% hike.`,
+							isInverse: false,
+							historicalMsg: undefined,
+						},
+					]
+				: []),
 			{
 				label: "ICE BofA MOVE",
 				badge: "Context 0%",

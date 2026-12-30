@@ -1,4 +1,5 @@
 import type {
+	CryptoTrendStackSummary,
 	InvestmentCompassData,
 	MarketRegimeScore,
 	RegimeFactor,
@@ -7,12 +8,110 @@ import type { InvestmentThresholds } from "../../config/thresholds";
 import { determineState } from "./states";
 import {
 	distancePct,
+	ema,
 	getHalvingCyclePhase,
 	linearRamp,
 	maSlopePct,
 	resolveAlignedRealizedPrice,
 	sma,
 } from "../indicators";
+
+function classifyBtcTrendStack(
+	btcPrice: number | null,
+	btcDaily: Array<{ c: number }>,
+	btcd30dDeltaPp: number | null | undefined,
+	effectiveDom: number | null,
+	domCeiling: number,
+): CryptoTrendStackSummary | null {
+	if (btcPrice == null || btcDaily.length < 50) return null;
+	const ema21 = ema(btcDaily, 21);
+	const sma50 = sma(btcDaily, 50);
+	const sma200 = sma(btcDaily, 200);
+	const slope200 = maSlopePct(btcDaily, 200, 20) ?? 0;
+
+	let state: CryptoTrendStackSummary["state"] = "range";
+	let label = "Range / chop";
+
+	if (ema21 != null && sma50 != null && sma200 != null) {
+		if (btcPrice > ema21 && ema21 > sma50 && sma50 > sma200 && slope200 >= 0) {
+			state = "strong_uptrend";
+			label = "Strong uptrend";
+		} else if (btcPrice > sma200 && btcPrice <= ema21) {
+			state = "weakening_uptrend";
+			label = "Weakening uptrend";
+		} else if (btcPrice <= sma200 && btcPrice > ema21 && btcPrice >= sma50) {
+			state = "recovery_attempt";
+			label = "Recovery attempt";
+		} else if (btcPrice < ema21 && ema21 < sma50 && sma50 < sma200) {
+			state = "confirmed_downtrend";
+			label = "Confirmed downtrend";
+		} else if (btcPrice < sma200) {
+			state = "weakening_downtrend";
+			label = "Weakening downtrend";
+		}
+	} else if (sma50 != null) {
+		state = btcPrice > sma50 ? "weakening_uptrend" : "weakening_downtrend";
+		label = btcPrice > sma50 ? "Above 50D" : "Below 50D";
+	}
+
+	const isUptrend = state === "strong_uptrend" || state === "weakening_uptrend";
+	const isDowntrend =
+		state === "confirmed_downtrend" || state === "weakening_downtrend";
+	let btcdMatrixLabel = "Neutral BTC.D";
+	let altcoinGateBias: CryptoTrendStackSummary["altcoinGateBias"] =
+		effectiveDom != null && effectiveDom <= domCeiling ? "selective" : "closed";
+
+	if (
+		isUptrend &&
+		btcd30dDeltaPp != null &&
+		btcd30dDeltaPp <= -0.75 &&
+		effectiveDom != null &&
+		effectiveDom <= domCeiling
+	) {
+		btcdMatrixLabel = "Altcoin rotation open";
+		altcoinGateBias = "open";
+	} else if (isUptrend && btcd30dDeltaPp != null && btcd30dDeltaPp >= 1.0) {
+		btcdMatrixLabel = "BTC-led advance";
+		altcoinGateBias = "selective";
+	} else if (isDowntrend && btcd30dDeltaPp != null && btcd30dDeltaPp >= 0.5) {
+		btcdMatrixLabel = "Defensive flight to BTC";
+		altcoinGateBias = "closed";
+	} else if (isDowntrend && btcd30dDeltaPp != null && btcd30dDeltaPp <= -0.5) {
+		btcdMatrixLabel = "Broad crypto liquidation";
+		altcoinGateBias = "closed";
+	}
+
+	// 1Y rolling 30D realized-vol tertiles (when >= 180 bars exist)
+	let volTertile: CryptoTrendStackSummary["volTertile"] = null;
+	if (btcDaily.length >= 180) {
+		const vols: number[] = [];
+		for (let end = 31; end <= btcDaily.length; end += 7) {
+			const slice = btcDaily.slice(end - 31, end);
+			const rets: number[] = [];
+			for (let j = 1; j < slice.length; j++) {
+				if (slice[j - 1].c > 0 && slice[j].c > 0) {
+					rets.push(Math.log(slice[j].c / slice[j - 1].c));
+				}
+			}
+			if (rets.length >= 20) {
+				const mean = rets.reduce((s, r) => s + r, 0) / rets.length;
+				const sd = Math.sqrt(
+					rets.reduce((s, r) => s + (r - mean) ** 2, 0) / (rets.length - 1),
+				);
+				vols.push(sd * Math.sqrt(365) * 100);
+			}
+		}
+		if (vols.length >= 12) {
+			const current = vols[vols.length - 1];
+			const sorted = [...vols].sort((a, b) => a - b);
+			const p33 = sorted[Math.floor(sorted.length / 3)];
+			const p67 = sorted[Math.floor((sorted.length * 2) / 3)];
+			volTertile = current <= p33 ? "low" : current >= p67 ? "high" : "normal";
+		}
+	}
+
+	return { state, label, btcdMatrixLabel, altcoinGateBias, volTertile };
+}
 
 export function scoreCrypto(
 	data: InvestmentCompassData,
@@ -117,26 +216,44 @@ export function scoreCrypto(
 		});
 	}
 
-	// 3. Derivatives Positioning (7D Avg Funding + 14D OI Change) - Weight 20
+	// 3. Derivatives Positioning (3-venue Hyperliquid/Binance/Bybit median funding APR + basis, OKX fallback) - Weight 20
+	const bench = data.markets.cryptoPerpBenchmarks?.btc ?? null;
 	const usedSinglePrintFallback =
+		bench?.medianFunding8hPct == null &&
 		flows?.btcFundingRate7dAvg8hPct == null &&
 		flows?.btcFundingRate8hPct != null;
 	const funding =
-		flows?.btcFundingRate7dAvg8hPct ?? flows?.btcFundingRate8hPct ?? null;
-	const oiUsd = flows?.btcOpenInterestUsd ?? null;
+		bench?.medianFunding8hPct ??
+		flows?.btcFundingRate7dAvg8hPct ??
+		flows?.btcFundingRate8hPct ??
+		null;
+	const oiUsd = bench?.hlOpenInterestUsd ?? flows?.btcOpenInterestUsd ?? null;
 	const oiDelta14d = flows?.btcOi14dChangePct ?? null;
+	const basisPct = bench?.markOracleBasisPct ?? null;
 
 	if (funding != null) {
 		const btcAbove200 = dist200 != null && dist200 >= 0;
 		let score = thresholds.crypto.fundingNeutralScore;
 		let dir: "bullish" | "bearish" | "neutral" = "neutral";
-		let note = "Neutral perpetual leverage; spot demand leads price action.";
+		let note =
+			bench && bench.venuesReporting >= 2
+				? `Balanced 3-venue perpetual leverage (${bench.venuesReporting} venues); spot demand leads price action.`
+				: "Neutral perpetual leverage; spot demand leads price action.";
 
-		if (funding >= thresholds.crypto.fundingOverheated) {
-			score = oiDelta14d != null && oiDelta14d > 15 ? 20 : 30;
+		if (
+			funding >= thresholds.crypto.fundingOverheated ||
+			(basisPct != null && basisPct >= 0.5)
+		) {
+			score =
+				(oiDelta14d != null && oiDelta14d > 15) ||
+				(basisPct != null && basisPct >= 0.5)
+					? 20
+					: 30;
 			dir = "bearish";
 			note =
-				"Elevated 7D average funding warns of crowded leveraged longs and liquidation flush risk.";
+				basisPct != null && basisPct >= 0.5
+					? `Overheated mark-oracle basis (+${basisPct.toFixed(2)}%) warns of crowded leveraged longs.`
+					: "Elevated funding APR warns of crowded leveraged longs and liquidation flush risk.";
 		} else if (funding <= thresholds.crypto.fundingHeavilyNegative) {
 			if (btcAbove200) {
 				score = 75;
@@ -158,9 +275,13 @@ export function scoreCrypto(
 
 		if (usedSinglePrintFallback) {
 			score = Math.max(10, score - 5);
-			note += " Single-print fallback used (7D average unavailable).";
+			note += " Single-print fallback used (multi-venue average unavailable).";
 		}
 
+		const aprStr =
+			bench?.medianFundingAprPct != null
+				? ` (${bench.medianFundingAprPct >= 0 ? "+" : ""}${bench.medianFundingAprPct.toFixed(1)}% APR)`
+				: "";
 		const oiPart =
 			oiUsd != null && oiUsd > 0
 				? ` ($${(oiUsd / 1e9).toFixed(2)}B OI${oiDelta14d != null ? ` ${oiDelta14d >= 0 ? "+" : ""}${oiDelta14d.toFixed(1)}%` : ""})`
@@ -168,10 +289,13 @@ export function scoreCrypto(
 
 		factors.push({
 			key: "btc_derivatives",
-			label: usedSinglePrintFallback
-				? "BTC Spot Funding & OI (Fallback)"
-				: "BTC 7D Avg Funding & OI",
-			valueStr: `${funding >= 0 ? "+" : ""}${funding.toFixed(3)}%${oiPart}`,
+			label:
+				bench && bench.venuesReporting >= 2
+					? "BTC 3-Venue Funding & Basis"
+					: usedSinglePrintFallback
+						? "BTC Spot Funding & OI (Fallback)"
+						: "BTC 7D Avg Funding & OI",
+			valueStr: `${funding >= 0 ? "+" : ""}${funding.toFixed(3)}%${aprStr}${oiPart}`,
 			score,
 			weight: wDerivatives,
 			direction: dir,
@@ -280,13 +404,43 @@ export function scoreCrypto(
 	const rawBtcDom = data.markets.cryptoGlobal?.btcDominance ?? null;
 	const totalMcap = data.markets.cryptoGlobal?.totalMarketCapUsd ?? null;
 	const stableSupply = flows?.totalStablecoinSupplyUsd ?? null;
+	const cgTime = data.markets.cryptoGlobal?.retrievedAt
+		? Date.parse(data.markets.cryptoGlobal.retrievedAt)
+		: NaN;
+	const flTime = flows?.stablecoinRetrievedAt
+		? Date.parse(flows.stablecoinRetrievedAt)
+		: NaN;
+	const ttlAligned =
+		!Number.isFinite(cgTime) ||
+		!Number.isFinite(flTime) ||
+		Math.abs(cgTime - flTime) <= 6 * 3_600_000;
 	const adjBtcDom =
+		ttlAligned &&
 		rawBtcDom != null &&
 		totalMcap != null &&
 		stableSupply != null &&
-		totalMcap > stableSupply
+		totalMcap > stableSupply * 2
 			? (rawBtcDom * totalMcap) / (totalMcap - stableSupply)
 			: null;
+	const btcdCeiling =
+		adjBtcDom != null
+			? thresholds.crypto.altcoinAdjustedBtcDominanceMax
+			: thresholds.crypto.altcoinBtcDominanceMax;
+	const cryptoTrendStack = classifyBtcTrendStack(
+		btcPrice,
+		btcDaily,
+		data.markets.btcDominance30dDeltaPp,
+		adjBtcDom ?? rawBtcDom,
+		btcdCeiling,
+	);
+	if (cryptoTrendStack) {
+		contextFlags.push(
+			`BTC Stack: ${cryptoTrendStack.label} (${cryptoTrendStack.btcdMatrixLabel})`,
+		);
+		if (cryptoTrendStack.volTertile) {
+			contextFlags.push(`1Y BTC Vol Tertile: ${cryptoTrendStack.volTertile}`);
+		}
+	}
 
 	if (adjBtcDom != null) {
 		contextFlags.push(
@@ -347,6 +501,7 @@ export function scoreCrypto(
 		thresholds,
 		priorState,
 	);
+	const rawState = determineState(compositeScore, coverage, thresholds).state;
 
 	const CRYPTO_DRIVER_NAMES: Record<
 		string,
@@ -489,6 +644,7 @@ export function scoreCrypto(
 		title: "Crypto Market Regime",
 		marketName: "Digital Assets (BTC & Majors)",
 		state,
+		rawState,
 		score: compositeScore,
 		coverage,
 		headline,
@@ -498,6 +654,16 @@ export function scoreCrypto(
 		factors,
 		contextFlags,
 		asymmetryZone,
+		cryptoTrendStack,
+		transmissionChain: [
+			"Stablecoin flows & global liquidity",
+			cryptoTrendStack
+				? `BTC stack (${cryptoTrendStack.label.toLowerCase()})`
+				: "BTC 200D trend",
+			cryptoTrendStack
+				? cryptoTrendStack.btcdMatrixLabel
+				: "BTC vs altcoin gate",
+		],
 		dualAxis: {
 			trendState,
 			valuationState,

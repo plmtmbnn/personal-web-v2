@@ -68,9 +68,9 @@ describe("IDX Flows foreign telemetry logic", () => {
 					Code: "BBRI",
 					Name: "Bank Rakyat Indonesia",
 					Close: 5000,
-					Volume: 1000,
-					Value: 5000000,
-					ForeignBuy: 50000000, // 50M >> 1000 * 5, so nominal value scale
+					Volume: 20000,
+					Value: 100000000,
+					ForeignBuy: 50000000, // Nominal IDR within total Value (100M) and above share Volume (20K)
 					ForeignSell: 30000000,
 				} as unknown as IDXStock,
 			];

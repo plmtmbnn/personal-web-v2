@@ -1,8 +1,10 @@
 import { redis } from "@/lib/core/redis";
 import { BROWSER_USER_AGENT } from "./http";
 import type { CryptoPerpSnapshot } from "@/features/utils/stock-tools/crypto-explorer/types";
+import type { CrossVenuePerpBenchmark } from "./types";
 
 const PERP_CACHE_KEY = "crypto:perp:metrics:v1";
+const PERP_BENCHMARK_CACHE_KEY = "crypto:perp:benchmarks:v1";
 
 interface HyperliquidMeta {
 	universe?: Array<{ name?: string }>;
@@ -184,4 +186,152 @@ export async function fetchCryptoPerpMetrics(
 	}
 
 	return map;
+}
+
+type PredictedFundingEntry = [
+	string,
+	Array<[string, { fundingRate?: string; nextFundingTime?: number } | null]>,
+];
+
+function medianOf(values: number[]): number | null {
+	if (!values.length) return null;
+	const sorted = [...values].sort((a, b) => a - b);
+	const mid = Math.floor(sorted.length / 2);
+	return sorted.length % 2 === 1
+		? sorted[mid]
+		: (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * Fetches 3-venue (Hyperliquid, Binance, Bybit) predicted funding APR
+ * plus Hyperliquid mark-oracle basis and OI for BTC and ETH.
+ */
+export async function fetchCrossVenuePerpBenchmarks(
+	forceRefresh = false,
+): Promise<{
+	btc: CrossVenuePerpBenchmark | null;
+	eth: CrossVenuePerpBenchmark | null;
+} | null> {
+	if (!forceRefresh) {
+		try {
+			const cached = await redis.get<
+				| {
+						btc: CrossVenuePerpBenchmark | null;
+						eth: CrossVenuePerpBenchmark | null;
+				  }
+				| string
+			>(PERP_BENCHMARK_CACHE_KEY);
+			if (cached) {
+				const parsed = typeof cached === "string" ? JSON.parse(cached) : cached;
+				if (parsed && ("btc" in parsed || "eth" in parsed)) {
+					return parsed;
+				}
+			}
+		} catch {
+			// Fall through to live fetch
+		}
+	}
+
+	try {
+		const [predRes, ctxRes] = await Promise.allSettled([
+			fetch("https://api.hyperliquid.xyz/info", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					Accept: "application/json",
+					"User-Agent": BROWSER_USER_AGENT,
+				},
+				body: JSON.stringify({ type: "predictedFundings" }),
+				cache: "no-store",
+				signal: AbortSignal.timeout(7000),
+			}),
+			fetchCryptoPerpMetrics(forceRefresh),
+		]);
+
+		const predMap = new Map<
+			string,
+			{ hl: number | null; bin: number | null; bybit: number | null }
+		>();
+
+		if (predRes.status === "fulfilled" && predRes.value.ok) {
+			const rows = (await predRes.value.json()) as PredictedFundingEntry[];
+			if (Array.isArray(rows)) {
+				for (const entry of rows) {
+					const coin = entry?.[0]?.toUpperCase();
+					if (coin !== "BTC" && coin !== "ETH") continue;
+					const venues = Array.isArray(entry[1]) ? entry[1] : [];
+					let hl: number | null = null;
+					let bin: number | null = null;
+					let bybit: number | null = null;
+					for (const [venueName, data] of venues) {
+						const rawRate = Number(data?.fundingRate);
+						if (!Number.isFinite(rawRate)) continue;
+						// Hyperliquid predictedFundings are normalized to 1h decimal rate; convert to 8h %.
+						const rate8hPct = Number((rawRate * 8 * 100).toFixed(4));
+						if (venueName === "HlPerp") hl = rate8hPct;
+						else if (venueName === "BinPerp") bin = rate8hPct;
+						else if (venueName === "BybitPerp") bybit = rate8hPct;
+					}
+					predMap.set(coin, { hl, bin, bybit });
+				}
+			}
+		}
+
+		const ctxMap = ctxRes.status === "fulfilled" ? ctxRes.value : new Map();
+
+		const build = (symbol: "BTC" | "ETH"): CrossVenuePerpBenchmark | null => {
+			const pred = predMap.get(symbol);
+			const ctx = ctxMap.get(symbol);
+			if (!pred && !ctx) return null;
+			const hlFunding8hPct =
+				pred?.hl ??
+				(ctx?.provider === "Hyperliquid" ? ctx.fundingRate8hPct : null);
+			const binFunding8hPct = pred?.bin ?? null;
+			const bybitFunding8hPct = pred?.bybit ?? null;
+			const available = [
+				hlFunding8hPct,
+				binFunding8hPct,
+				bybitFunding8hPct,
+			].filter((v): v is number => v != null && Number.isFinite(v));
+			const med = medianOf(available);
+			const medianFunding8hPct = med != null ? Number(med.toFixed(4)) : null;
+			const medianFundingAprPct =
+				medianFunding8hPct != null
+					? Number((medianFunding8hPct * 3 * 365).toFixed(2))
+					: null;
+			const venueSpread8hPct =
+				available.length >= 2
+					? Number((Math.max(...available) - Math.min(...available)).toFixed(4))
+					: null;
+			return {
+				symbol,
+				hlFunding8hPct,
+				binFunding8hPct,
+				bybitFunding8hPct,
+				medianFunding8hPct,
+				medianFundingAprPct,
+				venueSpread8hPct,
+				markOracleBasisPct: ctx?.markOracleBasisPct ?? null,
+				hlOpenInterestUsd:
+					ctx?.provider === "Hyperliquid" ? ctx.openInterestUsd : null,
+				venuesReporting: available.length,
+			};
+		};
+
+		const result = { btc: build("BTC"), eth: build("ETH") };
+		if (result.btc || result.eth) {
+			try {
+				await redis.set(PERP_BENCHMARK_CACHE_KEY, JSON.stringify(result), {
+					ex: 300,
+				});
+			} catch {
+				// Non-fatal
+			}
+			return result;
+		}
+		return null;
+	} catch (e) {
+		console.warn("[CryptoPerp] Cross-venue benchmark fetch failed:", e);
+		return null;
+	}
 }

@@ -41,6 +41,7 @@ export interface MarketPlaybookScript {
 	volatilityNotice?: string;
 	safeCarryNote?: string;
 	keyLevels?: PlaybookKeyLevel[];
+	stopEvolution?: Array<{ phase: string; rule: string }>;
 }
 
 export const PLAYBOOK_SCRIPTS: Record<
@@ -588,6 +589,20 @@ export function buildDynamicPlaybooks(
 				: undefined,
 			safeCarryNote: ihsgSafeCarryNote,
 			keyLevels: ihsgKeyLevels.length > 0 ? ihsgKeyLevels : undefined,
+			stopEvolution: [
+				{
+					phase: "Phase 1 (Entry)",
+					rule: "Initial hard stop below swing base or ATR14 invalidation (max -8% loss).",
+				},
+				{
+					phase: "Phase 2 (+1.5R)",
+					rule: "Move stop to breakeven including 0.40% round-trip IDX fees.",
+				},
+				{
+					phase: "Phase 3 (+2.5R)",
+					rule: "Trail stop beneath the 21-day EMA or prior 10-day swing low.",
+				},
+			],
 		},
 		crypto: {
 			...baseCrypto,
@@ -604,6 +619,20 @@ export function buildDynamicPlaybooks(
 				? "Expanded volatility detected (14D vol > 1.5x 90D baseline). Reduce position size; do not widen stop-losses."
 				: undefined,
 			keyLevels: cryptoKeyLevels.length > 0 ? cryptoKeyLevels : undefined,
+			stopEvolution: [
+				{
+					phase: "Phase 1 (Entry)",
+					rule: "Initial hard stop below structure low (max -10% spot loss, zero leverage).",
+				},
+				{
+					phase: "Phase 2 (+1.5R)",
+					rule: "Move stop to breakeven including 0.30% spot round-trip fees and slippage.",
+				},
+				{
+					phase: "Phase 3 (+2.5R)",
+					rule: "Trail stop beneath the daily 21-EMA or confirmed higher low.",
+				},
+			],
 		},
 	};
 }

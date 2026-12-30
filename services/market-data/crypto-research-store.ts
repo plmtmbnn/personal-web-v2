@@ -36,8 +36,37 @@ import {
 } from "./crypto-universe";
 
 const SCAN_CACHE_KEY = "crypto:research:scan:v1";
+const REPLAY_SUMMARY_KEY = "crypto:research:replay:v1";
 const MIN_UNIVERSE_24H_VOL_USD = 15_000_000;
 const MAX_UNIVERSE_COINS = 55;
+
+export interface CryptoReplayStatsSummary {
+	sampleSize: number;
+	winRatePct: number;
+	avgWinR: number;
+	avgLossR: number;
+	expectancyR: number;
+	asOfSession: string;
+}
+
+export async function readCryptoOutcomeSummary(): Promise<CryptoReplayStatsSummary | null> {
+	try {
+		const raw = await redis.get<CryptoReplayStatsSummary | string>(
+			REPLAY_SUMMARY_KEY,
+		);
+		if (!raw) return null;
+		const parsed = (
+			typeof raw === "string" ? JSON.parse(raw) : raw
+		) as CryptoReplayStatsSummary;
+		return parsed &&
+			typeof parsed.sampleSize === "number" &&
+			parsed.sampleSize > 0
+			? parsed
+			: null;
+	} catch {
+		return null;
+	}
+}
 
 function buildCryptoAssetRow(input: {
 	symbol: string;
@@ -340,7 +369,34 @@ export async function runCryptoScan(
 
 	if (assets.length > 0) {
 		try {
-			await redis.set(SCAN_CACHE_KEY, JSON.stringify(response), { ex: 900 });
+			const replaySummary = response.replay;
+			const resolvedSession =
+				allReplayOutcomes
+					.map((o) => o.entrySession)
+					.filter(Boolean)
+					.sort()
+					.at(-1) ?? asOf.slice(0, 10);
+			const summaryPayload: CryptoReplayStatsSummary | null =
+				replaySummary.totalSignals > 0 &&
+				replaySummary.winRatePct != null &&
+				replaySummary.avgNetR != null
+					? {
+							sampleSize: replaySummary.totalSignals,
+							winRatePct: replaySummary.winRatePct,
+							avgWinR: Math.max(0, replaySummary.avgNetR),
+							avgLossR: Math.abs(Math.min(0, replaySummary.avgNetR)),
+							expectancyR: replaySummary.avgNetR,
+							asOfSession: resolvedSession,
+						}
+					: null;
+			await Promise.all([
+				redis.set(SCAN_CACHE_KEY, JSON.stringify(response), { ex: 900 }),
+				summaryPayload
+					? redis.set(REPLAY_SUMMARY_KEY, JSON.stringify(summaryPayload), {
+							ex: 86_400,
+						})
+					: Promise.resolve(),
+			]);
 		} catch {
 			// Non-fatal
 		}

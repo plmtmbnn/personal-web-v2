@@ -305,6 +305,26 @@ export default function PermissionsMatrix({
 														</dd>
 													</div>
 												)}
+												{row.data.mandate?.maxConcurrentPositions != null && (
+													<div className="space-y-0.5">
+														<dt className="font-medium text-slate-500">
+															Max open positions
+														</dt>
+														<dd className="font-semibold text-slate-900">
+															{row.data.mandate.maxConcurrentPositions}
+														</dd>
+													</div>
+												)}
+												{row.data.mandate?.postedExposureTargetPct != null && (
+													<div className="space-y-0.5">
+														<dt className="font-medium text-slate-500">
+															Posted target cap
+														</dt>
+														<dd className="font-semibold text-slate-900">
+															{row.data.mandate.postedExposureTargetPct}%
+														</dd>
+													</div>
+												)}
 											</dl>
 										</td>
 									</tr>
@@ -347,6 +367,16 @@ export default function PermissionsMatrix({
 										{row.data.riskPerTrade && (
 											<span className="text-xs font-bold text-indigo-700 bg-indigo-50/90 px-2.5 py-1 rounded-lg border border-indigo-100">
 												{row.data.riskPerTrade}
+											</span>
+										)}
+										{row.data.mandate?.maxConcurrentPositions != null && (
+											<span className="text-xs font-semibold text-slate-700 bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-2xs tabular-nums">
+												Max open: {row.data.mandate.maxConcurrentPositions}
+											</span>
+										)}
+										{row.data.mandate?.postedExposureTargetPct != null && (
+											<span className="text-xs font-semibold text-slate-700 bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-2xs tabular-nums">
+												Posted cap: {row.data.mandate.postedExposureTargetPct}%
 											</span>
 										)}
 									</div>
@@ -436,7 +466,7 @@ export default function PermissionsMatrix({
 							permissions.correlation30d?.btcSpx != null) && (
 							<div className="space-y-1.5 shrink-0">
 								<p className="text-xs font-medium text-slate-500">
-									30-day co-movement (-1 opposite, 0 independent, +1 together)
+									16-week co-movement (-1 opposite, 0 independent, +1 together)
 								</p>
 								<dl className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs tabular-nums">
 									{permissions.correlation30d?.ihsgBtc != null && (

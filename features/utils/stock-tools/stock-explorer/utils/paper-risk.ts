@@ -150,6 +150,95 @@ export const tradeDecisionSchema = z
 	);
 export type TradeDecisionSnapshot = z.infer<typeof tradeDecisionSchema>;
 
+export interface DrawdownCircuitBreakerResult {
+	tier: "normal" | "warning" | "paused";
+	riskMultiplier: number;
+	consecutiveLosses: number;
+	dailyLossPct: number;
+	weeklyLossPct: number;
+	monthlyLossPct: number;
+	reason: string | null;
+}
+
+/** Evaluates realized-loss drawdown circuit breaker (Tier 1: 0.5x risk, Tier 2: paused). */
+export function evaluateDrawdownCircuitBreaker(
+	closedPicks: ReadonlyArray<{
+		status: string;
+		realizedPnlIdr?: number;
+		exitDate?: string;
+		sellDate?: string;
+	}>,
+	equityIdr: number,
+	nowIso = new Date().toISOString(),
+): DrawdownCircuitBreakerResult {
+	const safeEquity = Math.max(equityIdr, 0);
+	const closed = closedPicks
+		.filter(
+			(p) => p.status === "closed" && typeof p.realizedPnlIdr === "number",
+		)
+		.map((p) => ({
+			pnl: p.realizedPnlIdr ?? 0,
+			dateMs: Date.parse(p.exitDate ?? p.sellDate ?? ""),
+		}))
+		.filter((p) => Number.isFinite(p.dateMs))
+		.sort((a, b) => b.dateMs - a.dateMs);
+
+	let consecutiveLosses = 0;
+	for (const trade of closed) {
+		if (trade.pnl < 0) consecutiveLosses++;
+		else break;
+	}
+
+	const nowMs = Date.parse(nowIso);
+	const sumSince = (days: number) =>
+		closed
+			.filter(
+				(t) => nowMs - t.dateMs >= 0 && nowMs - t.dateMs <= days * 86_400_000,
+			)
+			.reduce((sum, t) => sum + t.pnl, 0);
+
+	const dailyLossPct = safeEquity > 0 ? (sumSince(1) / safeEquity) * 100 : 0;
+	const weeklyLossPct = safeEquity > 0 ? (sumSince(7) / safeEquity) * 100 : 0;
+	const monthlyLossPct = safeEquity > 0 ? (sumSince(30) / safeEquity) * 100 : 0;
+
+	if (consecutiveLosses >= 5 || monthlyLossPct <= -6.0) {
+		return {
+			tier: "paused",
+			riskMultiplier: 0,
+			consecutiveLosses,
+			dailyLossPct: Number(dailyLossPct.toFixed(2)),
+			weeklyLossPct: Number(weeklyLossPct.toFixed(2)),
+			monthlyLossPct: Number(monthlyLossPct.toFixed(2)),
+			reason:
+				consecutiveLosses >= 5
+					? `${consecutiveLosses} consecutive realized losses triggered pause.`
+					: `30-day realized drawdown (${monthlyLossPct.toFixed(2)}%) exceeded -6% limit.`,
+		};
+	}
+
+	if (consecutiveLosses >= 3 || dailyLossPct <= -2.0 || weeklyLossPct <= -4.0) {
+		return {
+			tier: "warning",
+			riskMultiplier: 0.5,
+			consecutiveLosses,
+			dailyLossPct: Number(dailyLossPct.toFixed(2)),
+			weeklyLossPct: Number(weeklyLossPct.toFixed(2)),
+			monthlyLossPct: Number(monthlyLossPct.toFixed(2)),
+			reason: "Realized drawdown warning halved risk budget per setup.",
+		};
+	}
+
+	return {
+		tier: "normal",
+		riskMultiplier: 1,
+		consecutiveLosses,
+		dailyLossPct: Number(dailyLossPct.toFixed(2)),
+		weeklyLossPct: Number(weeklyLossPct.toFixed(2)),
+		monthlyLossPct: Number(monthlyLossPct.toFixed(2)),
+		reason: null,
+	};
+}
+
 export function evaluatePaperEntry(input: {
 	entry: number;
 	stop: number;
@@ -168,9 +257,14 @@ export function evaluatePaperEntry(input: {
 		? "scalp"
 		: bucket;
 	const permission = posture?.permissions?.[tactic]?.status;
+	const circuitBreaker =
+		bucket === "core"
+			? { tier: "normal" as const, riskMultiplier: 1 }
+			: evaluateDrawdownCircuitBreaker(input.picks, equityIdr);
 	const eligible =
 		(permission === "allowed" || permission === "selective") &&
-		(bucket === "core" || posture?.isTradingLocked === false);
+		(bucket === "core" ||
+			(posture?.isTradingLocked === false && circuitBreaker.tier !== "paused"));
 	const risk = netTradeRisk(entry, stop, target);
 	const allocation = posture?.tradingAllocationPct ?? 0;
 	const riskCapitalIdr =
@@ -178,7 +272,7 @@ export function evaluatePaperEntry(input: {
 	const riskPct =
 		bucket === "core"
 			? (posture?.coreRiskPerTradePct ?? 0)
-			: (posture?.riskPerTradePct ?? 0);
+			: (posture?.riskPerTradePct ?? 0) * circuitBreaker.riskMultiplier;
 	const budget = (riskCapitalIdr * riskPct) / 100;
 	const cap =
 		equityIdr *

@@ -283,4 +283,27 @@ describe("Expected market evidence", () => {
 		expect(data.sources.fred.evidence?.WALCL.status).toBe("stale");
 		expect(data.sources.fred.evidence?.WTREGEN.status).toBe("stale");
 	});
+
+	it("preserves Alternative.me origin and retrievedAt on cryptoFng evidence", () => {
+		const data = fixture();
+		data.sentiment.crypto = {
+			name: "Fear and Greed Index",
+			origin: "live",
+			retrievedAt: now,
+			data: [
+				{
+					value: "62",
+					value_classification: "Greed",
+					timestamp: String(Math.floor(Date.parse(now) / 1000)),
+				},
+			],
+		};
+		applyMarketProvenance(data);
+		expect(data.sources.cryptoFng.evidence?.sentiment).toMatchObject({
+			provider: "Alternative.me",
+			origin: "live",
+			status: "current",
+			retrievedAt: now,
+		});
+	});
 });

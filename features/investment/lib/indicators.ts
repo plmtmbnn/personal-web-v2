@@ -18,6 +18,17 @@ export function sma(points: PricePointLike[], period: number): number | null {
 	return sum / period;
 }
 
+/** Exponential Moving Average (EMA) of close prices over the full available series. */
+export function ema(points: PricePointLike[], period: number): number | null {
+	if (!points || points.length < period || period <= 0) return null;
+	const k = 2 / (period + 1);
+	let value = points.slice(0, period).reduce((acc, p) => acc + p.c, 0) / period;
+	for (let i = period; i < points.length; i++) {
+		value = points[i].c * k + value * (1 - k);
+	}
+	return Number.isFinite(value) ? value : null;
+}
+
 /**
  * Percentage distance from current price to a moving average.
  * Positive = price above MA, negative = price below MA.
@@ -445,16 +456,30 @@ export function seriesDeltaByDays(
 	const latestMs = Date.parse(latest.date);
 	if (!Number.isFinite(latestMs) || !Number.isFinite(latest.value)) return null;
 	const targetMs = latestMs - calendarDays * 86_400_000;
+	const maxAnchorGapMs = Math.max(toleranceDays, 5) * 86_400_000;
 	let prior: { date: string; value: number } | undefined;
+	let bestGap = Infinity;
 	for (let i = series.length - 2; i >= 0; i--) {
 		const row = series[i];
 		const rowMs = Date.parse(row.date);
-		if (!Number.isFinite(rowMs) || !Number.isFinite(row.value)) continue;
+		if (
+			!Number.isFinite(rowMs) ||
+			!Number.isFinite(row.value) ||
+			rowMs >= latestMs
+		)
+			continue;
+		const gap = Math.abs(rowMs - targetMs);
 		if (rowMs <= targetMs) {
-			if (targetMs - rowMs <= toleranceDays * 86_400_000) prior = row;
+			if (targetMs - rowMs <= maxAnchorGapMs && gap < bestGap) {
+				prior = row;
+				bestGap = gap;
+			}
 			break;
 		}
-		prior = row;
+		if (gap <= maxAnchorGapMs && gap < bestGap) {
+			prior = row;
+			bestGap = gap;
+		}
 	}
 	if (!prior || prior.date === latest.date) return null;
 	const delta = latest.value - prior.value;
@@ -571,4 +596,118 @@ export function rollingCorrelation(
 	const denom = Math.sqrt(denA * denB);
 	if (!Number.isFinite(denom) || denom <= 0) return null;
 	return Number(Math.max(-1, Math.min(1, num / denom)).toFixed(2));
+}
+
+function isoWeekKey(t: number): string {
+	const ms = t < 1e11 ? t * 1000 : t;
+	const d = new Date(ms);
+	const utc = new Date(
+		Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()),
+	);
+	const day = utc.getUTCDay() || 7;
+	utc.setUTCDate(utc.getUTCDate() + 4 - day);
+	const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+	const week = Math.ceil(
+		((utc.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7,
+	);
+	return `${utc.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+function weeklyCloses(points: PricePointLike[]): Map<string, number> {
+	const sorted = [...points]
+		.filter((p) => p.t != null && Number.isFinite(p.c) && p.c > 0)
+		.sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
+	const map = new Map<string, number>();
+	for (const p of sorted) {
+		map.set(isoWeekKey(p.t!), p.c);
+	}
+	return map;
+}
+
+/**
+ * Weekly-aligned Pearson correlation using last close of each ISO week.
+ * Eliminates UTC close-time offsets (JKSE vs SPX vs BTC) and 72h weekend jumps.
+ */
+export function weeklyAlignedCorrelation(
+	seriesA: PricePointLike[],
+	seriesB: PricePointLike[],
+	lookbackWeeks = 16,
+	minOverlap = 10,
+): number | null {
+	if (!seriesA?.length || !seriesB?.length || lookbackWeeks < minOverlap)
+		return null;
+	const mapA = weeklyCloses(seriesA);
+	const mapB = weeklyCloses(seriesB);
+	const weeks = [...mapA.keys()]
+		.filter((w) => mapB.has(w))
+		.sort()
+		.slice(-(lookbackWeeks + 1));
+	if (weeks.length < minOverlap + 1) return null;
+	const retA: number[] = [];
+	const retB: number[] = [];
+	for (let i = 1; i < weeks.length; i++) {
+		retA.push(Math.log(mapA.get(weeks[i])! / mapA.get(weeks[i - 1])!));
+		retB.push(Math.log(mapB.get(weeks[i])! / mapB.get(weeks[i - 1])!));
+	}
+	const n = retA.length;
+	const meanA = retA.reduce((s, v) => s + v, 0) / n;
+	const meanB = retB.reduce((s, v) => s + v, 0) / n;
+	let num = 0;
+	let denA = 0;
+	let denB = 0;
+	for (let i = 0; i < n; i++) {
+		const da = retA[i] - meanA;
+		const db = retB[i] - meanB;
+		num += da * db;
+		denA += da * da;
+		denB += db * db;
+	}
+	const denom = Math.sqrt(denA * denB);
+	if (!Number.isFinite(denom) || denom <= 0) return null;
+	return Number(Math.max(-1, Math.min(1, num / denom)).toFixed(2));
+}
+
+/** Computes annualized portfolio volatility sqrt(w' * Sigma * w) from weekly log returns. */
+export function weeklyPortfolioVolatilityPct(
+	sleeves: Array<{ weight: number; points: PricePointLike[] }>,
+	lookbackWeeks = 16,
+	minOverlap = 10,
+): number | null {
+	const active = sleeves.filter(
+		(s) => s.weight > 0 && s.points.length >= minOverlap + 1,
+	);
+	if (active.length === 0) return null;
+	const wSum = active.reduce((sum, s) => sum + s.weight, 0);
+	if (wSum <= 0) return null;
+	const weights = active.map((s) => s.weight / wSum);
+	const maps = active.map((s) => weeklyCloses(s.points));
+	const commonWeeks = [...maps[0].keys()]
+		.filter((w) => maps.every((m) => m.has(w)))
+		.sort()
+		.slice(-(lookbackWeeks + 1));
+	if (commonWeeks.length < minOverlap + 1) return null;
+
+	const returns = maps.map((m) => {
+		const r: number[] = [];
+		for (let i = 1; i < commonWeeks.length; i++) {
+			r.push(Math.log(m.get(commonWeeks[i])! / m.get(commonWeeks[i - 1])!));
+		}
+		return r;
+	});
+	const n = returns[0].length;
+	const means = returns.map((r) => r.reduce((s, v) => s + v, 0) / n);
+	const k = active.length;
+	let portVarWeekly = 0;
+	for (let i = 0; i < k; i++) {
+		for (let j = 0; j < k; j++) {
+			let cov = 0;
+			for (let t = 0; t < n; t++) {
+				cov += (returns[i][t] - means[i]) * (returns[j][t] - means[j]);
+			}
+			cov /= Math.max(1, n - 1);
+			portVarWeekly += weights[i] * weights[j] * cov;
+		}
+	}
+	if (!Number.isFinite(portVarWeekly) || portVarWeekly <= 0) return null;
+	return Number((Math.sqrt(portVarWeekly * 52) * 100).toFixed(1));
 }

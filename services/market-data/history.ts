@@ -8,7 +8,14 @@ interface YahooChartPayload {
 			timestamp?: number[];
 			indicators?: {
 				quote?: Array<{
+					open?: Array<number | null>;
+					high?: Array<number | null>;
+					low?: Array<number | null>;
 					close?: Array<number | null>;
+					volume?: Array<number | null>;
+				}>;
+				adjclose?: Array<{
+					adjclose?: Array<number | null>;
 				}>;
 			};
 		}>;
@@ -48,15 +55,45 @@ export async function fetchYahooHistory(
 		}
 
 		const timestamps = result.timestamp;
-		const closes = result.indicators.quote[0].close;
+		const quote = result.indicators.quote[0];
+		const closes = quote.close ?? [];
+		const opens = quote.open ?? [];
+		const highs = quote.high ?? [];
+		const lows = quote.low ?? [];
+		const volumes = quote.volume ?? [];
+		const adjCloses = result.indicators.adjclose?.[0]?.adjclose ?? [];
 
 		const points: PricePoint[] = [];
 		for (let i = 0; i < timestamps.length; i++) {
 			const t = timestamps[i];
 			const c = closes[i];
-			if (typeof c === "number" && Number.isFinite(c)) {
-				points.push({ t, c });
+			if (typeof c !== "number" || !Number.isFinite(c)) continue;
+			const rawO = opens[i];
+			const rawH = highs[i];
+			const rawL = lows[i];
+			const rawV = volumes[i];
+			const rawAdj = adjCloses[i];
+			const point: PricePoint = { t, c };
+			if (
+				typeof rawO === "number" &&
+				Number.isFinite(rawO) &&
+				typeof rawH === "number" &&
+				Number.isFinite(rawH) &&
+				typeof rawL === "number" &&
+				Number.isFinite(rawL) &&
+				rawH >= rawL
+			) {
+				point.h = Math.max(rawH, rawO, c);
+				point.l = Math.min(rawL, rawO, c);
+				point.o = rawO;
 			}
+			if (typeof rawV === "number" && Number.isFinite(rawV) && rawV >= 0) {
+				point.v = rawV;
+			}
+			if (typeof rawAdj === "number" && Number.isFinite(rawAdj) && rawAdj > 0) {
+				point.adjC = rawAdj;
+			}
+			points.push(point);
 		}
 
 		points.sort((a, b) => a.t - b.t);

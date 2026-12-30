@@ -4,13 +4,12 @@ import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import {
 	RefreshCw,
 	BarChart3,
+	ChevronDown,
 	ChevronRight,
 	Globe,
 	Coins,
 	Building2,
 	DollarSign,
-	Info,
-	X,
 } from "lucide-react";
 import Link from "next/link";
 import { refreshInvestmentCompass } from "@/features/investment/server-actions";
@@ -22,6 +21,7 @@ import { distancePct, sma } from "../lib/indicators";
 import styles from "./InvestmentCompass.module.css";
 
 import dynamic from "next/dynamic";
+import DataSourcesDialog, { summarizeSources } from "./DataSourcesDialog";
 import OverviewRegimes from "./OverviewRegimes";
 import { getIdxPosture } from "../lib/idx-posture";
 import PermissionsMatrix from "./PermissionsMatrix";
@@ -83,7 +83,11 @@ export default function InvestmentCompassView({
 			return;
 		}
 		wasSourcesOpen.current = true;
-		sourcesPanel.current?.querySelector<HTMLButtonElement>("button")?.focus();
+		(
+			sourcesPanel.current?.querySelector<HTMLButtonElement>(
+				'[aria-label="Close data sources"]',
+			) ?? sourcesPanel.current?.querySelector<HTMLButtonElement>("button")
+		)?.focus();
 		const handleKeyDown = (e: KeyboardEvent) => {
 			if (e.key === "Escape") {
 				setShowSourcesPopover(false);
@@ -187,20 +191,10 @@ export default function InvestmentCompassView({
 		btcQuote?.last && btcMa200 ? btcQuote.last >= btcMa200 : null;
 
 	// Overall source connection status
-	const sourceStatusSummary = useMemo(() => {
-		if (!data?.sources) return { label: "Syncing" };
-		const sources = Object.values(data.sources);
-		const failed = sources.filter((s) => !s.ok);
-		const stale = sources.filter((s) => s.stale);
-
-		if (failed.length === sources.length) {
-			return { label: "Offline" };
-		}
-		if (failed.length > 0 || stale.length > 0) {
-			return { label: "Partial" };
-		}
-		return { label: "Current" };
-	}, [data?.sources]);
+	const sourceStatusSummary = useMemo(
+		() => summarizeSources(data?.sources),
+		[data?.sources],
+	);
 
 	if (isLoading && !data) {
 		return <InvestmentLoading />;
@@ -276,11 +270,39 @@ export default function InvestmentCompassView({
 										aria-controls="investment-sources"
 										aria-haspopup="dialog"
 										onClick={() => setShowSourcesPopover(!showSourcesPopover)}
-										className="min-h-11 px-3 sm:px-3.5 py-2 bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200/80 rounded-xl text-center shadow-2xs flex items-center gap-2 cursor-pointer transition-colors active:scale-95"
+										className="min-h-11 px-3 sm:px-3.5 py-2 bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200/80 rounded-xl text-center shadow-2xs flex items-center gap-2 cursor-pointer transition-colors active:scale-95 disabled:opacity-50"
 									>
 										<span
+											aria-hidden="true"
+											className={`w-2 h-2 rounded-full shrink-0 ${
+												isLoading || isRefreshing
+													? "bg-slate-400"
+													: error ||
+															sourceStatusSummary.health === "unavailable"
+														? "bg-rose-600"
+														: sourceStatusSummary.health === "partial" ||
+																sourceStatusSummary.health === "stale"
+															? "bg-amber-500"
+															: sourceStatusSummary.health === "current"
+																? "bg-emerald-600"
+																: "bg-slate-400"
+											}`}
+										/>
+										<span
 											role="status"
-											className="text-xs font-bold text-slate-700"
+											className={`text-xs font-bold tabular-nums ${
+												isLoading || isRefreshing
+													? "text-slate-700"
+													: error ||
+															sourceStatusSummary.health === "unavailable"
+														? "text-rose-800"
+														: sourceStatusSummary.health === "partial" ||
+																sourceStatusSummary.health === "stale"
+															? "text-amber-900"
+															: sourceStatusSummary.health === "current"
+																? "text-emerald-800"
+																: "text-slate-700"
+											}`}
 										>
 											Sources:{" "}
 											{isLoading
@@ -289,120 +311,29 @@ export default function InvestmentCompassView({
 													? "Refreshing"
 													: error
 														? "Error"
-														: sourceStatusSummary.label}
+														: sourceStatusSummary.issueCount > 0 &&
+																sourceStatusSummary.label === "Partial"
+															? `Partial (${sourceStatusSummary.issueCount})`
+															: sourceStatusSummary.label}
 										</span>
-										<Info className="w-3.5 h-3.5 text-slate-500" />
+										<ChevronDown
+											aria-hidden="true"
+											className={`w-3.5 h-3.5 text-slate-500 transition-transform ${showSourcesPopover ? "rotate-180" : ""}`}
+										/>
 									</button>
 
 									{/* Sources Popover */}
 									{showSourcesPopover && data?.sources && (
-										<>
-											{/* Backdrop overlay for dismissing */}
-											<div
-												role="presentation"
-												aria-hidden="true"
-												className="fixed inset-0 z-40 bg-slate-900/10 sm:bg-transparent cursor-default"
-												onClick={() => setShowSourcesPopover(false)}
-											/>
-											<div
-												id="investment-sources"
-												ref={sourcesPanel}
-												role="dialog"
-												aria-label="Data sources"
-												className="fixed inset-x-4 top-28 sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 w-auto sm:w-96 max-w-sm max-h-[calc(100dvh-9rem)] overflow-y-auto mx-auto sm:mx-0 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-4 z-50"
-											>
-												<div className="flex items-center justify-between border-b border-slate-100 pb-2 mb-2">
-													<span className="text-xs font-bold text-slate-900">
-														Data sources
-													</span>
-													<button
-														type="button"
-														aria-label="Close data sources"
-														onClick={() => setShowSourcesPopover(false)}
-														className="min-h-11 min-w-11 flex items-center justify-center text-slate-500 hover:text-slate-900 cursor-pointer"
-													>
-														<X className="w-3.5 h-3.5" />
-													</button>
-												</div>
-												<ul className="max-h-[55dvh] space-y-1.5 overflow-y-auto text-xs">
-													<li className="py-2 text-slate-600">
-														Model {engineOutput?.modelVersion ?? "legacy"}.
-														Evaluated{" "}
-														{engineOutput?.evaluatedAt
-															? new Date(
-																	engineOutput.evaluatedAt,
-																).toLocaleString("en-GB", {
-																	timeZone: "Asia/Jakarta",
-																})
-															: "time unavailable"}{" "}
-														WIB.
-													</li>
-													{Object.entries(data.sources).map(([key, source]) => (
-														<li
-															key={key}
-															className="border-b border-slate-100 text-slate-700"
-														>
-															<details>
-																<summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 font-medium focus-visible:outline-2 focus-visible:outline-indigo-600">
-																	<span>{source.label}</span>
-																	<span>
-																		{source.status === "stale"
-																			? "Stale"
-																			: source.ok
-																				? source.stale
-																					? "Partial"
-																					: "Current"
-																				: "Unavailable"}
-																	</span>
-																</summary>
-																<ul className="max-h-40 space-y-2 overflow-auto pb-2">
-																	{Object.entries(source.evidence ?? {}).map(
-																		([id, item]) => (
-																			<li key={id}>
-																				<p>
-																					{id}: {item.provider}, {item.origin},{" "}
-																					{item.status}
-																				</p>
-																				{item.reason && <p>{item.reason}</p>}
-																				{item.periodEnd && (
-																					<p>
-																						Monthly period ends {item.periodEnd}
-																						. Freshness uses this date.
-																					</p>
-																				)}
-																				<p>
-																					{item.asOf
-																						? `Observed ${item.asOf.slice(0, 10)}`
-																						: "Observation date unknown"}
-																				</p>
-																				{item.retrievedAt && (
-																					<p>
-																						Retrieved{" "}
-																						{new Date(
-																							item.retrievedAt,
-																						).toLocaleString("en-GB", {
-																							timeZone: "Asia/Jakarta",
-																						})}{" "}
-																						WIB
-																					</p>
-																				)}
-																			</li>
-																		),
-																	)}
-																</ul>
-															</details>
-														</li>
-													))}
-												</ul>
-												<div className="mt-3 pt-2 border-t border-slate-100 text-xs text-slate-500 font-medium">
-													Computed{" "}
-													{new Date(data.fetchedAt).toLocaleString("en-GB", {
-														timeZone: "Asia/Jakarta",
-													})}{" "}
-													WIB
-												</div>
-											</div>
-										</>
+										<DataSourcesDialog
+											sources={data.sources}
+											fetchedAt={data.fetchedAt}
+											modelVersion={engineOutput?.modelVersion}
+											evaluatedAt={engineOutput?.evaluatedAt}
+											isRefreshing={isRefreshing}
+											onRefresh={() => fetchData(true)}
+											onClose={() => setShowSourcesPopover(false)}
+											panelRef={sourcesPanel}
+										/>
 									)}
 								</div>
 

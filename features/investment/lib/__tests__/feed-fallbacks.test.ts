@@ -48,6 +48,7 @@ vi.mock("@/services/market-data/onchain", () => ({
 }));
 vi.mock("@/services/market-data/idx-flows", () => ({
 	fetchIhsgForeignFlow: vi.fn().mockResolvedValue(null),
+	fetchIdxIndexSummary: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("next/cache", () => ({
 	revalidatePath: vi.fn(),
@@ -74,7 +75,7 @@ beforeEach(() => {
 	vi.setSystemTime(new Date(now));
 	vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false }));
 	mocks.get.mockImplementation(async (key: string) =>
-		key === "flows:backup:v5" ? previous : null,
+		key === "flows:backup:v6" ? previous : null,
 	);
 	mocks.cnbc.mockResolvedValue(new Map());
 	mocks.yahoo.mockResolvedValue(null);

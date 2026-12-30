@@ -37,6 +37,7 @@ vi.mock("@/services/market-data/onchain", () => ({
 }));
 vi.mock("@/services/market-data/idx-flows", () => ({
 	fetchIhsgForeignFlow: vi.fn().mockResolvedValue(null),
+	fetchIdxIndexSummary: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("next/cache", () => ({
 	revalidatePath: vi.fn(),

@@ -64,6 +64,75 @@ export function parseBiObservations(
 	].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+export interface PolicyTransition {
+	direction: "cutting" | "hiking" | "hold";
+	deltaBps: number;
+	transitionDate: string | null;
+	ageDays: number | null;
+}
+
+/** Finds the exact date the policy rate moved from a distinct prior level. */
+export function resolvePolicyTransition(
+	observations: readonly MacroObservation[],
+	nowIso = new Date().toISOString(),
+): PolicyTransition {
+	if (observations.length < 2) {
+		return {
+			direction: "hold",
+			deltaBps: 0,
+			transitionDate: null,
+			ageDays: null,
+		};
+	}
+	const sorted = [...observations]
+		.filter(
+			(row) =>
+				Number.isFinite(row.value) && Number.isFinite(Date.parse(row.date)),
+		)
+		.sort((a, b) => a.date.localeCompare(b.date));
+	const latest = sorted.at(-1);
+	if (!latest) {
+		return {
+			direction: "hold",
+			deltaBps: 0,
+			transitionDate: null,
+			ageDays: null,
+		};
+	}
+
+	let transitionDate = latest.date;
+	let priorValue: number | null = null;
+	for (let i = sorted.length - 2; i >= 0; i--) {
+		const row = sorted[i];
+		if (Math.abs(row.value - latest.value) >= 0.05) {
+			priorValue = row.value;
+			break;
+		}
+		transitionDate = row.date;
+	}
+
+	if (priorValue == null) {
+		return {
+			direction: "hold",
+			deltaBps: 0,
+			transitionDate: null,
+			ageDays: null,
+		};
+	}
+
+	const diff = latest.value - priorValue;
+	const ageMs = Date.parse(nowIso) - Date.parse(transitionDate);
+	const ageDays = Number.isFinite(ageMs)
+		? Math.max(0, Math.floor(ageMs / 86_400_000))
+		: null;
+	return {
+		direction: diff <= -0.05 ? "cutting" : diff >= 0.05 ? "hiking" : "hold",
+		deltaBps: Math.round(diff * 100),
+		transitionDate,
+		ageDays,
+	};
+}
+
 export function parseBisPolicy(
 	csv: string,
 	now = new Date().toISOString(),
@@ -89,12 +158,14 @@ export function parseBisPolicy(
 		"current"
 	)
 		return [];
-	// Compare the latest daily rate with the prior month's last observation, not yesterday's repeated rate.
-	const latest = rows.at(-1)!;
-	const previous = rows
-		.filter((row) => row.date.slice(0, 7) < latest.date.slice(0, 7))
-		.at(-1);
-	return previous ? [previous, latest] : [latest];
+	// Keep up to 36 monthly end-of-month observations so policy transition age survives stale holds.
+	const monthly = new Map<string, MacroObservation>();
+	for (const row of rows) {
+		monthly.set(row.date.slice(0, 7), row);
+	}
+	return [...monthly.values()]
+		.sort((a, b) => a.date.localeCompare(b.date))
+		.slice(-36);
 }
 
 export async function fetchIndonesiaMacro(

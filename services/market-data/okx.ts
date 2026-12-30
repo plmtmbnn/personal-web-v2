@@ -30,6 +30,7 @@ export async function fetchOkxCryptoMetrics(policy: FetchPolicy): Promise<{
 	fundingAsOf?: number;
 	fundingProvider?: string;
 	openInterestUsd: number | null;
+	oiVenue?: "okx" | "coingecko";
 }> {
 	const fundingUrl =
 		"https://www.okx.com/api/v5/public/funding-rate?instId=BTC-USDT-SWAP";
@@ -48,6 +49,7 @@ export async function fetchOkxCryptoMetrics(policy: FetchPolicy): Promise<{
 	let fundingAsOf: number | undefined;
 	let fundingProvider: string | undefined;
 	let openInterestUsd: number | null = null;
+	let oiVenue: "okx" | "coingecko" | undefined;
 
 	try {
 		const [fundingRes, historyRes, oiRes] = await Promise.allSettled([
@@ -92,6 +94,7 @@ export async function fetchOkxCryptoMetrics(policy: FetchPolicy): Promise<{
 				const num = parseFloat(oiUsdStr);
 				if (Number.isFinite(num) && num > 0) {
 					openInterestUsd = num;
+					oiVenue = "okx";
 				}
 			}
 		}
@@ -144,6 +147,7 @@ export async function fetchOkxCryptoMetrics(policy: FetchPolicy): Promise<{
 							Number.isFinite(btcItem.open_interest)
 						) {
 							openInterestUsd = btcItem.open_interest;
+							oiVenue = "coingecko";
 						}
 					}
 				}
@@ -159,5 +163,6 @@ export async function fetchOkxCryptoMetrics(policy: FetchPolicy): Promise<{
 		fundingAsOf,
 		fundingProvider,
 		openInterestUsd,
+		oiVenue,
 	};
 }

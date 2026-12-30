@@ -1,7 +1,7 @@
 import { ENV_GLOBAL } from "@/lib/core/env";
 import { isCronAuthorized } from "@/lib/server/cron-auth";
 import { revalidateTag } from "next/cache";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getInvestmentCompass } from "@/features/investment/actions";
 import { syncFred } from "@/features/investment/macro/fred-sync";
 import {
@@ -14,6 +14,7 @@ import { syncIdxStockSummary } from "@/services/market-data/idx-flows";
 import { syncIdxResearch } from "@/services/market-data/idx-research-store";
 import { syncCryptoResearch } from "@/services/market-data/crypto-research-store";
 import { jakartaDate } from "@/services/market-data/provenance";
+import { runRegimeAlerts } from "@/services/notifications/cron";
 
 export const maxDuration = 180;
 
@@ -46,16 +47,7 @@ async function refreshHostedMacro() {
 /**
  * The external cron refreshes the Compass snapshot, IDX research, and hosted macro data.
  */
-export async function GET(request: Request) {
-	// 1. Verify Authorization
-	if (
-		!isCronAuthorized(request, ENV_GLOBAL.CRON_SECRET, {
-			allowQuerySecret: true,
-		})
-	) {
-		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-	}
-
+async function runSnapshotPipeline() {
 	const macroSync = refreshHostedMacro();
 	const cryptoSync = syncCryptoResearch();
 	try {
@@ -121,25 +113,68 @@ export async function GET(request: Request) {
 			}
 		}
 
-		return NextResponse.json({
-			success: true,
-			message: `Snapshot recorded for ${today}`,
-			regime:
-				data.sentiment.traditional?.fear_and_greed?.rating ??
-				data.engineOutput?.regimes.ihsg.state,
-			stockSync,
-			research,
-			cryptoSync: await cryptoSync,
-			macroSync: macroResult,
-		});
+		if (typeof runRegimeAlerts === "function") {
+			try {
+				await runRegimeAlerts(data);
+			} catch (alertErr) {
+				console.warn("[Cron:Snapshot] Regime alert dispatch failed:", alertErr);
+			}
+		}
+
+		return {
+			ok: true as const,
+			payload: {
+				success: true,
+				message: `Snapshot recorded for ${today}`,
+				regime: data.engineOutput?.regimes.ihsg.state,
+				stockSync,
+				research,
+				cryptoSync: await cryptoSync,
+				macroSync: macroResult,
+			},
+		};
 	} catch (error) {
 		console.error("[Cron:Snapshot] Failed:", error);
-		return NextResponse.json(
-			{
+		return {
+			ok: false as const,
+			payload: {
 				error: "Internal Server Error",
 				macroSync: await macroSync,
 			},
-			{ status: 500 },
-		);
+		};
 	}
+}
+
+/**
+ * The external cron refreshes the Compass snapshot, IDX research, and hosted macro data.
+ * Default mode returns 202 immediately via Next.js after() so cron-job.org (30s limit) never times out.
+ * Pass ?sync=1 to await the full pipeline synchronously (manual debugging or tests).
+ */
+export async function GET(request: Request) {
+	if (
+		!isCronAuthorized(request, ENV_GLOBAL.CRON_SECRET, {
+			allowQuerySecret: true,
+		})
+	) {
+		return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+	}
+
+	const runSync = new URL(request.url).searchParams.get("sync") === "1";
+	if (runSync) {
+		const result = await runSnapshotPipeline();
+		return NextResponse.json(result.payload, {
+			status: result.ok ? 200 : 500,
+		});
+	}
+
+	after(async () => {
+		await runSnapshotPipeline();
+	});
+	return NextResponse.json(
+		{
+			accepted: true,
+			message: "Snapshot refresh scheduled.",
+		},
+		{ status: 202 },
+	);
 }

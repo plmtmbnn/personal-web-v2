@@ -6,23 +6,43 @@ export function determineState(
 	coverage: number,
 	thresholds: InvestmentThresholds,
 	priorState?: RegimeState,
+	hardStressLock = false,
 ): { state: RegimeState; tone: Tone } {
 	if (coverage < thresholds.scoring.minCoveragePartial) {
 		return { state: "insufficient", tone: "neutral" };
 	}
 
-	// Asymmetric hysteresis: fast downgrade, +2 buffer to upgrade into risk_on
-	const upgradeMin =
-		priorState && priorState !== "risk_on" && priorState !== "insufficient"
-			? thresholds.scoring.riskOnMin + 2
+	if (hardStressLock || score < 20) {
+		return { state: "stress", tone: "negative" };
+	}
+
+	// Symmetric +-2 hysteresis across 70 / 45 / 25 boundaries prevents daily churn.
+	const buffer = 2;
+	const hasPrior = priorState != null && priorState !== "insufficient";
+	const riskOnThreshold =
+		hasPrior && priorState !== "risk_on"
+			? thresholds.scoring.riskOnMin + buffer
 			: thresholds.scoring.riskOnMin;
-	if (score >= upgradeMin) {
+	const selectiveFloor =
+		hasPrior && (priorState === "defensive" || priorState === "stress")
+			? thresholds.scoring.selectiveMin + buffer
+			: hasPrior && (priorState === "selective" || priorState === "risk_on")
+				? thresholds.scoring.selectiveMin - buffer
+				: thresholds.scoring.selectiveMin;
+	const defensiveFloor =
+		hasPrior && priorState === "stress"
+			? thresholds.scoring.defensiveMin + buffer
+			: hasPrior && priorState === "defensive"
+				? thresholds.scoring.defensiveMin - buffer
+				: thresholds.scoring.defensiveMin;
+
+	if (score >= riskOnThreshold) {
 		return { state: "risk_on", tone: "positive" };
 	}
-	if (score >= thresholds.scoring.selectiveMin) {
+	if (score >= selectiveFloor) {
 		return { state: "selective", tone: "neutral" };
 	}
-	if (score >= thresholds.scoring.defensiveMin) {
+	if (score >= defensiveFloor) {
 		return { state: "defensive", tone: "caution" };
 	}
 	return { state: "stress", tone: "negative" };

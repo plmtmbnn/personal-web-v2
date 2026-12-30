@@ -3,10 +3,13 @@ import type { RetrievedMarketData } from "@/services/market-data/types";
 
 import type {
 	CryptoGlobalSnapshot,
+	CrossVenuePerpBenchmark,
 	MarketQuote,
 	MacroSeries,
 	PriceHistorySeries,
 	CryptoFlowsSnapshot,
+	IdxIndexSummarySnapshot,
+	PolymarketFedSnapshot,
 } from "@/services/market-data/types";
 
 // CNN Fear & Greed payload
@@ -55,7 +58,7 @@ export interface CryptoSentimentItem {
 	time_until_update?: string;
 }
 
-export interface CryptoFearAndGreedResponse {
+export interface CryptoFearAndGreedResponse extends RetrievedMarketData {
 	name: string;
 	data: CryptoSentimentItem[];
 }
@@ -75,7 +78,8 @@ export type SourceKey =
 	| "defillama"
 	| "okx"
 	| "onchain"
-	| "idxFlows";
+	| "idxFlows"
+	| "polymarketFed";
 
 export interface SourceStatus {
 	status?: "current" | "partial" | "stale" | "unavailable";
@@ -106,8 +110,12 @@ export interface IhsgAlphaCandidate {
 
 export interface IhsgForeignFlowSnapshot extends RetrievedMarketData {
 	netBuySell1dIdr?: number | null; // e.g. -500_000_000_000 (net sell 500B IDR)
+	rawNetBuySell1dIdr?: number | null;
 	netBuySell5dIdr?: number | null;
 	netBuySell10dIdr?: number | null;
+	regularTurnoverIdr?: number | null;
+	net5dPctOfTurnover?: number | null;
+	ambiguousRowCount?: number;
 	streakDays?: number | null; // e.g. -3 for 3 consecutive days of net foreign selling
 	asOf?: string;
 	advancers?: number;
@@ -116,6 +124,48 @@ export interface IhsgForeignFlowSnapshot extends RetrievedMarketData {
 	liquidAdvancersPct?: number;
 	crossingDistortionNote?: string | null;
 	topAlphaPicks?: IhsgAlphaCandidate[];
+}
+
+export interface MarketStructureSummary {
+	state:
+		| "confirmed_uptrend"
+		| "uptrend_under_pressure"
+		| "rally_attempt"
+		| "market_in_correction";
+	distributionDays: number;
+	stallingDays: number;
+	effectiveDistCount: number;
+	rallyDay: number;
+	ftdConfirmed: boolean;
+	ftdDate?: string | null;
+	ftdFailed?: boolean;
+	volumeProxy?: "index" | "eido" | "yahoo";
+	note: string;
+}
+
+export interface TrackedInvestmentSignal {
+	id: string;
+	label: string;
+	direction: "bullish" | "bearish" | "neutral";
+	status: "active" | "strengthened" | "weakened" | "priced_in" | "falsified";
+	intensity: 1 | 2 | 3 | 4 | 5;
+	summary: string;
+	transmissionChain: string[];
+	asOf: string;
+}
+
+export interface CryptoTrendStackSummary {
+	state:
+		| "strong_uptrend"
+		| "weakening_uptrend"
+		| "range"
+		| "recovery_attempt"
+		| "weakening_downtrend"
+		| "confirmed_downtrend";
+	label: string;
+	btcdMatrixLabel: string;
+	altcoinGateBias: "open" | "selective" | "closed";
+	volTertile?: "low" | "normal" | "high" | null;
 }
 
 export interface CryptoOnChainSnapshot extends RetrievedMarketData {
@@ -129,6 +179,7 @@ export interface CryptoOnChainSnapshot extends RetrievedMarketData {
 
 export interface InvestmentCompassData {
 	fetchFailures?: Record<string, string>;
+	degradedSources?: string[];
 	sentiment: {
 		traditional?: FearAndGreedData | null;
 		crypto: CryptoFearAndGreedResponse | null;
@@ -141,8 +192,21 @@ export interface InvestmentCompassData {
 		macro: Record<string, MacroSeries>;
 		history?: Record<string, PriceHistorySeries | null>;
 		cryptoFlows?: CryptoFlowsSnapshot | null;
+		cryptoPerpBenchmarks?: {
+			btc: CrossVenuePerpBenchmark | null;
+			eth: CrossVenuePerpBenchmark | null;
+		} | null;
+		btcDominance30dDeltaPp?: number | null;
 		ihsgFlows?: IhsgForeignFlowSnapshot | null;
+		idxIndexSummary?: IdxIndexSummarySnapshot | null;
 		cryptoOnChain?: CryptoOnChainSnapshot | null;
+		polymarketFed?: PolymarketFedSnapshot | null;
+		usMacroAssessment?: {
+			label: string;
+			stale: boolean;
+			signals: string[];
+			latestDate: string | null;
+		} | null;
 		idxResearchBreadth?: {
 			above50: number;
 			covered50: number;
@@ -152,6 +216,11 @@ export interface InvestmentCompassData {
 			covered200?: number;
 			developingCount?: number;
 			confirmedCount?: number;
+			fastBreadth8Pct?: number | null;
+			slowBreadth200Pct?: number | null;
+			inPinkZone?: boolean;
+			breadthDivergence20dPp?: number | null;
+			cyclicalVsDefensivePp?: number | null;
 		} | null;
 		idxSwingPicks?: Array<{
 			symbol: string;
@@ -165,6 +234,14 @@ export interface InvestmentCompassData {
 			qualityScore?: number;
 		}> | null;
 		idxReplayStats?: {
+			sampleSize: number;
+			winRatePct: number;
+			avgWinR: number;
+			avgLossR: number;
+			expectancyR: number;
+			asOfSession: string;
+		} | null;
+		cryptoReplayStats?: {
 			sampleSize: number;
 			winRatePct: number;
 			avgWinR: number;
@@ -190,6 +267,17 @@ export interface InvestmentCompassData {
 			ihsg: RegimeState;
 			crypto: RegimeState;
 		};
+		regimesEffective?: {
+			global: RegimeState;
+			ihsg: RegimeState;
+			crypto: RegimeState;
+		};
+		postedExposureTargets?: {
+			ihsg?: number;
+			crypto?: number;
+			altcoins?: number;
+		};
+		activeSignals?: TrackedInvestmentSignal[];
 		scores5dAgo?: {
 			global: number;
 			ihsg: number;
@@ -241,6 +329,7 @@ export interface MarketRegimeScore {
 	title: string;
 	marketName: string;
 	state: RegimeState;
+	rawState?: RegimeState;
 	score: number; // 0 - 100
 	coverage: number; // 0.0 - 1.0
 	headline: string;
@@ -250,6 +339,9 @@ export interface MarketRegimeScore {
 	factors: RegimeFactor[];
 	contextFlags: string[];
 	leading?: LeadingPulse | null;
+	marketStructure?: MarketStructureSummary | null;
+	cryptoTrendStack?: CryptoTrendStackSummary | null;
+	transmissionChain?: string[];
 	asymmetryZone?: {
 		type: "accumulation" | "distribution";
 		title: string;
@@ -269,13 +361,26 @@ export interface MarketRegimeScore {
 export type ActionPermission =
 	"allowed" | "selective" | "not_allowed" | "paused";
 
+export interface EmpiricalFollowThrough {
+	active: boolean;
+	winRatePct: number;
+	expectancyR: number;
+	sampleSize: number;
+	multiplier: number;
+}
+
 export interface SizingMandateDetails {
 	riskCapitalBase?: "allocated_trading_bucket";
 	tradingAllocationPct?: number;
 	maxRiskPerTradePct: number;
 	effectiveRiskPerTradePct?: number;
 	eventRiskHaircut?: boolean;
+	volMultiplier?: number;
+	empiricalFollowThrough?: EmpiricalFollowThrough;
+	portfolioAnnualizedVolPct?: number | null;
 	maxPortfolioExposurePct: number;
+	postedExposureTargetPct?: number;
+	maxConcurrentPositions?: number;
 	cashTargetPct: number;
 	isTradingLocked: boolean;
 	label: string;
@@ -345,6 +450,7 @@ export interface CompassOutput {
 	activeSeasonality: import("./data/seasonality").SeasonalityWindow[];
 	upcomingEvents: import("./data/events").MacroCalendarEvent[];
 	criticalPreAlerts?: import("./data/events").CriticalPreAlert[];
+	activeSignals?: TrackedInvestmentSignal[];
 	halvingCycle: {
 		monthsElapsed: number;
 		phase: string;

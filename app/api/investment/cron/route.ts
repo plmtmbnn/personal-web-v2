@@ -3,6 +3,8 @@ import { ENV_GLOBAL } from "@/lib/core/env";
 import { isCronAuthorized } from "@/lib/server/cron-auth";
 import { runRegimeAlerts } from "@/services/notifications/cron";
 
+export const maxDuration = 60;
+
 /**
  * API Route for triggering daily market regime alerts.
  * Secured via CRON_SECRET Authorization Bearer header or legacy query fallback.

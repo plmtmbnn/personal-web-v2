@@ -1,5 +1,17 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 
+const { afterMock } = vi.hoisted(() => ({
+	afterMock: vi.fn<(cb: () => unknown) => unknown>(),
+}));
+
+vi.mock("next/server", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("next/server")>();
+	return {
+		...actual,
+		after: afterMock,
+	};
+});
+
 vi.mock("@/lib/core/env", () => ({
 	ENV_GLOBAL: {
 		CRON_SECRET: "test-cron-secret",
@@ -42,6 +54,10 @@ vi.mock("@/services/market-data/crypto-research-store", () => ({
 	}),
 }));
 
+vi.mock("@/services/notifications/cron", () => ({
+	runRegimeAlerts: vi.fn().mockResolvedValue(undefined),
+}));
+
 import { GET } from "../route";
 import { getInvestmentCompass } from "@/features/investment/actions";
 import { syncFred } from "@/features/investment/macro/fred-sync";
@@ -72,16 +88,35 @@ describe("GET /api/investment/cron/snapshot", () => {
 		expect(syncFred).not.toHaveBeenCalled();
 	});
 
-	it("executes syncIdxStockSummary and saves compass snapshot on authorized request", async () => {
+	it("schedules snapshot refresh in background and returns 202 by default", async () => {
+		const request = new Request(
+			"https://example.com/api/investment/cron/snapshot",
+			{ headers: { authorization: "Bearer test-cron-secret" } },
+		);
+		const response = await GET(request);
+
+		expect(response.status).toBe(202);
+		expect(await response.json()).toEqual({
+			accepted: true,
+			message: "Snapshot refresh scheduled.",
+		});
+		expect(afterMock).toHaveBeenCalledOnce();
+		expect(syncIdxStockSummary).not.toHaveBeenCalled();
+	});
+
+	it("executes syncIdxStockSummary and saves compass snapshot on authorized sync request", async () => {
 		vi.mocked(syncIdxStockSummary).mockResolvedValueOnce({
 			success: true,
 			count: 850,
 		});
 
 		vi.mocked(getInvestmentCompass).mockResolvedValueOnce({
-			sentiment: {
-				traditional: {
-					fear_and_greed: { rating: "greed" },
+			sentiment: { crypto: null },
+			engineOutput: {
+				regimes: {
+					global: { score: 65, state: "selective" },
+					ihsg: { score: 72, state: "risk_on" },
+					crypto: { score: 58, state: "selective" },
 				},
 			},
 		} as any);
@@ -89,7 +124,7 @@ describe("GET /api/investment/cron/snapshot", () => {
 		vi.mocked(redis.set).mockResolvedValueOnce("OK" as any);
 
 		const request = new Request(
-			"https://example.com/api/investment/cron/snapshot?secret=test-cron-secret",
+			"https://example.com/api/investment/cron/snapshot?sync=1&secret=test-cron-secret",
 		);
 		const response = await GET(request);
 
@@ -101,7 +136,7 @@ describe("GET /api/investment/cron/snapshot", () => {
 		expect(redis.set).toHaveBeenCalled();
 
 		expect(body.success).toBe(true);
-		expect(body.regime).toBe("greed");
+		expect(body.regime).toBe("risk_on");
 		expect(body.stockSync).toEqual({ success: true, count: 850 });
 		expect(body.macroSync).toEqual({ state: "disabled" });
 		expect(syncFred).not.toHaveBeenCalled();
@@ -132,7 +167,7 @@ describe("GET /api/investment/cron/snapshot", () => {
 			}
 
 			const response = await GET(
-				new Request("https://example.com/api/investment/cron/snapshot", {
+				new Request("https://example.com/api/investment/cron/snapshot?sync=1", {
 					headers: { authorization: "Bearer test-cron-secret" },
 				}),
 			);
@@ -154,13 +189,13 @@ describe("GET /api/investment/cron/snapshot", () => {
 		},
 	);
 
-	it("returns 500 when an internal error occurs", async () => {
+	it("returns 500 when an internal error occurs in sync mode", async () => {
 		vi.mocked(syncIdxStockSummary).mockRejectedValueOnce(
 			new Error("Fatal crash"),
 		);
 
 		const request = new Request(
-			"https://example.com/api/investment/cron/snapshot?secret=test-cron-secret",
+			"https://example.com/api/investment/cron/snapshot?sync=1&secret=test-cron-secret",
 		);
 		const response = await GET(request);
 

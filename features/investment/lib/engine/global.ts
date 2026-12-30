@@ -13,6 +13,7 @@ import {
 	seriesDeltaByDays,
 	sma,
 } from "../indicators";
+import { analyzeMarketStructure } from "../market-structure";
 
 const redactHostedNfci = () => process.env.VERCEL === "1";
 
@@ -66,7 +67,7 @@ export function buildNetLiquiditySeries(
 export function scoreGlobalLiquidity(
 	data: InvestmentCompassData,
 	thresholds: InvestmentThresholds,
-	options?: { redactNfci?: boolean },
+	options?: { redactNfci?: boolean; priorState?: MarketRegimeScore["state"] },
 ): MarketRegimeScore {
 	const factors: RegimeFactor[] = [];
 	const contextFlags: string[] = [];
@@ -208,15 +209,35 @@ export function scoreGlobalLiquidity(
 		});
 	}
 
-	// 4. US 10Y Real Yield (Level + 20D Direction) - Weight 15
+	// 4. US 10Y Real Yield (DFII10 -> contemporaneous DGS10 - T10YIE -> lagged PCE fallback) - Weight 15
 	const dfii10Series = data.markets.macro?.DFII10?.data;
 	const dfii10Obj = getFredLatest(data, "DFII10");
 	const dgs10Obj = getFredLatest(data, "DGS10");
+	const t10yieObj = getFredLatest(data, "T10YIE");
 	const pceObj = getFredLatest(data, "PCEPILFE");
 	const yield10y = dgs10Obj?.value ?? data.markets.quotes.US10Y?.last ?? null;
-	const realYieldVal =
-		dfii10Obj?.value ??
-		(yield10y != null && pceObj != null ? yield10y - pceObj.value : null);
+	const alignedBreakeven =
+		dgs10Obj &&
+		t10yieObj &&
+		Math.abs(Date.parse(dgs10Obj.date) - Date.parse(t10yieObj.date)) <=
+			5 * 86_400_000
+			? t10yieObj
+			: null;
+	let realYieldVal: number | null = null;
+	let realYieldAsOf: string | undefined;
+	let realYieldSourceNote = "";
+	if (dfii10Obj != null) {
+		realYieldVal = dfii10Obj.value;
+		realYieldAsOf = dfii10Obj.date;
+	} else if (yield10y != null && alignedBreakeven != null) {
+		realYieldVal = yield10y - alignedBreakeven.value;
+		realYieldAsOf = alignedBreakeven.date;
+		realYieldSourceNote = " (DGS10 minus 10Y breakeven)";
+	} else if (yield10y != null && pceObj != null) {
+		realYieldVal = yield10y - pceObj.value;
+		realYieldAsOf = pceObj.date;
+		realYieldSourceNote = " (lagged PCE proxy)";
+	}
 
 	if (realYieldVal != null) {
 		const levelScore = linearRamp(
@@ -249,13 +270,14 @@ export function scoreGlobalLiquidity(
 			score,
 			weight: 15,
 			direction: dir,
-			note:
+			note: `${
 				dir === "bearish"
 					? "Elevated or rising real yields lift the discount rate on stocks and crypto, weighing on valuations."
 					: dir === "bullish"
 						? "Lower real yields reduce the cost of capital and support duration and emerging market risk."
-						: "Real yields sit in a middle band without strongly pushing valuations either way.",
-			asOf: dfii10Obj?.date ?? pceObj?.date ?? dgs10Obj?.date ?? undefined,
+						: "Real yields sit in a middle band without strongly pushing valuations either way."
+			}${realYieldSourceNote}`,
+			asOf: realYieldAsOf,
 		});
 	}
 
@@ -381,12 +403,58 @@ export function scoreGlobalLiquidity(
 	}
 
 	const yieldCurve = getFredLatest(data, "T10Y2Y");
+	const dgs2Delta20 = seriesDeltaByDays(data.markets.macro?.DGS2?.data, 28, 14);
+	const dgs10Delta20 = seriesDeltaByDays(
+		data.markets.macro?.DGS10?.data,
+		28,
+		14,
+	);
+	const hyDelta20Ctx = seriesDeltaByDays(hySeries, 28, 14);
 	if (yieldCurve != null) {
-		if (yieldCurve.value < 0) {
+		if (
+			dgs2Delta20 != null &&
+			dgs2Delta20.delta <= -0.25 &&
+			((sahm?.value ?? 0) >= 0.35 || (hyDelta20Ctx?.delta ?? 0) >= 0.25)
+		) {
+			contextFlags.push(
+				`Recessionary Bull Steepener (2Y ${(dgs2Delta20.delta * 100).toFixed(0)} bps 20D)`,
+			);
+		} else if (dgs10Delta20 != null && dgs10Delta20.delta >= 0.35) {
+			contextFlags.push(
+				`Term-Premium Bear Steepener (10Y +${(dgs10Delta20.delta * 100).toFixed(0)} bps 20D)`,
+			);
+		} else if (yieldCurve.value < 0) {
 			contextFlags.push("Yield Curve Inverted");
 		} else if (yieldCurve.value >= 0 && yieldCurve.value <= 0.25) {
 			contextFlags.push("Yield Curve Un-inverting (Late Cycle)");
 		}
+	}
+
+	// O'Neil market structure on S&P 500 + Minsky low-VIX complacency top check
+	const spxPoints = data.markets.history?.["^GSPC"]?.points ?? [];
+	const marketStructure = analyzeMarketStructure(spxPoints, {
+		volumeProxy: "yahoo",
+	});
+	if (marketStructure) {
+		if (
+			vixVal != null &&
+			vixVal < 14 &&
+			marketStructure.effectiveDistCount >= 5
+		) {
+			contextFlags.push(
+				`Minsky Fragility: Low VIX (${vixVal.toFixed(1)}) with ${marketStructure.effectiveDistCount} US distribution days`,
+			);
+		} else if (marketStructure.state !== "confirmed_uptrend") {
+			contextFlags.push(`US Structure: ${marketStructure.note}`);
+		}
+	}
+
+	// Display-only Polymarket Fed rate expectations (never distorts core score)
+	const poly = data.markets.polymarketFed;
+	if (poly) {
+		contextFlags.push(
+			`Polymarket FOMC (${poly.meetingLabel}): ${poly.cutProbPct.toFixed(0)}% cut, ${poly.holdProbPct.toFixed(0)}% hold, ${poly.hikeProbPct.toFixed(0)}% hike`,
+		);
 	}
 
 	const curve3m = getFredLatest(data, "T10Y3M");
@@ -473,7 +541,19 @@ export function scoreGlobalLiquidity(
 				)
 			: 50;
 
-	const { state, tone } = determineState(compositeScore, coverage, thresholds);
+	const hardStressLock = vixVal != null && vixVal >= 32;
+	const { state, tone } = determineState(
+		compositeScore,
+		coverage,
+		thresholds,
+		options?.priorState,
+		hardStressLock,
+	);
+	const rawResolved = determineState(
+		compositeScore,
+		coverage,
+		thresholds,
+	).state;
 
 	const GLOBAL_DRIVER_NAMES: Record<
 		string,
@@ -550,6 +630,7 @@ export function scoreGlobalLiquidity(
 		title: "Global Liquidity Regime",
 		marketName: "Macro & Dollar Liquidity",
 		state,
+		rawState: rawResolved,
 		score: compositeScore,
 		coverage,
 		headline,
@@ -557,5 +638,13 @@ export function scoreGlobalLiquidity(
 		tone,
 		factors,
 		contextFlags,
+		marketStructure,
+		transmissionChain: [
+			"Fed net liquidity & real yield",
+			"HY spreads & DXY",
+			marketStructure
+				? `US structure (${marketStructure.state.replace(/_/g, " ")})`
+				: "Global risk ceiling",
+		],
 	};
 }

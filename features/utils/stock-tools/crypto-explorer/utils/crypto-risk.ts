@@ -136,6 +136,91 @@ export function sizeCryptoPositionByRisk(input: {
 	};
 }
 
+export interface CryptoCircuitBreakerResult {
+	tier: "normal" | "warning" | "paused";
+	riskMultiplier: number;
+	consecutiveLosses: number;
+	dailyLossPct: number;
+	weeklyLossPct: number;
+	monthlyLossPct: number;
+	reason: string | null;
+}
+
+/** Realized-loss circuit breaker mirroring paper-risk.ts (0.5x Tier 1, pause Tier 2). */
+export function evaluateCryptoDrawdownCircuitBreaker(
+	closedPicks: ReadonlyArray<{
+		status: string;
+		realizedPnlUsd?: number | null;
+		closedAt?: string | null;
+	}>,
+	equityUsd: number,
+	nowIso = new Date().toISOString(),
+): CryptoCircuitBreakerResult {
+	const safeEquity = Math.max(equityUsd, 0);
+	const closed = closedPicks
+		.filter(
+			(p) => p.status === "closed" && typeof p.realizedPnlUsd === "number",
+		)
+		.map((p) => ({
+			pnl: p.realizedPnlUsd ?? 0,
+			dateMs: Date.parse(p.closedAt ?? ""),
+		}))
+		.filter((p) => Number.isFinite(p.dateMs))
+		.sort((a, b) => b.dateMs - a.dateMs);
+
+	let consecutiveLosses = 0;
+	for (const trade of closed) {
+		if (trade.pnl < 0) consecutiveLosses++;
+		else break;
+	}
+	const nowMs = Date.parse(nowIso);
+	const sumSince = (days: number) =>
+		closed
+			.filter(
+				(t) => nowMs - t.dateMs >= 0 && nowMs - t.dateMs <= days * 86_400_000,
+			)
+			.reduce((sum, t) => sum + t.pnl, 0);
+
+	const dailyLossPct = safeEquity > 0 ? (sumSince(1) / safeEquity) * 100 : 0;
+	const weeklyLossPct = safeEquity > 0 ? (sumSince(7) / safeEquity) * 100 : 0;
+	const monthlyLossPct = safeEquity > 0 ? (sumSince(30) / safeEquity) * 100 : 0;
+
+	if (consecutiveLosses >= 5 || monthlyLossPct <= -6.0) {
+		return {
+			tier: "paused",
+			riskMultiplier: 0,
+			consecutiveLosses,
+			dailyLossPct: Number(dailyLossPct.toFixed(2)),
+			weeklyLossPct: Number(weeklyLossPct.toFixed(2)),
+			monthlyLossPct: Number(monthlyLossPct.toFixed(2)),
+			reason:
+				consecutiveLosses >= 5
+					? `${consecutiveLosses} consecutive crypto losses triggered pause.`
+					: `30-day crypto realized drawdown (${monthlyLossPct.toFixed(2)}%) exceeded -6% limit.`,
+		};
+	}
+	if (consecutiveLosses >= 3 || dailyLossPct <= -2.0 || weeklyLossPct <= -4.0) {
+		return {
+			tier: "warning",
+			riskMultiplier: 0.5,
+			consecutiveLosses,
+			dailyLossPct: Number(dailyLossPct.toFixed(2)),
+			weeklyLossPct: Number(weeklyLossPct.toFixed(2)),
+			monthlyLossPct: Number(monthlyLossPct.toFixed(2)),
+			reason: "Realized crypto drawdown warning halved risk budget.",
+		};
+	}
+	return {
+		tier: "normal",
+		riskMultiplier: 1,
+		consecutiveLosses,
+		dailyLossPct: Number(dailyLossPct.toFixed(2)),
+		weeklyLossPct: Number(weeklyLossPct.toFixed(2)),
+		monthlyLossPct: Number(monthlyLossPct.toFixed(2)),
+		reason: null,
+	};
+}
+
 export interface CryptoPickWithMetrics extends CryptoPick {
 	currentPrice: number;
 	unrealizedPnlUsd: number;

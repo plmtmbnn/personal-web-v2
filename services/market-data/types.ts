@@ -60,6 +60,43 @@ export interface MacroSeries extends RetrievedMarketData {
 export interface PricePoint {
 	t: number;
 	c: number;
+	o?: number;
+	h?: number;
+	l?: number;
+	v?: number;
+	adjC?: number;
+}
+
+export interface CrossVenuePerpBenchmark {
+	symbol: "BTC" | "ETH";
+	hlFunding8hPct: number | null;
+	binFunding8hPct: number | null;
+	bybitFunding8hPct: number | null;
+	medianFunding8hPct: number | null;
+	medianFundingAprPct: number | null;
+	venueSpread8hPct: number | null;
+	markOracleBasisPct: number | null;
+	hlOpenInterestUsd: number | null;
+	venuesReporting: number;
+}
+
+export interface IdxIndexSummarySnapshot extends RetrievedMarketData {
+	session: string;
+	compositeVolume: number | null;
+	compositeValueIdr: number | null;
+	lq45ChangePct: number | null;
+	idx80ChangePct: number | null;
+	sectors?: Record<string, number>;
+}
+
+export interface PolymarketFedSnapshot extends RetrievedMarketData {
+	meetingLabel: string;
+	cutProbPct: number;
+	holdProbPct: number;
+	hikeProbPct: number;
+	volumeUsd: number;
+	marketUrl: string;
+	asOf: string;
 }
 
 export interface PriceHistorySeries extends RetrievedMarketData {

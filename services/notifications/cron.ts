@@ -1,7 +1,9 @@
 import { getJakartaDateString as getTaskDateString } from "@/features/tasks/dates";
-import { redis } from "@/lib/core/redis";
+import { redis, CACHE_KEYS } from "@/lib/core/redis";
 import { createAdminClient } from "@/lib/core/supabase-server";
-import { getInvestmentCompass } from "@/features/investment/actions";
+import { getCachedInvestmentCompass } from "@/features/investment/actions";
+import { jakartaDate } from "@/services/market-data/provenance";
+import type { InvestmentCompassData } from "@/features/investment/types";
 import { notificationDispatcher } from "./dispatcher";
 import { TelegramChannel } from "./channels/telegram";
 import { BrowserChannel } from "./channels/browser";
@@ -94,7 +96,7 @@ export async function runTaskReminders() {
  * Market Regime Alerts Cron Job.
  * Fetches the Investment Compass and dispatches a rich, high-signal summary to Telegram.
  */
-export async function runRegimeAlerts() {
+export async function runRegimeAlerts(precomputedData?: InvestmentCompassData) {
 	console.log("[Cron] Starting regime alerts...");
 
 	// 1. Fetch Remote Config
@@ -109,8 +111,25 @@ export async function runRegimeAlerts() {
 		return; // No point fetching if notifications are disabled
 	}
 
-	// 2. Fetch the Engine Output
-	const compass = await getInvestmentCompass(true); // force refresh
+	// 2. Reuse precomputed snapshot, read today's Redis snapshot, or fall back to cached Compass
+	let compass = precomputedData ?? null;
+	if (!compass) {
+		try {
+			const snapKey = CACHE_KEYS.COMPASS_SNAPSHOT(jakartaDate(Date.now()));
+			const raw = await redis.get<InvestmentCompassData | string>(snapKey);
+			if (raw) {
+				const parsed = (
+					typeof raw === "string" ? JSON.parse(raw) : raw
+				) as InvestmentCompassData;
+				if (parsed?.engineOutput) compass = parsed;
+			}
+		} catch {
+			// Fall back to cached Compass loader
+		}
+	}
+	if (!compass) {
+		compass = await getCachedInvestmentCompass();
+	}
 	const engine = compass.engineOutput;
 
 	if (!engine) {
@@ -225,12 +244,9 @@ export async function runRegimeAlerts() {
 
 	// 6. Sentiment & Liquidity
 	const sentimentLines: string[] = [];
-	const cnnScore = compass.sentiment.traditional?.fear_and_greed?.score;
-	const cnnRating = compass.sentiment.traditional?.fear_and_greed?.rating;
-	if (cnnScore != null) {
-		sentimentLines.push(
-			`• <b>CNN Fear &amp; Greed</b>: ${cnnScore}/100 (${escapeHtml(cnnRating ?? "Neutral")})`,
-		);
+	const vixSentiment = compass.sentiment.vix?.last;
+	if (vixSentiment != null) {
+		sentimentLines.push(`• <b>CBOE VIX</b>: ${vixSentiment.toFixed(2)}`);
 	}
 
 	const cryptoFng = compass.sentiment.crypto?.data?.[0];

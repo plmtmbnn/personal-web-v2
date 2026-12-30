@@ -476,7 +476,7 @@ describe("Engine v2 computeCompass", () => {
 		);
 		expect(
 			full.regimes.ihsg.coverage - missing.regimes.ihsg.coverage,
-		).toBeCloseTo(0.2);
+		).toBeCloseTo(0.07);
 		expect(missing.regimes.ihsg.missingFactors).toContain("ihsg_breadth");
 	});
 	it("honors exact coverage boundaries without relaxing stress", () => {
@@ -561,7 +561,7 @@ describe("Engine v2 computeCompass", () => {
 		expect(partial.regimes.ihsg.coverage).toBeCloseTo(
 			full.regimes.ihsg.coverage - (carry.weight * 0.25) / 100,
 		);
-		expect(partial.modelVersion).toBe("5.3.0");
+		expect(partial.modelVersion).toBe("6.0.0");
 		expect(partial.evaluatedAt).toBe(data.fetchedAt);
 		expect(partial.dailyBrief?.global).toBeDefined();
 	});
@@ -1001,7 +1001,7 @@ describe("Engine v2 computeCompass", () => {
 		);
 
 		expect(deepDiscountOut.regimes.ihsg.dualAxis?.valuationLabel).toBe(
-			"52W drawdown band",
+			"Extension & drawdown band",
 		);
 		expect(
 			deepDiscountOut.regimes.ihsg.dualAxis?.valuationScore,
@@ -1285,7 +1285,7 @@ describe("Compass correction policy", () => {
 			const first = computeCompass(data);
 			vi.setSystemTime(new Date("2027-05-01T12:00:00Z"));
 			expect(computeCompass(data)).toEqual(first);
-			expect(first.calendarVersion).toBe("2026-12-25");
+			expect(first.calendarVersion).toBe("2026-12-30");
 			expect(
 				first.upcomingEvents.filter((event) => event.market === "Crypto")
 					.length,
@@ -1319,7 +1319,7 @@ it("exposes the final mandate and model through the IDX bridge", () => {
 	const data = createMockData();
 	data.engineOutput = computeCompass(data);
 	const bridge = getIdxPosture(data)!;
-	expect(bridge.modelVersion).toBe("5.3.0");
+	expect(bridge.modelVersion).toBe("6.0.0");
 	expect(bridge.riskCapitalBase).toBe("allocated_trading_bucket");
 	expect(bridge.tradingAllocationPct).toBe(15);
 	expect(bridge.coreRiskPerTradePct).toBe(
@@ -1759,9 +1759,9 @@ describe("Decision Engine v5.3 regressions", () => {
 				c: 60000 + i * 150,
 			})),
 		};
-		// Align tail timestamps so rollingCorrelation overlaps 30D
+		// Align tail timestamps across >= 12 ISO weeks so weeklyAlignedCorrelation computes btcSpx
 		data.markets.history!["^GSPC"]!.points = data.markets
-			.history!["BTC-USD"]!.points.slice(-35)
+			.history!["BTC-USD"]!.points.slice(-100)
 			.map((p, i) => ({
 				t: p.t,
 				c: 5500 + i * 15 * (i % 2 === 0 ? 1 : 0.99),

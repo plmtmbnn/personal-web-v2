@@ -958,7 +958,10 @@ export default function MarketDataHub({
 												IDX Swing Scanner VCP setups
 											</span>
 											<span className="text-xs text-slate-500 font-medium">
-												Confirmed Stage-2 breakouts synced from Stock Explorer
+												{data.engineOutput?.permissions.ihsg.mandate
+													?.isTradingLocked
+													? "Watchlist only (regime locked): exits and risk reduction take priority"
+													: "Confirmed Stage-2 breakouts synced from Stock Explorer"}
 											</span>
 										</div>
 										<Link
@@ -1029,8 +1032,10 @@ export default function MarketDataHub({
 													IDX setups to review
 												</span>
 												<span className="text-xs text-slate-500 font-medium">
-													Liquid institutional setups filtered by VWAP
-													absorption, foreign participation, and tick-valid R:R
+													{data.engineOutput?.permissions.ihsg.mandate
+														?.isTradingLocked
+														? "Watchlist only (regime locked): exits and risk reduction take priority"
+														: "Liquid institutional setups filtered by VWAP absorption, foreign participation, and tick-valid R:R"}
 												</span>
 											</div>
 											<Link
@@ -1043,62 +1048,65 @@ export default function MarketDataHub({
 										</div>
 
 										<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-											{ihsgFlows.topAlphaPicks.slice(0, 4).map((pick) => (
-												<Link
-													key={pick.code}
-													href={`/utils/stock-explorer?q=${pick.code}`}
-													className="p-4 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/80 hover:border-indigo-200 hover:shadow-xs transition-colors flex flex-col justify-between gap-2.5 !no-underline group"
-												>
-													<div>
-														<div className="flex items-center justify-between gap-2">
-															<span className="text-sm font-bold text-slate-900 group-hover:text-indigo-600 transition-colors tabular-nums">
-																{pick.code}
-															</span>
-															<span className="text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/80 truncate">
-																{pick.opportunity}
-															</span>
+											{ihsgFlows.topAlphaPicks
+												.filter((pick) => pick.rrr >= 2.0)
+												.slice(0, 4)
+												.map((pick) => (
+													<Link
+														key={pick.code}
+														href={`/utils/stock-explorer?q=${pick.code}`}
+														className="p-4 rounded-2xl bg-slate-50/70 hover:bg-white border border-slate-200/80 hover:border-indigo-200 hover:shadow-xs transition-colors flex flex-col justify-between gap-2.5 !no-underline group"
+													>
+														<div>
+															<div className="flex items-center justify-between gap-2">
+																<span className="text-sm font-bold text-slate-900 group-hover:text-indigo-600 transition-colors tabular-nums">
+																	{pick.code}
+																</span>
+																<span className="text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/80 truncate">
+																	{pick.opportunity}
+																</span>
+															</div>
+															<p className="text-xs font-medium text-slate-500 truncate mt-0.5">
+																{pick.name}
+															</p>
 														</div>
-														<p className="text-xs font-medium text-slate-500 truncate mt-0.5">
-															{pick.name}
-														</p>
-													</div>
 
-													<div className="flex items-baseline justify-between pt-1">
-														<span className="text-sm font-bold text-slate-900">
-															Rp {pick.close.toLocaleString("id-ID")}
-														</span>
-														<span
-															className={`text-xs font-bold ${
-																pick.changePct >= 0
-																	? "text-emerald-700"
-																	: "text-rose-700"
-															}`}
-														>
-															{pick.changePct >= 0 ? "+" : ""}
-															{pick.changePct.toFixed(2)}%
-														</span>
-													</div>
+														<div className="flex items-baseline justify-between pt-1">
+															<span className="text-sm font-bold text-slate-900">
+																Rp {pick.close.toLocaleString("id-ID")}
+															</span>
+															<span
+																className={`text-xs font-bold ${
+																	pick.changePct >= 0
+																		? "text-emerald-700"
+																		: "text-rose-700"
+																}`}
+															>
+																{pick.changePct >= 0 ? "+" : ""}
+																{pick.changePct.toFixed(2)}%
+															</span>
+														</div>
 
-													<div className="pt-2 border-t border-slate-200/60 space-y-1 text-xs">
-														<div className="flex justify-between text-slate-500">
-															<span>Entry / Stop:</span>
-															<span className="tabular-nums font-bold text-slate-700">
-																Rp {pick.close.toLocaleString("id-ID")} /{" "}
-																{pick.stopLoss.toLocaleString("id-ID")}
-															</span>
+														<div className="pt-2 border-t border-slate-200/60 space-y-1 text-xs">
+															<div className="flex justify-between text-slate-500">
+																<span>Entry / Stop:</span>
+																<span className="tabular-nums font-bold text-slate-700">
+																	Rp {pick.close.toLocaleString("id-ID")} /{" "}
+																	{pick.stopLoss.toLocaleString("id-ID")}
+																</span>
+															</div>
+															<div className="flex justify-between text-slate-500">
+																<span>
+																	Target 1 ({pick.rrr.toFixed(2)} net R
+																	{pick.rrr < 2 ? ", below minimum" : ""}):
+																</span>
+																<span className="tabular-nums font-bold text-emerald-700">
+																	Rp {pick.target1.toLocaleString("id-ID")}
+																</span>
+															</div>
 														</div>
-														<div className="flex justify-between text-slate-500">
-															<span>
-																Target 1 ({pick.rrr.toFixed(2)} net R
-																{pick.rrr < 2 ? ", below minimum" : ""}):
-															</span>
-															<span className="tabular-nums font-bold text-emerald-700">
-																Rp {pick.target1.toLocaleString("id-ID")}
-															</span>
-														</div>
-													</div>
-												</Link>
-											))}
+													</Link>
+												))}
 										</div>
 									</div>
 								)

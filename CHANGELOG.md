@@ -1,3 +1,10 @@
+# [0.146.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.145.1...v0.146.0) (2026-12-30)
+
+
+### Features
+
+* **swing:** harden crypto and idx swing scanner pipelines ([1e5b67c](https://github.com/plmtmbnn/personal-web-v2/commit/1e5b67c638939006f51c5d595473877453ff3ec2))
+
 ## [0.145.1](https://github.com/plmtmbnn/personal-web-v2/compare/v0.145.0...v0.145.1) (2026-12-30)
 
 

@@ -37,6 +37,10 @@ describe("market provenance", () => {
 		expect(
 			marketEvidence("Provider", "live", "2026-11-16", now, 2).status,
 		).toBe("invalid");
+		expect(
+			marketEvidence("Polymarket", "live", "2026-11-15T10:00:05.000Z", now, 1)
+				.status,
+		).toBe("current");
 	});
 
 	it("checks completed sessions, weekends, and exchange holidays", () => {

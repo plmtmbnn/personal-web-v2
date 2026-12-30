@@ -1132,7 +1132,7 @@ export async function getInvestmentCompass(
 					}
 				: {}),
 		},
-		fetchedAt: evaluatedAt,
+		fetchedAt: new Date().toISOString(),
 	};
 
 	const today = jakartaDate(compassData.fetchedAt);

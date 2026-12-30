@@ -85,10 +85,11 @@ export function marketEvidence(
 			? observation * 1000
 			: Date.parse(observation ?? "");
 	const age = Date.parse(now) - time;
+	// Allow up to 5m clock skew or in-flight fetch timestamps after batch start
 	const status =
 		observation == null || observation === ""
 			? "missing"
-			: !Number.isFinite(age) || age < 0
+			: !Number.isFinite(age) || age < -300_000
 				? "invalid"
 				: age > maxAgeDays * dayMs || origin === "static"
 					? "stale"

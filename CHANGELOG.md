@@ -1,3 +1,10 @@
+# [0.144.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.6...v0.144.0) (2026-12-30)
+
+
+### Features
+
+* refine seo, schemas, ui clarity, and adventures hub across routes ([1735a75](https://github.com/plmtmbnn/personal-web-v2/commit/1735a75509058e7253507ccea3d41005f8f682b0))
+
 ## [0.143.6](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.5...v0.143.6) (2026-12-30)
 
 

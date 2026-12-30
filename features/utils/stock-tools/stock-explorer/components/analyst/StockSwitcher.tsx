@@ -173,7 +173,7 @@ export default function StockSwitcher({
 											</span>
 										</div>
 										<span
-											className={`shrink-0 text-xs font-mono font-semibold tabular-nums ${
+											className={`shrink-0 text-xs font-semibold tabular-nums ${
 												item.ChangePct > 0
 													? "text-emerald-700"
 													: item.ChangePct < 0

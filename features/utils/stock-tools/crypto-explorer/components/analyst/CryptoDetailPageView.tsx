@@ -241,7 +241,7 @@ export default function CryptoDetailPageView({
 				{savedNotice && (
 					<div
 						role="status"
-						className="rounded-2xl border border-emerald-200 border-l-4 border-l-emerald-600 bg-white p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-800 shadow-xs"
+						className="rounded-2xl border border-emerald-200/80 bg-emerald-50/45 p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-800 shadow-xs"
 					>
 						<span>{savedNotice}</span>
 						<Link
@@ -273,7 +273,7 @@ export default function CryptoDetailPageView({
 					</div>
 				) : loadError ? (
 					<section className="mx-auto max-w-lg rounded-3xl border border-rose-200 bg-white p-8 text-center shadow-xs space-y-3">
-						<h1 className="text-xl font-bold text-slate-900">
+						<h1 className="text-xl! font-bold text-slate-900 leading-tight">
 							Crypto spot data is temporarily unavailable
 						</h1>
 						<p className="text-sm text-slate-600">
@@ -298,7 +298,7 @@ export default function CryptoDetailPageView({
 					</section>
 				) : notFoundError || !detail ? (
 					<section className="mx-auto max-w-lg rounded-3xl border border-slate-200/80 bg-white p-8 text-center shadow-xs space-y-3">
-						<h1 className="text-xl font-bold text-slate-900">
+						<h1 className="text-xl! font-bold text-slate-900 leading-tight">
 							Symbol {normalizedSymbol || "requested"} was not found
 						</h1>
 						<p className="text-sm text-slate-600">

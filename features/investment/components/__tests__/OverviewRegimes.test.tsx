@@ -236,8 +236,8 @@ describe("OverviewRegimes Component", () => {
 				}}
 			/>,
 		);
-		expect(container.textContent).toContain("-27 1D");
-		expect(container.textContent).toContain("+14 1D");
+		expect(container.textContent).toContain("1-day-27 pts");
+		expect(container.textContent).toContain("1-day+14 pts");
 		expect(container.textContent).toContain("Defensive");
 		expect(queryAllByText("Risk-On")).toHaveLength(0);
 	});

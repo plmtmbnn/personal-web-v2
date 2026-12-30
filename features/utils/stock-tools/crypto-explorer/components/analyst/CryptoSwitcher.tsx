@@ -184,7 +184,7 @@ export default function CryptoSwitcher({
 										</span>
 									</div>
 									<span
-										className={`shrink-0 text-xs font-mono font-semibold tabular-nums ${
+										className={`shrink-0 text-xs font-semibold tabular-nums ${
 											item.change24hPct > 0
 												? "text-emerald-700"
 												: item.change24hPct < 0

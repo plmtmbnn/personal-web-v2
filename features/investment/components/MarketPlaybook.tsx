@@ -53,11 +53,11 @@ export default function MarketPlaybook({
 					</div>
 
 					{/* Trading stance */}
-					<div className="px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/70 flex flex-col @[24rem]:flex-row @[24rem]:items-center justify-between gap-2.5">
-						<span className="text-xs font-bold text-slate-500 shrink-0">
+					<div className="border-y border-slate-100 py-2.5 flex flex-col @[24rem]:flex-row @[24rem]:items-center justify-between gap-1.5">
+						<span className="text-xs font-medium text-slate-500 shrink-0">
 							Trading stance
 						</span>
-						<span className="text-xs font-bold text-slate-900 @[24rem]:text-right">
+						<span className="text-xs font-semibold text-slate-900 @[24rem]:text-right">
 							{script.posture}
 						</span>
 					</div>
@@ -76,31 +76,33 @@ export default function MarketPlaybook({
 					)}
 
 					{script.keyLevels && script.keyLevels.length > 0 && (
-						<div className="grid grid-cols-2 @[32rem]:grid-cols-4 gap-2">
+						<dl className="grid grid-cols-2 @[28rem]:grid-cols-3 gap-2">
 							{script.keyLevels.map((lvl) => {
-								const toneClasses =
+								const valueTone =
 									lvl.tone === "positive"
-										? "bg-emerald-50/60 border-emerald-200/80 text-emerald-900"
+										? "text-emerald-700"
 										: lvl.tone === "caution"
-											? "bg-amber-50/60 border-amber-200/80 text-amber-900"
+											? "text-amber-800"
 											: lvl.tone === "negative"
-												? "bg-rose-50/60 border-rose-200/80 text-rose-900"
-												: "bg-slate-50 border-slate-200/80 text-slate-900";
+												? "text-rose-700"
+												: "text-slate-900";
 								return (
 									<div
 										key={lvl.label}
-										className={`min-w-0 p-3 rounded-xl border ${toneClasses}`}
+										className="min-w-0 rounded-xl bg-slate-50/80 px-3 py-2.5 space-y-0.5"
 									>
-										<span className="text-xs font-bold block break-words">
+										<dt className="text-xs font-medium text-slate-500 break-words">
 											{lvl.label}
-										</span>
-										<span className="text-xs font-bold tabular-nums mt-0.5 block break-words">
+										</dt>
+										<dd
+											className={`text-sm font-bold tabular-nums break-words ${valueTone}`}
+										>
 											{lvl.value}
-										</span>
+										</dd>
 									</div>
 								);
 							})}
-						</div>
+						</dl>
 					)}
 
 					{/* Dos & Avoids Grid */}
@@ -108,15 +110,16 @@ export default function MarketPlaybook({
 						className={`grid ${isCircuitBreakerActive ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2"} gap-3 pt-2`}
 					>
 						{isCircuitBreakerActive ? (
-							<div className="p-3.5 sm:p-4 rounded-2xl bg-rose-50/45 border border-rose-200/80 flex items-start gap-3 text-left">
-								<div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 flex items-center justify-center shrink-0">
-									<ShieldAlert className="w-4 h-4" />
-								</div>
+							<div className="p-3.5 sm:p-4 rounded-2xl bg-rose-50/45 border border-rose-200/80 flex items-start gap-2.5 text-left">
+								<ShieldAlert
+									aria-hidden="true"
+									className="w-4 h-4 text-rose-700 shrink-0 mt-0.5"
+								/>
 								<div className="min-w-0">
-									<p className="text-sm font-bold text-rose-950">
+									<p className="text-sm font-semibold text-rose-950">
 										New swing entries paused
 									</p>
-									<p className="text-xs font-semibold text-rose-700 mt-0.5 leading-relaxed">
+									<p className="text-xs font-medium text-rose-800 mt-0.5 leading-relaxed">
 										{script.entryReason ??
 											"Exits and risk reduction remain available."}
 									</p>
@@ -155,51 +158,89 @@ export default function MarketPlaybook({
 
 					{/* Tranche Accumulation Plan (if in defensive or stress) */}
 					{script.tranchePlan && (
-						<div className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-1.5">
-							<span className="text-xs font-bold text-indigo-800 flex items-center gap-1.5">
-								<Layers className="w-3.5 h-3.5 text-indigo-700" />
+						<div className="pt-3 border-t border-slate-100 space-y-2">
+							<span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+								<Layers
+									aria-hidden="true"
+									className="w-3.5 h-3.5 text-slate-500"
+								/>
 								Tranche plan
 							</span>
-							<p className="text-xs font-medium text-slate-700 leading-relaxed">
-								{script.tranchePlan}
-							</p>
+							<ul className="divide-y divide-slate-100 text-xs tabular-nums">
+								{script.tranchePlan
+									.split(/\s*\|\s*/)
+									.map((raw) => raw.trim().replace(/\.$/, ""))
+									.filter(Boolean)
+									.map((step) => {
+										const colonIdx = step.indexOf(":");
+										const label =
+											colonIdx > -1 ? step.slice(0, colonIdx).trim() : null;
+										const detail =
+											colonIdx > -1 ? step.slice(colonIdx + 1).trim() : step;
+										return (
+											<li
+												key={step}
+												className="py-2 first:pt-0.5 last:pb-0 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5"
+											>
+												{label && (
+													<span className="font-semibold text-slate-900">
+														{label}
+													</span>
+												)}
+												<span className="font-medium text-slate-600">
+													{detail}
+												</span>
+											</li>
+										);
+									})}
+							</ul>
 						</div>
 					)}
 
 					{/* Unified Sizing & Invalidation */}
-					<div className="space-y-2.5 pt-2 border-t border-slate-100">
-						<div className="bg-slate-50/80 p-3.5 rounded-2xl border border-slate-200/70 space-y-2">
-							<div className="flex flex-col @[28rem]:flex-row @[28rem]:items-center justify-between gap-2">
-								<div className="flex flex-wrap items-center gap-2 min-w-0">
-									<Target className="w-4 h-4 text-indigo-600 shrink-0" />
-									<span className="text-xs font-bold text-slate-800">
-										Position size
-									</span>
-									{sizingMandate && (
-										<span className="px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200/80 text-xs font-bold text-indigo-900 tabular-nums">
-											Risk{" "}
-											{sizingMandate.effectiveRiskPerTradePct ??
-												sizingMandate.maxRiskPerTradePct}
-											% of trading bucket | Cap{" "}
-											{sizingMandate.maxPortfolioExposurePct}%
-											{sizingMandate.eventRiskHaircut ? " (event cap)" : ""}
-										</span>
-									)}
-								</div>
+					<div className="space-y-3 pt-3 border-t border-slate-100">
+						<div className="space-y-2">
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<span className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+									<Target
+										aria-hidden="true"
+										className="w-3.5 h-3.5 text-slate-500 shrink-0"
+									/>
+									Position size
+								</span>
 								{sizingMandate && (
 									<Link
 										href="/utils/stock-crypto-calculator"
-										className="inline-flex min-h-11 items-center text-xs font-bold text-indigo-700 hover:text-indigo-900 underline underline-offset-2 shrink-0 self-start @[28rem]:self-auto cursor-pointer"
+										className="inline-flex min-h-11 items-center text-xs font-semibold text-indigo-700 hover:text-indigo-900 underline underline-offset-2 shrink-0 cursor-pointer"
 									>
 										Position calculator
 									</Link>
 								)}
 							</div>
-							<p className="text-xs font-medium text-slate-700 leading-relaxed">
+							{sizingMandate && (
+								<dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs tabular-nums">
+									<div className="flex items-baseline gap-1.5">
+										<dt className="font-medium text-slate-500">Risk</dt>
+										<dd className="font-semibold text-slate-900">
+											{sizingMandate.effectiveRiskPerTradePct ??
+												sizingMandate.maxRiskPerTradePct}
+											% of trading bucket
+										</dd>
+									</div>
+									<div className="flex items-baseline gap-1.5">
+										<dt className="font-medium text-slate-500">Cap</dt>
+										<dd className="font-semibold text-slate-900">
+											{sizingMandate.maxPortfolioExposurePct}%
+											{sizingMandate.eventRiskHaircut ? " (event cap)" : ""}
+										</dd>
+									</div>
+								</dl>
+							)}
+							<p className="text-xs font-medium text-slate-600 leading-relaxed">
 								{script.sizing}
 							</p>
 							{script.safeCarryNote && (
-								<p className="text-xs font-semibold text-emerald-800 leading-relaxed pt-1 border-t border-slate-200/70">
+								<p className="text-xs font-medium text-emerald-800 leading-relaxed">
 									{script.safeCarryNote}
 								</p>
 							)}
@@ -220,25 +261,49 @@ export default function MarketPlaybook({
 				</div>
 
 				{/* Focus Sectors & Scanner Deep-Link */}
-				<div className="pt-3 border-t border-slate-100 flex flex-wrap items-end justify-between gap-3">
-					<div>
-						<span className="text-xs font-bold text-slate-500 block mb-1.5">
-							Focus
-						</span>
-						<div className="flex flex-wrap gap-1.5">
-							{script.focusSectors.map((sector, idx) => (
-								<span
-									key={idx}
-									className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold"
-								>
-									{sector}
-								</span>
-							))}
+				<div className="pt-3 border-t border-slate-100 flex flex-col gap-3">
+					<div className="space-y-2">
+						<div>
+							<span className="text-xs font-semibold text-slate-800 block">
+								Where to look
+							</span>
+							<p className="text-xs text-slate-500">
+								Assets and leaders that fit this{" "}
+								{getStateShortLabel(script.state).toLowerCase()} stance.
+							</p>
 						</div>
+						<ul className="space-y-1.5 text-xs tabular-nums">
+							{script.focusSectors.map((sector, idx) => {
+								const colonIdx = sector.indexOf(":");
+								const hasLabel = colonIdx > -1;
+								const label = hasLabel ? sector.slice(0, colonIdx).trim() : "";
+								const detail = hasLabel
+									? sector.slice(colonIdx + 1).trim()
+									: sector;
+								return (
+									<li key={idx} className="leading-relaxed">
+										{hasLabel ? (
+											<>
+												<span className="font-semibold text-slate-800">
+													{label}:
+												</span>{" "}
+												<span className="font-medium text-slate-600">
+													{detail}
+												</span>
+											</>
+										) : (
+											<span className="font-medium text-slate-700">
+												{detail}
+											</span>
+										)}
+									</li>
+								);
+							})}
+						</ul>
 					</div>
 					<Link
 						href={isIhsg ? "/utils/stock-explorer" : "/utils/crypto-explorer"}
-						className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 !no-underline"
+						className="inline-flex min-h-11 self-start items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 !no-underline transition-colors"
 					>
 						<span>
 							{isIhsg ? "Explore IDX setups" : "Explore crypto setups"}

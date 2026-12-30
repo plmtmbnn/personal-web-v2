@@ -1,82 +1,32 @@
-"use client";
-
-import { motion, useReducedMotion, type Variants } from "framer-motion";
 import Link from "next/link";
+import { personalBests } from "@/features/adventures/running/data/personal-bests";
 import { getTravelSummary } from "@/features/travel/data";
-import {
-	Camera,
-	Activity,
-	ArrowUpRight,
-	Mountain,
-	Trophy,
-	MapPin,
-	Timer,
-	Image as ImageIcon,
-	Layers,
-	Route,
-} from "lucide-react";
-
-const cardVariants: Variants = {
-	hidden: { opacity: 0, y: 16 },
-	visible: {
-		opacity: 1,
-		y: 0,
-		transition: { type: "spring", stiffness: 300, damping: 24 },
-	},
-};
+import { Activity, ArrowUpRight, Camera, ChevronRight } from "lucide-react";
 
 export function AdventuresSkeleton() {
 	return (
 		<main
-			className="min-h-screen bg-slate-50/80 relative pb-32 sm:pb-36 overflow-x-hidden"
+			className="min-h-screen bg-slate-50/80 relative pb-32 sm:pb-36 overflow-x-clip"
 			role="status"
 			aria-live="polite"
 			aria-label="Loading adventures"
 		>
-			<div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 relative z-10 space-y-8 sm:space-y-10">
-				<div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs">
-					<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
-						<div className="space-y-2">
-							<div className="h-8 sm:h-9 w-60 sm:w-72 bg-slate-200 rounded-xl animate-pulse" />
-							<div className="h-4 w-72 sm:w-80 bg-slate-200 rounded animate-pulse" />
-						</div>
-
-						<div className="flex items-center gap-4 sm:gap-5 shrink-0">
-							<div className="flex flex-col items-center gap-1.5">
-								<div className="h-6 w-10 bg-slate-200 rounded animate-pulse" />
-								<div className="h-2.5 w-16 bg-slate-200 rounded animate-pulse" />
-							</div>
-							<div className="w-px h-8 bg-slate-100" />
-							<div className="flex flex-col items-center gap-1.5">
-								<div className="h-6 w-10 bg-slate-200 rounded animate-pulse" />
-								<div className="h-2.5 w-16 bg-slate-200 rounded animate-pulse" />
-							</div>
-							<div className="w-px h-8 bg-slate-100" />
-							<div className="flex flex-col items-center gap-1.5">
-								<div className="h-6 w-8 bg-slate-200 rounded animate-pulse" />
-								<div className="h-2.5 w-12 bg-slate-200 rounded animate-pulse" />
-							</div>
-							<div className="w-px h-8 bg-slate-100" />
-							<div className="flex flex-col items-center gap-1.5">
-								<div className="h-6 w-6 bg-slate-200 rounded animate-pulse" />
-								<div className="h-2.5 w-14 bg-slate-200 rounded animate-pulse" />
-							</div>
-						</div>
-					</div>
+			<div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 relative z-10 space-y-6 sm:space-y-8">
+				<div className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs space-y-2.5">
+					<div className="h-4 w-36 bg-slate-200 rounded animate-pulse" />
+					<div className="h-8 sm:h-9 w-60 sm:w-72 bg-slate-200 rounded-xl animate-pulse" />
+					<div className="h-4 w-72 sm:w-80 bg-slate-200 rounded animate-pulse" />
 				</div>
 
 				<div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
 					{[1, 2, 3, 4].map((i) => (
 						<div
 							key={i}
-							className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-3.5"
+							className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1.5"
 						>
-							<div className="w-10 h-10 rounded-xl bg-slate-200 animate-pulse shrink-0" />
-							<div className="min-w-0 space-y-1.5 flex-1">
-								<div className="h-2.5 w-16 bg-slate-200 rounded animate-pulse" />
-								<div className="h-4 w-20 bg-slate-200 rounded animate-pulse" />
-								<div className="h-3 w-28 bg-slate-200 rounded animate-pulse" />
-							</div>
+							<div className="h-3 w-20 bg-slate-200 rounded animate-pulse" />
+							<div className="h-6 w-24 bg-slate-200 rounded animate-pulse" />
+							<div className="h-3 w-28 bg-slate-200 rounded animate-pulse" />
 						</div>
 					))}
 				</div>
@@ -85,45 +35,42 @@ export function AdventuresSkeleton() {
 					{[1, 2].map((i) => (
 						<div
 							key={i}
-							className="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-7 shadow-xs flex flex-col justify-between min-h-[380px] animate-pulse"
+							className="bg-white border border-slate-200/80 rounded-3xl p-6 sm:p-7 shadow-xs flex flex-col justify-between min-h-[340px] animate-pulse"
 						>
 							<div>
 								<div className="flex items-center gap-3.5 mb-3">
 									<div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-slate-200 shrink-0" />
-									<div className="h-6 sm:h-7 w-48 sm:w-60 bg-slate-200 rounded-lg" />
+									<div className="h-6 sm:h-7 w-48 sm:w-56 bg-slate-200 rounded-lg" />
 								</div>
 
-								<div className="space-y-2 mb-4">
+								<div className="space-y-2 mb-5">
 									<div className="h-3.5 w-full bg-slate-200 rounded" />
 									<div className="h-3.5 w-4/5 bg-slate-200 rounded" />
 								</div>
 
-								<div className="grid grid-cols-3 divide-x divide-slate-100 p-3.5 bg-slate-50 border border-slate-200/70 rounded-2xl my-4">
+								<div className="grid grid-cols-3 divide-x divide-slate-100 border-t border-b border-slate-100 py-4 my-4">
 									{[1, 2, 3].map((col) => (
 										<div
 											key={col}
-											className="px-2 space-y-1 flex flex-col items-center"
+											className="px-2 space-y-1.5 flex flex-col items-center"
 										>
-											<div className="h-2.5 w-12 bg-slate-200 rounded" />
-											<div className="h-4 w-16 bg-slate-200 rounded font-mono" />
-											<div className="h-2.5 w-10 bg-slate-200 rounded" />
+											<div className="h-3 w-14 bg-slate-200 rounded" />
+											<div className="h-4 w-16 bg-slate-200 rounded" />
+											<div className="h-3 w-12 bg-slate-200 rounded" />
 										</div>
 									))}
 								</div>
 
-								<div className="flex flex-wrap gap-1.5">
-									{[1, 2, 3].map((chip) => (
-										<div
-											key={chip}
-											className="h-6 w-24 rounded-lg bg-slate-100 border border-slate-200/60"
-										/>
+								<div className="flex flex-wrap gap-3 pt-1">
+									{[1, 2, 3].map((item) => (
+										<div key={item} className="h-4 w-24 rounded bg-slate-100" />
 									))}
 								</div>
 							</div>
 
 							<div className="pt-5 mt-6 border-t border-slate-100 flex items-center justify-between">
 								<div className="h-4 w-36 bg-slate-200 rounded" />
-								<div className="w-8 h-8 rounded-xl bg-slate-100" />
+								<div className="w-5 h-5 rounded bg-slate-100" />
 							</div>
 						</div>
 					))}
@@ -133,325 +80,253 @@ export function AdventuresSkeleton() {
 	);
 }
 
-export default function AdventuresLanding({
-	isLoading = false,
-}: {
-	isLoading?: boolean;
-} = {}) {
-	if (isLoading) {
-		return <AdventuresSkeleton />;
-	}
-
-	const reduceMotion = useReducedMotion();
+export default function AdventuresLanding() {
 	const travelSummary = getTravelSummary();
+	const pbFiveK = personalBests.find((b) => b.id === "5k");
+	const pbMarathon = personalBests.find((b) => b.id === "fm");
+	const pbUltra = personalBests.find((b) => b.id === "ultra");
+
+	const maxDistanceLabel = pbUltra ? `${pbUltra.distanceKm} km` : "65.9 km";
+	const maxElevationLabel = pbUltra?.elevation ?? "2,982 m";
 
 	const summaryStats = [
 		{
 			label: "Max Distance",
-			value: "65.9 km",
+			value: maxDistanceLabel,
 			sublabel: "Ultra Trail Milestone",
-			icon: Route,
-			badgeColor: "text-emerald-600 bg-emerald-50 border-emerald-100",
 		},
 		{
 			label: "Max Elevation",
-			value: "2,982 m",
+			value: maxElevationLabel,
 			sublabel: "Single Peak Ascent",
-			icon: Mountain,
-			badgeColor: "text-teal-600 bg-teal-50 border-teal-100",
 		},
 		{
 			label: "Destinations",
-			value: `${travelSummary.totalDestinations} Logged`,
+			value: `${travelSummary.totalDestinations} Cities`,
 			sublabel: `${travelSummary.totalCountries} Countries Visited`,
-			icon: MapPin,
-			badgeColor: "text-indigo-600 bg-indigo-50 border-indigo-100",
 		},
 		{
-			label: "Canvas Engines",
-			value: "2 Tools",
-			sublabel: "Postcards & Run Canvas",
-			icon: ImageIcon,
-			badgeColor: "text-amber-600 bg-amber-50 border-amber-100",
+			label: "Shareable Exports",
+			value: "2 Formats",
+			sublabel: "Run Card & Airmail PNG",
 		},
 	];
 
 	return (
-		<main className="min-h-screen bg-slate-50/80 relative pb-32 sm:pb-36 overflow-x-hidden">
-			<div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 relative z-10 space-y-8 sm:space-y-10">
-				<motion.div
-					initial={reduceMotion ? false : { opacity: 0, y: 16 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={{ duration: 0.4, ease: "easeOut" }}
-					className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs"
-				>
-					<div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
-						<div>
-							<h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-								Adventures & Journeys
-							</h1>
-							<p className="text-sm text-slate-500 font-medium mt-1">
-								Endurance running logs and completed travel dispatches.
-							</p>
-						</div>
+		<main className="min-h-screen bg-slate-50/80 relative pb-32 sm:pb-36 overflow-x-clip">
+			<div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-20 sm:pt-24 relative z-10 space-y-6 sm:space-y-8">
+				<header className="bg-white rounded-3xl p-6 sm:p-7 border border-slate-200/80 shadow-xs space-y-2">
+					<nav
+						aria-label="Breadcrumb"
+						className="flex items-center gap-1.5 text-xs font-semibold text-slate-600"
+					>
+						<Link
+							href="/"
+							className="inline-flex items-center min-h-11 px-1 -ml-1 !text-slate-600 hover:!text-slate-900 transition-colors !no-underline"
+						>
+							Home
+						</Link>
+						<ChevronRight
+							className="w-3.5 h-3.5 text-slate-500 shrink-0"
+							aria-hidden="true"
+						/>
+						<span className="text-slate-900 font-bold">Adventures</span>
+					</nav>
 
-						<div className="flex items-center gap-4 sm:gap-5 shrink-0">
-							<div className="text-center">
-								<p className="text-xl font-extrabold text-slate-900 tabular-nums">
-									65.9
-								</p>
-								<p className="text-[9px] font-black uppercase tracking-widest text-slate-500">
-									km Max Run
-								</p>
-							</div>
-							<div className="w-px h-8 bg-slate-100" />
-							<div className="text-center">
-								<p className="text-xl font-extrabold text-teal-600 tabular-nums">
-									2,982
-								</p>
-								<p className="text-[9px] font-black uppercase tracking-widest text-slate-500">
-									m Vert Gain
-								</p>
-							</div>
-							<div className="w-px h-8 bg-slate-100" />
-							<div className="text-center">
-								<p className="text-xl font-extrabold text-indigo-600 tabular-nums">
-									{travelSummary.totalDestinations}
-								</p>
-								<p className="text-[9px] font-black uppercase tracking-widest text-slate-500">
-									Cities
-								</p>
-							</div>
-							<div className="w-px h-8 bg-slate-100" />
-							<div className="text-center">
-								<p className="text-xl font-extrabold text-amber-600 tabular-nums">
-									2
-								</p>
-								<p className="text-[9px] font-black uppercase tracking-widest text-slate-500">
-									Canvases
-								</p>
-							</div>
-						</div>
-					</div>
-				</motion.div>
+					<h1 className="text-2xl! sm:text-3xl! font-bold tracking-tight text-slate-900">
+						Adventures & Journeys
+					</h1>
+					<p className="text-sm text-slate-600 max-w-2xl leading-relaxed">
+						Strava endurance running logs and completed travel dispatches across
+						Indonesia and Southeast Asia.
+					</p>
+				</header>
 
-				<motion.div
-					initial={reduceMotion ? false : { opacity: 0, y: 14 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={{ duration: 0.4, delay: 0.1, ease: "easeOut" }}
+				<section
+					aria-label="Highlights"
 					className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4"
 				>
 					{summaryStats.map((stat) => (
 						<div
 							key={stat.label}
-							className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex items-center gap-3.5"
+							className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-xs space-y-1 min-w-0"
 						>
-							<div
-								className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${stat.badgeColor}`}
-							>
-								<stat.icon className="w-5 h-5" />
-							</div>
-							<div className="min-w-0">
-								<p className="text-[9px] font-black uppercase tracking-widest text-slate-500 truncate">
-									{stat.label}
-								</p>
-								<p className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
-									{stat.value}
-								</p>
-								<p className="text-[11px] text-slate-500 font-medium truncate">
-									{stat.sublabel}
-								</p>
-							</div>
+							<p className="text-xs font-semibold text-slate-600 truncate">
+								{stat.label}
+							</p>
+							<p className="text-lg sm:text-xl font-bold text-slate-900 tabular-nums truncate">
+								{stat.value}
+							</p>
+							<p className="text-xs text-slate-600 truncate">{stat.sublabel}</p>
 						</div>
 					))}
-				</motion.div>
+				</section>
 
-				<motion.div
+				<section
+					aria-label="Logbooks"
 					className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-7"
-					initial={reduceMotion ? false : "hidden"}
-					animate="visible"
-					variants={{
-						visible: { transition: { staggerChildren: 0.08 } },
-					}}
 				>
-					<motion.div
-						variants={cardVariants}
-						whileHover={reduceMotion ? undefined : { y: -3 }}
-						transition={{ type: "spring", stiffness: 300, damping: 20 }}
-						className="h-full"
+					<Link
+						href="/adventures/running"
+						className="group h-full bg-white border border-slate-200/80 hover:border-emerald-300 hover:shadow-md hover:-translate-y-0.5 transition-[border-color,box-shadow,transform] duration-200 motion-reduce:transition-none motion-reduce:hover:transform-none rounded-3xl p-6 sm:p-7 shadow-xs !no-underline flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
 					>
-						<Link
-							href="/adventures/running"
-							className="group block h-full bg-white border border-slate-200/80 hover:border-emerald-200 hover:shadow-md transition-[border-color,box-shadow] duration-200 rounded-3xl p-6 sm:p-7 shadow-xs !no-underline flex flex-col justify-between"
-						>
-							<div>
-								<div className="flex items-center gap-3.5 mb-2.5">
-									<div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 shrink-0 group-hover:scale-105 transition-transform duration-200">
-										<Activity className="w-5 h-5 sm:w-6 sm:h-6" />
-									</div>
-									<h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight group-hover:text-emerald-600 transition-colors leading-snug">
-										Running Performance
-									</h2>
+						<div>
+							<div className="flex items-center gap-3.5 mb-3">
+								<div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-emerald-50 border border-emerald-200/70 flex items-center justify-center text-emerald-700 shrink-0 group-hover:scale-105 transition-transform duration-200 motion-reduce:transition-none motion-reduce:group-hover:transform-none">
+									<Activity
+										className="w-5 h-5 sm:w-6 sm:h-6"
+										aria-hidden="true"
+									/>
 								</div>
-
-								<p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed">
-									Endurance training logs, race benchmarks, and mountain trail
-									milestones with live split pacing telemetry and Instagram
-									canvas exports.
-								</p>
-
-								<div className="grid grid-cols-3 divide-x divide-slate-200/60 p-3.5 bg-slate-50 border border-slate-200/70 rounded-2xl text-center my-4">
-									<div className="px-2">
-										<p className="text-[10px] font-black uppercase tracking-wider text-slate-500 mb-0.5">
-											5K Pace
-										</p>
-										<p className="text-sm font-extrabold text-slate-900 font-mono">
-											25:45
-										</p>
-										<p className="text-[10px] text-slate-500 font-medium">
-											5:09/km
-										</p>
-									</div>
-									<div className="px-2">
-										<p className="text-[10px] font-black uppercase tracking-wider text-slate-500 mb-0.5">
-											Marathon
-										</p>
-										<p className="text-sm font-extrabold text-slate-900 font-mono">
-											4:30:29
-										</p>
-										<p className="text-[10px] text-slate-500 font-medium">
-											42.2 km
-										</p>
-									</div>
-									<div className="px-2">
-										<p className="text-[10px] font-black uppercase tracking-wider text-slate-500 mb-0.5">
-											Ultra Trail
-										</p>
-										<p className="text-sm font-extrabold text-slate-900 font-mono">
-											65.9 km
-										</p>
-										<p className="text-[10px] text-slate-500 font-medium">
-											2,982m Gain
-										</p>
-									</div>
-								</div>
-
-								<div className="flex flex-wrap gap-1.5">
-									<span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/60 text-slate-600 text-[11px] font-medium flex items-center gap-1.5">
-										<Timer className="w-3.5 h-3.5 text-emerald-600" />
-										<span>Split Pacing</span>
-									</span>
-									<span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/60 text-slate-600 text-[11px] font-medium flex items-center gap-1.5">
-										<Trophy className="w-3.5 h-3.5 text-amber-500" />
-										<span>PB Swipe Card</span>
-									</span>
-									<span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/60 text-slate-600 text-[11px] font-medium flex items-center gap-1.5">
-										<ImageIcon className="w-3.5 h-3.5 text-emerald-600" />
-										<span>Run Canvas Export</span>
-									</span>
-								</div>
+								<h2 className="text-xl! sm:text-2xl! font-bold text-slate-900 tracking-tight group-hover:text-emerald-700 transition-colors motion-reduce:transition-none leading-snug">
+									Running Performance
+								</h2>
 							</div>
 
-							<div className="pt-5 mt-6 border-t border-slate-100 flex items-center justify-between">
-								<span className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-emerald-600 transition-colors flex items-center gap-1">
-									Explore Running Logs
-								</span>
-								<div className="w-8 h-8 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-400 group-hover:text-slate-900 group-hover:bg-slate-100 flex items-center justify-center transition-[colors,transform]">
-									<ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-								</div>
-							</div>
-						</Link>
-					</motion.div>
+							<p className="text-sm text-slate-600 leading-relaxed">
+								Endurance training logs, race records, and mountain climbs with
+								split pacing analysis and shareable run image exports.
+							</p>
 
-					<motion.div
-						variants={cardVariants}
-						whileHover={reduceMotion ? undefined : { y: -3 }}
-						transition={{ type: "spring", stiffness: 300, damping: 20 }}
-						className="h-full"
+							<dl className="grid grid-cols-3 divide-x divide-slate-200/70 border-t border-b border-slate-100 py-4 text-center my-5">
+								<div className="px-2 flex flex-col items-center">
+									<dt className="text-xs font-semibold text-slate-600 mb-0.5">
+										5K Time
+									</dt>
+									<dd className="text-sm font-bold text-slate-900 tabular-nums">
+										{pbFiveK?.time ?? "25:45"}
+									</dd>
+									<dd className="text-xs text-slate-600">
+										{pbFiveK?.pace ?? "5:09/km"}
+									</dd>
+								</div>
+								<div className="px-2 flex flex-col items-center">
+									<dt className="text-xs font-semibold text-slate-600 mb-0.5">
+										Marathon
+									</dt>
+									<dd className="text-sm font-bold text-slate-900 tabular-nums">
+										{pbMarathon?.time ?? "4:30:29"}
+									</dd>
+									<dd className="text-xs text-slate-600">
+										{pbMarathon ? `${pbMarathon.distanceKm} km` : "42.2 km"}
+									</dd>
+								</div>
+								<div className="px-2 flex flex-col items-center">
+									<dt className="text-xs font-semibold text-slate-600 mb-0.5">
+										Ultra Trail
+									</dt>
+									<dd className="text-sm font-bold text-slate-900 tabular-nums">
+										{maxDistanceLabel}
+									</dd>
+									<dd className="text-xs text-slate-600">
+										{maxElevationLabel} gain
+									</dd>
+								</div>
+							</dl>
+
+							<ul className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+								<li className="px-2.5 py-1 rounded-md bg-slate-50">
+									Split Pacing
+								</li>
+								<li className="px-2.5 py-1 rounded-md bg-slate-50">
+									Personal Records
+								</li>
+								<li className="px-2.5 py-1 rounded-md bg-slate-50">
+									Run Image Export
+								</li>
+							</ul>
+						</div>
+
+						<div className="pt-5 mt-6 border-t border-slate-100 flex items-center justify-between min-h-11">
+							<span className="text-sm font-bold text-slate-900 group-hover:text-emerald-700 transition-colors motion-reduce:transition-none">
+								Explore Running Logs
+							</span>
+							<ArrowUpRight
+								className="w-4 h-4 text-slate-600 group-hover:text-emerald-700 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-[color,transform] duration-200 motion-reduce:transition-none motion-reduce:group-hover:transform-none"
+								aria-hidden="true"
+							/>
+						</div>
+					</Link>
+
+					<Link
+						href="/adventures/travel"
+						className="group h-full bg-white border border-slate-200/80 hover:border-indigo-300 hover:shadow-md hover:-translate-y-0.5 transition-[border-color,box-shadow,transform] duration-200 motion-reduce:transition-none motion-reduce:hover:transform-none rounded-3xl p-6 sm:p-7 shadow-xs !no-underline flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2"
 					>
-						<Link
-							href="/adventures/travel"
-							className="group block h-full bg-white border border-slate-200/80 hover:border-indigo-200 hover:shadow-md transition-[border-color,box-shadow] duration-200 rounded-3xl p-6 sm:p-7 shadow-xs !no-underline flex flex-col justify-between"
-						>
-							<div>
-								<div className="flex items-center gap-3.5 mb-2.5">
-									<div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0 group-hover:scale-105 transition-transform duration-200">
-										<Camera className="w-5 h-5 sm:w-6 sm:h-6" />
-									</div>
-									<h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight group-hover:text-indigo-600 transition-colors leading-snug">
-										Travel Journeys
-									</h2>
+						<div>
+							<div className="flex items-center gap-3.5 mb-3">
+								<div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-indigo-50 border border-indigo-200/70 flex items-center justify-center text-indigo-700 shrink-0 group-hover:scale-105 transition-transform duration-200 motion-reduce:transition-none motion-reduce:group-hover:transform-none">
+									<Camera
+										className="w-5 h-5 sm:w-6 sm:h-6"
+										aria-hidden="true"
+									/>
 								</div>
-
-								<p className="text-xs sm:text-sm text-slate-500 font-medium leading-relaxed">
-									Field dispatches from completed journeys across Indonesia and
-									Southeast Asia, paired with interactive 3D airmail postcard
-									exports.
-								</p>
-
-								<div className="grid grid-cols-3 divide-x divide-slate-200/60 p-3.5 bg-slate-50 border border-slate-200/70 rounded-2xl text-center my-4">
-									<div className="px-2">
-										<p className="text-[10px] font-black uppercase tracking-wider text-slate-500 mb-0.5">
-											Completed
-										</p>
-										<p className="text-sm font-extrabold text-slate-900 font-mono">
-											{travelSummary.totalDestinations} Cities
-										</p>
-										<p className="text-[10px] text-slate-500 font-medium">
-											Logged
-										</p>
-									</div>
-									<div className="px-2">
-										<p className="text-[10px] font-black uppercase tracking-wider text-slate-500 mb-0.5">
-											Regions
-										</p>
-										<p className="text-sm font-extrabold text-slate-900 font-mono">
-											{travelSummary.totalCountries} Countries
-										</p>
-										<p className="text-[10px] text-slate-500 font-medium">
-											ID, TH, MY, SG
-										</p>
-									</div>
-									<div className="px-2">
-										<p className="text-[10px] font-black uppercase tracking-wider text-slate-500 mb-0.5">
-											Postcards
-										</p>
-										<p className="text-sm font-extrabold text-slate-900 font-mono">
-											3D Flip
-										</p>
-										<p className="text-[10px] text-slate-500 font-medium">
-											Vintage PNG
-										</p>
-									</div>
-								</div>
-
-								<div className="flex flex-wrap gap-1.5">
-									<span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/60 text-slate-600 text-[11px] font-medium flex items-center gap-1.5">
-										<Layers className="w-3.5 h-3.5 text-indigo-600" />
-										<span>3D Flip Postcards</span>
-									</span>
-									<span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/60 text-slate-600 text-[11px] font-medium flex items-center gap-1.5">
-										<MapPin className="w-3.5 h-3.5 text-indigo-600" />
-										<span>Field Dispatches</span>
-									</span>
-									<span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/60 text-slate-600 text-[11px] font-medium flex items-center gap-1.5">
-										<ImageIcon className="w-3.5 h-3.5 text-indigo-600" />
-										<span>Polaroid Export</span>
-									</span>
-								</div>
+								<h2 className="text-xl! sm:text-2xl! font-bold text-slate-900 tracking-tight group-hover:text-indigo-700 transition-colors motion-reduce:transition-none leading-snug">
+									Travel Journeys
+								</h2>
 							</div>
 
-							<div className="pt-5 mt-6 border-t border-slate-100 flex items-center justify-between">
-								<span className="text-xs sm:text-sm font-bold text-slate-900 group-hover:text-indigo-600 transition-colors flex items-center gap-1">
-									Explore Travel Journeys
-								</span>
-								<div className="w-8 h-8 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-400 group-hover:text-slate-900 group-hover:bg-slate-100 flex items-center justify-center transition-[colors,transform]">
-									<ArrowUpRight className="w-4 h-4 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+							<p className="text-sm text-slate-600 leading-relaxed">
+								Field dispatches from completed journeys across Indonesia and
+								Southeast Asia, paired with two-sided airmail postcard exports.
+							</p>
+
+							<dl className="grid grid-cols-3 divide-x divide-slate-200/70 border-t border-b border-slate-100 py-4 text-center my-5">
+								<div className="px-2 flex flex-col items-center">
+									<dt className="text-xs font-semibold text-slate-600 mb-0.5">
+										Visited
+									</dt>
+									<dd className="text-sm font-bold text-slate-900 tabular-nums">
+										{travelSummary.totalDestinations} Cities
+									</dd>
+									<dd className="text-xs text-slate-600">
+										{travelSummary.domesticCount} ID, {travelSummary.intlCount}{" "}
+										Abroad
+									</dd>
 								</div>
-							</div>
-						</Link>
-					</motion.div>
-				</motion.div>
+								<div className="px-2 flex flex-col items-center">
+									<dt className="text-xs font-semibold text-slate-600 mb-0.5">
+										Countries
+									</dt>
+									<dd className="text-sm font-bold text-slate-900 tabular-nums">
+										{travelSummary.totalCountries} Total
+									</dd>
+									<dd className="text-xs text-slate-600">ID, TH, MY, SG</dd>
+								</div>
+								<div className="px-2 flex flex-col items-center">
+									<dt className="text-xs font-semibold text-slate-600 mb-0.5">
+										Postcards
+									</dt>
+									<dd className="text-sm font-bold text-slate-900">
+										Two-Sided
+									</dd>
+									<dd className="text-xs text-slate-600">Airmail PNG</dd>
+								</div>
+							</dl>
+
+							<ul className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+								<li className="px-2.5 py-1 rounded-md bg-slate-50">
+									3D Flip Postcards
+								</li>
+								<li className="px-2.5 py-1 rounded-md bg-slate-50">
+									Field Dispatches
+								</li>
+								<li className="px-2.5 py-1 rounded-md bg-slate-50">
+									Postcard PNG Export
+								</li>
+							</ul>
+						</div>
+
+						<div className="pt-5 mt-6 border-t border-slate-100 flex items-center justify-between min-h-11">
+							<span className="text-sm font-bold text-slate-900 group-hover:text-indigo-700 transition-colors motion-reduce:transition-none">
+								Explore Travel Journeys
+							</span>
+							<ArrowUpRight
+								className="w-4 h-4 text-slate-600 group-hover:text-indigo-700 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-[color,transform] duration-200 motion-reduce:transition-none motion-reduce:group-hover:transform-none"
+								aria-hidden="true"
+							/>
+						</div>
+					</Link>
+				</section>
 			</div>
 		</main>
 	);

@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import UnauthorizedView from "@/features/auth/components/UnauthorizedView";
+import { createMetadata } from "@/lib/shared/metadata";
 
-export const metadata: Metadata = {
-	title: "Access Restricted | Personal Hub",
+export const metadata: Metadata = createMetadata({
+	title: "Access Restricted",
 	description:
 		"Authorization required to access this restricted administrative portal.",
-};
+	path: "/unauthorized",
+	noIndex: true,
+});
 
 interface UnauthorizedPageProps {
 	searchParams?: Promise<{

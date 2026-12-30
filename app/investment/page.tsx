@@ -7,8 +7,53 @@ import { getCachedInvestmentCompass } from "@/features/investment/actions";
 import MacroResearchPanel, {
 	MacroResearchLoading,
 } from "@/features/investment/components/MacroResearchPanel";
+import type { InvestmentCompassData } from "@/features/investment/types";
 
-export const revalidate = 3600;
+export const revalidate = 900;
+
+const CORE_HISTORY_KEEP = new Set([
+	"^JKSE",
+	"IDR=X",
+	"DX-Y.NYB",
+	"ETH-USD",
+	"EIDO",
+	"^GSPC",
+]);
+
+// Trim raw arrays before RSC serialization while keeping enough points for client SMAs and Sandbox.
+function compactInitialData(
+	data: InvestmentCompassData,
+): InvestmentCompassData {
+	const history = data.markets.history
+		? Object.fromEntries(
+				Object.entries(data.markets.history).map(([symbol, series]) => {
+					if (!series) return [symbol, null];
+					const limit =
+						symbol === "BTC-USD"
+							? 1450
+							: CORE_HISTORY_KEEP.has(symbol)
+								? 260
+								: 65;
+					const points = series.points.slice(-limit);
+					return [symbol, { ...series, points }];
+				}),
+			)
+		: undefined;
+	const macro = Object.fromEntries(
+		Object.entries(data.markets.macro).map(([id, series]) => [
+			id,
+			{ ...series, data: series.data.slice(-45) },
+		]),
+	);
+	return {
+		...data,
+		markets: {
+			...data.markets,
+			history,
+			macro,
+		},
+	};
+}
 
 export const metadata: Metadata = createMetadata({
 	title: "Investment Compass",
@@ -73,7 +118,7 @@ export default async function InvestmentPage() {
 				dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
 			/>
 			<InvestmentCompassView
-				initialData={initialData}
+				initialData={compactInitialData(initialData)}
 				redactNfci={process.env.VERCEL === "1"}
 				macroPanel={
 					showMacroResearch ? (

@@ -167,7 +167,7 @@ describe("useMarketData Hook", () => {
 		expect(asmi.TradePlan).toBeDefined();
 	});
 
-	it("detects -7% regular ARB lock, two-sided ForeignGrossSharePct, FreeFloatPct, and AvgTicketRatio10D", () => {
+	it("detects -7% regular ARB lock, two-sided ForeignGrossSharePct, null FreeFloatPct, and AvgTicketRatio10D", () => {
 		const rawStocks: IDXStock[] = [
 			{
 				No: 1,
@@ -227,7 +227,7 @@ describe("useMarketData Hook", () => {
 		expect(stock.ARBLimitPrice).toBe(930);
 		expect(stock.ARARisk).toBe("ARB");
 		expect(stock.ForeignGrossSharePct).toBe(20);
-		expect(stock.FreeFloatPct).toBe(12);
+		expect(stock.FreeFloatPct).toBeNull();
 		expect(stock.AvgTicketRatio10D).toBe(2.35);
 	});
 

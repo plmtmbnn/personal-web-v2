@@ -330,17 +330,21 @@ export function scoreGlobalLiquidity(
 				: (nfciScore ?? sahmScore ?? 60);
 
 		const hideNfciValue = options?.redactNfci ?? redactHostedNfci();
+		const fmtSahm = (v: number | null | undefined) => {
+			const n = v ?? 0;
+			return `Sahm ${n > 0 ? "+" : ""}${n.toFixed(2)} pp`;
+		};
 		const labelValue =
 			sahm?.triggered ||
 			(sahmScore != null && (nfciScore == null || sahmScore < nfciScore))
-				? `Sahm +${sahm?.value?.toFixed(2) ?? "0.00"}%`
+				? fmtSahm(sahm?.value)
 				: nfciLatest != null
 					? hideNfciValue
 						? nfciLatest.value <= 0
 							? "NFCI Loose"
 							: "NFCI Tight"
 						: `NFCI ${nfciLatest.value.toFixed(2)}`
-					: `Sahm +${sahm?.value?.toFixed(2) ?? "0.00"}%`;
+					: fmtSahm(sahm?.value);
 
 		const note = sahm?.triggered
 			? `Sahm Rule triggered (+${sahm.value?.toFixed(2)}pp vs 12M low): active US recession signal.`

@@ -21,6 +21,148 @@ import type {
 	RegimeFactor,
 } from "../types";
 
+function splitMetricValue(raw: string): {
+	main: string;
+	detail: string | null;
+} {
+	const match = raw.match(/^(.*?)\s*\(([^()]+)\)\s*$/);
+	if (!match) return { main: raw, detail: null };
+	return { main: match[1].trim(), detail: match[2].trim() };
+}
+
+function shortGlobalLabel(label: string): string {
+	return label
+		.replace("US High-Yield OAS Spread", "High-yield spread")
+		.replace("US Dollar Index Trend (DXY)", "DXY trend")
+		.replace("CBOE Volatility Index (VIX)", "VIX")
+		.replace("Growth & Financial Conditions", "Growth & conditions");
+}
+
+function FactorDetailCard({
+	id,
+	factor,
+	onClose,
+}: {
+	id: string;
+	factor: RegimeFactor;
+	onClose: () => void;
+}) {
+	const { main, detail } = splitMetricValue(factor.valueStr);
+	const detailTone =
+		factor.direction === "bullish"
+			? "text-emerald-700"
+			: factor.direction === "bearish"
+				? "text-rose-700"
+				: "text-slate-700";
+	return (
+		<section
+			id={`factor-detail-${id}`}
+			aria-label="Factor breakdown detail"
+			className="mt-3 bg-white text-slate-800 rounded-2xl p-4 shadow-xs border border-slate-200/80 space-y-3"
+		>
+			<div className="flex items-start justify-between gap-3">
+				<div className="min-w-0 space-y-2">
+					<h4 className="text-sm font-bold text-slate-900 break-words">
+						{factor.label}
+					</h4>
+					<dl className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5 text-xs tabular-nums">
+						<div className="flex items-baseline gap-1.5">
+							<dt className="font-medium text-slate-500">Reading</dt>
+							<dd className="font-bold text-slate-900">{main}</dd>
+						</div>
+						{detail && (
+							<div className="flex items-baseline gap-1.5">
+								<dt className="font-medium text-slate-500">Change</dt>
+								<dd className={`font-semibold ${detailTone}`}>{detail}</dd>
+							</div>
+						)}
+						<div className="flex items-baseline gap-1.5">
+							<dt className="font-medium text-slate-500">Score</dt>
+							<dd className="font-semibold text-slate-900">
+								{factor.score} / 100
+							</dd>
+						</div>
+						<div className="flex items-baseline gap-1.5">
+							<dt className="font-medium text-slate-500">Weight</dt>
+							<dd className="font-semibold text-slate-900">{factor.weight}%</dd>
+						</div>
+					</dl>
+				</div>
+				<button
+					type="button"
+					onClick={onClose}
+					className="min-h-11 text-xs font-semibold text-slate-600 hover:text-slate-900 px-3 py-1 bg-slate-100 hover:bg-slate-200/80 rounded-lg cursor-pointer shrink-0 transition-colors"
+				>
+					Close
+				</button>
+			</div>
+			<p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed pt-2.5 border-t border-slate-100">
+				{factor.note}
+			</p>
+		</section>
+	);
+}
+
+function ContextNotes({
+	flags,
+	className = "",
+}: {
+	flags: string[];
+	className?: string;
+}) {
+	if (flags.length === 0) return null;
+	return (
+		<ul
+			aria-label="Context notes"
+			className={`space-y-1.5 border-t border-slate-100 text-xs font-medium text-slate-600 leading-relaxed tabular-nums ${className}`}
+		>
+			{flags.map((flag, idx) => (
+				<li key={idx}>{flag}</li>
+			))}
+		</ul>
+	);
+}
+
+function formatDeltaPts(value: number) {
+	if (value === 0) return { text: "0 pts", tone: "text-slate-600" };
+	return {
+		text: `${value > 0 ? "+" : ""}${value} pts`,
+		tone: value > 0 ? "text-emerald-700" : "text-rose-700",
+	};
+}
+
+function ScoreDeltaRow({
+	delta1d,
+	delta5d,
+	className = "",
+}: {
+	delta1d: number | null;
+	delta5d: number | null;
+	className?: string;
+}) {
+	if (delta1d == null && delta5d == null) return null;
+	const d1 = delta1d != null ? formatDeltaPts(delta1d) : null;
+	const d5 = delta5d != null ? formatDeltaPts(delta5d) : null;
+	return (
+		<dl
+			className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums ${className}`}
+		>
+			{d1 && (
+				<div className="flex items-baseline gap-1.5">
+					<dt className="font-medium text-slate-500">1-day</dt>
+					<dd className={`font-semibold ${d1.tone}`}>{d1.text}</dd>
+				</div>
+			)}
+			{d5 && (
+				<div className="flex items-baseline gap-1.5">
+					<dt className="font-medium text-slate-500">5-day</dt>
+					<dd className={`font-semibold ${d5.tone}`}>{d5.text}</dd>
+				</div>
+			)}
+		</dl>
+	);
+}
+
 export default function OverviewRegimes({
 	globalRegime,
 	ihsgRegime,
@@ -110,36 +252,52 @@ export default function OverviewRegimes({
 							className="w-4 h-4 text-slate-500 shrink-0 transition-transform group-open:rotate-180"
 						/>
 					</summary>
-					<div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pb-2">
-						{leading.signals.map((sig) => (
-							<div
-								key={sig.key}
-								className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-2.5 space-y-1"
-							>
-								<div className="flex items-start justify-between gap-2">
-									<span className="text-xs font-bold text-slate-800">
-										{sig.label}
-									</span>
-									<span
-										className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold capitalize ${
-											sig.direction === "bullish"
-												? "bg-emerald-50 text-emerald-800"
-												: sig.direction === "bearish"
-													? "bg-rose-50 text-rose-800"
-													: "bg-slate-200/70 text-slate-700"
-										}`}
-									>
-										{sig.direction}
-									</span>
+					<div className="divide-y divide-slate-100 pb-2">
+						{leading.signals.map((sig) => {
+							const { main, detail } = splitMetricValue(sig.valueStr);
+							const toneText =
+								sig.direction === "bullish"
+									? "text-emerald-700"
+									: sig.direction === "bearish"
+										? "text-rose-700"
+										: "text-slate-600";
+							return (
+								<div
+									key={sig.key}
+									className="py-3 first:pt-1 last:pb-1 space-y-1"
+								>
+									<div className="flex items-center justify-between gap-2">
+										<span className="text-xs sm:text-sm font-semibold text-slate-900">
+											{sig.label}
+										</span>
+										<span
+											className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold capitalize ${
+												sig.direction === "bullish"
+													? "bg-emerald-50 text-emerald-800"
+													: sig.direction === "bearish"
+														? "bg-rose-50 text-rose-800"
+														: "bg-slate-100 text-slate-700"
+											}`}
+										>
+											{sig.direction}
+										</span>
+									</div>
+									<div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 tabular-nums">
+										<span className="text-xs sm:text-sm font-bold text-slate-900">
+											{main}
+										</span>
+										{detail && (
+											<span className={`text-xs font-medium ${toneText}`}>
+												{detail}
+											</span>
+										)}
+									</div>
+									<p className="text-xs text-slate-600 leading-relaxed">
+										{sig.note}
+									</p>
 								</div>
-								<p className="text-xs font-mono font-bold text-slate-900 tabular-nums">
-									{sig.valueStr}
-								</p>
-								<p className="text-xs text-slate-600 leading-relaxed">
-									{sig.note}
-								</p>
-							</div>
-						))}
+							);
+						})}
 					</div>
 				</details>
 			</div>
@@ -195,30 +353,18 @@ export default function OverviewRegimes({
 					</div>
 
 					{/* Score Gauge Bar */}
-					<div className="space-y-3 mb-4 py-2">
-						<div className="flex items-center justify-between text-xs">
-							<span className="font-bold text-slate-600 text-xs">
+					<div className="space-y-2.5 mb-4 py-2">
+						<div className="flex items-baseline justify-between gap-3">
+							<span className="font-semibold text-slate-600 text-xs">
 								Regime score
 							</span>
-							<div className="flex items-baseline gap-1.5">
-								<span className="text-2xl sm:text-3xl font-bold tabular-nums text-slate-900">
+							<div className="flex items-baseline gap-1 tabular-nums">
+								<span className="text-2xl sm:text-3xl font-bold text-slate-900 leading-none">
 									{regime.score}
 								</span>
-								<span className="text-xs font-bold text-slate-500">/ 100</span>
-								{scoreChange != null && scoreChange !== 0 && (
-									<span
-										className={`text-xs font-bold tabular-nums ${
-											scoreChange > 0 ? "text-emerald-700" : "text-rose-700"
-										}`}
-									>
-										({scoreChange > 0 ? "+" : ""}
-										{scoreChange} 1D
-										{scoreChange5d != null
-											? ` / ${scoreChange5d > 0 ? "+" : ""}${scoreChange5d} 5D`
-											: ""}
-										)
-									</span>
-								)}
+								<span className="text-xs font-medium text-slate-500">
+									/ 100
+								</span>
 							</div>
 						</div>
 						<div className="h-2.5 w-full bg-slate-200/70 rounded-full overflow-hidden">
@@ -235,6 +381,11 @@ export default function OverviewRegimes({
 							<span>Selective (45)</span>
 							<span>Risk-On (65+)</span>
 						</div>
+						<ScoreDeltaRow
+							delta1d={scoreChange}
+							delta5d={scoreChange5d}
+							className="pt-1 border-t border-slate-100"
+						/>
 					</div>
 
 					{/* Dual-Axis Trend vs Valuation Separation */}
@@ -254,31 +405,32 @@ export default function OverviewRegimes({
 						</details>
 					)}
 					{regime.dualAxis && (
-						<div className="mb-4 grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 border-y border-slate-100 py-3">
-							<div className="space-y-0.5">
-								<span className="text-xs font-bold text-slate-500 block">
+						<dl className="mb-4 grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 border-y border-slate-100 py-3">
+							<div className="space-y-1.5">
+								<dt className="text-xs font-medium text-slate-500">
 									Trading trend
-								</span>
-								<div className="flex items-center gap-1.5">
+								</dt>
+								<dd className="flex flex-wrap items-center gap-2">
 									<span
-										className={`text-xs font-bold px-1.5 py-0.5 rounded border ${getStateBadge(
+										className={`text-xs font-semibold px-2 py-0.5 rounded-md border ${getStateBadge(
 											regime.dualAxis.trendState,
 										)}`}
 									>
 										{getStateShortLabel(regime.dualAxis.trendState)}
 									</span>
-									<span className="text-xs font-bold text-slate-500 tabular-nums">
-										{regime.dualAxis.trendScore}
+									<span className="text-xs font-semibold text-slate-800 tabular-nums">
+										{regime.dualAxis.trendScore}{" "}
+										<span className="font-medium text-slate-500">/ 100</span>
 									</span>
-								</div>
+								</dd>
 							</div>
-							<div className="space-y-0.5">
-								<span className="text-xs font-bold text-slate-500 block">
+							<div className="space-y-1.5">
+								<dt className="text-xs font-medium text-slate-500">
 									{regime.dualAxis.valuationLabel ?? "Valuation"}
-								</span>
-								<div className="flex items-center gap-1.5">
+								</dt>
+								<dd className="flex flex-wrap items-center gap-2">
 									<span
-										className={`text-xs font-bold px-1.5 py-0.5 rounded border ${
+										className={`text-xs font-semibold px-2 py-0.5 rounded-md border capitalize ${
 											regime.dualAxis.valuationState === "accumulation"
 												? "bg-emerald-50 text-emerald-800 border-emerald-200/80"
 												: regime.dualAxis.valuationState === "distribution"
@@ -287,17 +439,18 @@ export default function OverviewRegimes({
 										}`}
 									>
 										{regime.dualAxis.valuationAvailable === false
-											? "unavailable"
+											? "Unavailable"
 											: regime.dualAxis.valuationState}
 									</span>
-									<span className="text-xs font-bold text-slate-500 tabular-nums">
-										{regime.dualAxis.valuationAvailable === false
-											? ""
-											: regime.dualAxis.valuationScore}
-									</span>
-								</div>
+									{regime.dualAxis.valuationAvailable !== false && (
+										<span className="text-xs font-semibold text-slate-800 tabular-nums">
+											{regime.dualAxis.valuationScore}{" "}
+											<span className="font-medium text-slate-500">/ 100</span>
+										</span>
+									)}
+								</dd>
 							</div>
-						</div>
+						</dl>
 					)}
 
 					{/* Diagnosis Narrative */}
@@ -398,11 +551,17 @@ export default function OverviewRegimes({
 							/>
 						</summary>
 
-						<div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+						<div className="divide-y divide-slate-100">
 							{regime.factors.map((factor) => {
 								const isBull = factor.direction === "bullish";
 								const isBear = factor.direction === "bearish";
 								const isSelected = activeFactors[regime.id]?.key === factor.key;
+								const { main, detail } = splitMetricValue(factor.valueStr);
+								const detailTone = isBull
+									? "text-emerald-700"
+									: isBear
+										? "text-rose-700"
+										: "text-slate-600";
 
 								return (
 									<button
@@ -411,37 +570,58 @@ export default function OverviewRegimes({
 										onClick={() => toggleFactor(regime.id, factor)}
 										aria-expanded={isSelected}
 										aria-controls={`factor-detail-${regime.id}`}
-										className={`p-2.5 sm:p-3 rounded-xl border text-left transition-colors cursor-pointer active:scale-95 touch-manipulation ${
+										className={`w-full min-h-11 px-2.5 py-3 first:rounded-t-xl last:rounded-b-xl text-left transition-colors cursor-pointer touch-manipulation space-y-1 ${
 											isSelected
-												? "ring-2 ring-slate-900 border-transparent shadow-xs"
-												: ""
-										} ${
-											isBull
-												? "bg-emerald-50/40 border-emerald-100/80 hover:bg-emerald-50"
-												: isBear
-													? "bg-rose-50/40 border-rose-100/80 hover:bg-rose-50"
-													: "bg-slate-50 border-slate-100 hover:bg-slate-100/60"
+												? "bg-slate-100/90 text-slate-900"
+												: "bg-transparent hover:bg-slate-50/90"
 										}`}
 									>
-										<div className="flex items-center justify-between gap-1 mb-0.5">
-											<span className="text-xs font-bold text-slate-800 truncate">
+										<div className="flex items-center justify-between gap-2">
+											<span className="text-xs sm:text-sm font-semibold text-slate-900">
 												{factor.label}
 											</span>
 											{isBull ? (
-												<TrendingUp className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+												<TrendingUp
+													aria-hidden="true"
+													className="w-4 h-4 text-emerald-700 shrink-0"
+												/>
 											) : isBear ? (
-												<TrendingDown className="w-3.5 h-3.5 text-rose-700 shrink-0" />
+												<TrendingDown
+													aria-hidden="true"
+													className="w-4 h-4 text-rose-700 shrink-0"
+												/>
 											) : (
-												<Info className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+												<Info
+													aria-hidden="true"
+													className="w-4 h-4 text-slate-500 shrink-0"
+												/>
 											)}
 										</div>
-										<div className="flex items-baseline justify-between gap-1">
-											<span className="text-xs font-bold text-slate-900 truncate">
-												{factor.valueStr}
-											</span>
-											<span className="text-xs font-bold text-slate-500 shrink-0">
-												Score {factor.score} ({factor.weight}%)
-											</span>
+										<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 tabular-nums">
+											<div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+												<span className="text-xs sm:text-sm font-bold text-slate-900">
+													{main}
+												</span>
+												{detail && (
+													<span className={`text-xs font-medium ${detailTone}`}>
+														{detail}
+													</span>
+												)}
+											</div>
+											<div className="flex items-baseline gap-x-2.5 text-xs text-slate-500">
+												<span>
+													Score{" "}
+													<strong className="font-semibold text-slate-700">
+														{factor.score}
+													</strong>
+												</span>
+												<span>
+													Weight{" "}
+													<strong className="font-semibold text-slate-700">
+														{factor.weight}%
+													</strong>
+												</span>
+											</div>
 										</div>
 									</button>
 								);
@@ -453,51 +633,16 @@ export default function OverviewRegimes({
 							regime.factors.some(
 								(f) => f.key === activeFactors[regime.id]?.key,
 							) && (
-								<section
-									id={`factor-detail-${regime.id}`}
-									aria-label="Factor breakdown detail"
-									className="mt-3 bg-white text-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs border border-slate-200/90 space-y-1.5"
-								>
-									<div className="flex items-center justify-between gap-2">
-										<div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center">
-											<span className="text-xs font-bold text-indigo-700 break-words">
-												{activeFactors[regime.id]!.label}
-											</span>
-											<span className="text-xs font-bold text-slate-500 break-words">
-												{activeFactors[regime.id]!.valueStr} (Score:{" "}
-												{activeFactors[regime.id]!.score}
-												/100 | Weight: {activeFactors[regime.id]!.weight}%)
-											</span>
-										</div>
-										<button
-											type="button"
-											onClick={() => clearFactor(regime.id)}
-											className="text-xs font-bold text-slate-600 hover:text-slate-900 px-2 py-0.5 bg-slate-100 hover:bg-slate-200/80 rounded-md cursor-pointer shrink-0"
-										>
-											Close
-										</button>
-									</div>
-									<p className="text-xs text-slate-600 font-medium leading-relaxed">
-										{activeFactors[regime.id]!.note}
-									</p>
-								</section>
+								<FactorDetailCard
+									id={regime.id}
+									factor={activeFactors[regime.id]!}
+									onClose={() => clearFactor(regime.id)}
+								/>
 							)}
 					</details>
 				</div>
 
-				{/* Context Flags */}
-				{regime.contextFlags.length > 0 && (
-					<div className="flex flex-wrap gap-1.5 pt-4 mt-4 border-t border-slate-100">
-						{regime.contextFlags.map((flag, idx) => (
-							<span
-								key={idx}
-								className="px-2.5 py-0.5 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-600 text-xs font-medium"
-							>
-								{flag}
-							</span>
-						))}
-					</div>
-				)}
+				<ContextNotes flags={regime.contextFlags} className="pt-3.5 mt-4" />
 			</div>
 		);
 	};
@@ -519,33 +664,30 @@ export default function OverviewRegimes({
 					</div>
 				</div>
 
-				<div className="flex items-center gap-2">
-					<span
-						className={`px-2.5 py-0.5 rounded-lg text-xs font-bold border ${getStateBadge(globalRegime.state)}`}
-					>
-						{getStateShortLabel(globalRegime.state)}
-					</span>
-					<div className="flex items-baseline gap-1 text-xs font-bold text-slate-800 px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-lg tabular-nums">
-						<span>{globalRegime.score}</span>
-						<span className="text-xs text-slate-500 font-bold">/100</span>
-						{previous?.scores?.global != null &&
-							globalRegime.score - previous.scores.global !== 0 && (
-								<span
-									className={
-										globalRegime.score - previous.scores.global > 0
-											? "text-emerald-700"
-											: "text-rose-700"
-									}
-								>
-									({globalRegime.score - previous.scores.global > 0 ? "+" : ""}
-									{globalRegime.score - previous.scores.global} 1D
-									{previous.scores5dAgo?.global != null
-										? ` / ${globalRegime.score - previous.scores5dAgo.global > 0 ? "+" : ""}${globalRegime.score - previous.scores5dAgo.global} 5D`
-										: ""}
-									)
-								</span>
-							)}
+				<div className="flex flex-col items-start sm:items-end gap-1.5">
+					<div className="flex items-center gap-2">
+						<span
+							className={`px-2.5 py-0.5 rounded-lg text-xs font-bold border ${getStateBadge(globalRegime.state)}`}
+						>
+							{getStateShortLabel(globalRegime.state)}
+						</span>
+						<div className="flex items-baseline gap-1 text-xs font-bold text-slate-800 px-2.5 py-1 bg-slate-50 border border-slate-200/80 rounded-lg tabular-nums">
+							<span>{globalRegime.score}</span>
+							<span className="text-xs text-slate-500 font-medium">/ 100</span>
+						</div>
 					</div>
+					<ScoreDeltaRow
+						delta1d={
+							previous?.scores?.global != null
+								? globalRegime.score - previous.scores.global
+								: null
+						}
+						delta5d={
+							previous?.scores5dAgo?.global != null
+								? globalRegime.score - previous.scores5dAgo.global
+								: null
+						}
+					/>
 				</div>
 			</div>
 
@@ -575,9 +717,17 @@ export default function OverviewRegimes({
 
 			{renderLeadingPulse(globalRegime.leading)}
 
-			<div className="flex flex-wrap gap-2 mt-3 pt-3 border-t border-slate-100 text-xs font-semibold text-slate-500">
+			<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-100">
 				{globalRegime.factors.map((f) => {
 					const isSelected = activeFactors.global?.key === f.key;
+					const { main, detail } = splitMetricValue(f.valueStr);
+					const detailTone = isSelected
+						? "text-slate-300"
+						: f.direction === "bullish"
+							? "text-emerald-700"
+							: f.direction === "bearish"
+								? "text-rose-700"
+								: "text-slate-600";
 					return (
 						<button
 							key={f.key}
@@ -585,21 +735,29 @@ export default function OverviewRegimes({
 							onClick={() => toggleFactor("global", f)}
 							aria-expanded={isSelected}
 							aria-controls={`factor-detail-${globalRegime.id}`}
-							className={`min-h-11 px-3 py-1.5 rounded-lg text-left transition-colors cursor-pointer active:scale-95 touch-manipulation ${
+							className={`min-h-11 rounded-xl px-3.5 py-2.5 text-left transition-colors cursor-pointer active:scale-[0.99] touch-manipulation flex flex-col justify-between gap-0.5 ${
 								isSelected
 									? "bg-slate-900 text-white shadow-2xs"
-									: "bg-slate-50 border border-slate-200/60 text-slate-700 hover:bg-slate-100"
+									: "bg-slate-50/80 border border-slate-200/70 text-slate-900 hover:bg-slate-100/80"
 							}`}
 						>
-							{f.label
-								.replace("US High-Yield OAS Spread", "High-yield spread")
-								.replace("US Dollar Index Trend (DXY)", "DXY trend")}
-							:{" "}
-							<strong
-								className={isSelected ? "text-amber-300" : "text-slate-900"}
+							<span
+								className={`text-xs font-medium ${
+									isSelected ? "text-slate-300" : "text-slate-500"
+								}`}
 							>
-								{f.valueStr}
-							</strong>
+								{shortGlobalLabel(f.label)}
+							</span>
+							<span className="text-sm sm:text-base font-bold tabular-nums leading-snug">
+								{main}
+							</span>
+							{detail && (
+								<span
+									className={`text-xs font-medium tabular-nums ${detailTone}`}
+								>
+									{detail}
+								</span>
+							)}
 						</button>
 					);
 				})}
@@ -609,48 +767,14 @@ export default function OverviewRegimes({
 				globalRegime.factors.some(
 					(f) => f.key === activeFactors.global?.key,
 				) && (
-					<section
-						id={`factor-detail-${globalRegime.id}`}
-						aria-label="Factor breakdown detail"
-						className="mt-3 bg-white text-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs border border-slate-200/90 space-y-1.5"
-					>
-						<div className="flex items-center justify-between gap-2">
-							<div className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center">
-								<span className="text-xs font-bold text-indigo-700 break-words">
-									{activeFactors.global.label}
-								</span>
-								<span className="text-xs font-bold text-slate-500 break-words">
-									{activeFactors.global.valueStr} (Score:{" "}
-									{activeFactors.global.score}
-									/100 | Weight: {activeFactors.global.weight}%)
-								</span>
-							</div>
-							<button
-								type="button"
-								onClick={() => clearFactor("global")}
-								className="min-h-11 text-xs font-bold text-slate-600 hover:text-slate-900 px-3 py-1 bg-slate-100 hover:bg-slate-200/80 rounded-md cursor-pointer shrink-0"
-							>
-								Close
-							</button>
-						</div>
-						<p className="text-xs text-slate-600 font-medium leading-relaxed">
-							{activeFactors.global.note}
-						</p>
-					</section>
+					<FactorDetailCard
+						id={globalRegime.id}
+						factor={activeFactors.global}
+						onClose={() => clearFactor("global")}
+					/>
 				)}
 
-			{globalRegime.contextFlags.length > 0 && (
-				<div className="flex flex-wrap gap-1.5 pt-3 mt-3 border-t border-slate-100">
-					{globalRegime.contextFlags.map((flag, idx) => (
-						<span
-							key={idx}
-							className="px-2.5 py-0.5 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-600 text-xs font-medium"
-						>
-							{flag}
-						</span>
-					))}
-				</div>
-			)}
+			<ContextNotes flags={globalRegime.contextFlags} className="pt-3 mt-3" />
 		</div>
 	);
 

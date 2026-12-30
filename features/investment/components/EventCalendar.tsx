@@ -69,32 +69,33 @@ export default function EventCalendar({
 			<div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-7 space-y-6">
 				{/* Critical Catalyst Soft Pre-Alert Banner (H-3 Weekday Window) */}
 				{criticalPreAlerts.length > 0 && (
-					<div className="space-y-3.5 pb-5 border-b border-slate-100">
+					<div className="space-y-3.5 pb-6 border-b border-slate-100">
 						<div className="flex min-w-0 items-start gap-2.5">
-							<div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 flex items-center justify-center shrink-0">
-								<ShieldAlert className="w-4 h-4" />
-							</div>
+							<ShieldAlert
+								aria-hidden="true"
+								className="w-4 h-4 text-amber-800 shrink-0 mt-0.5"
+							/>
 							<div className="min-w-0">
 								<div className="flex flex-wrap items-center gap-2">
-									<h3 className="text-sm font-bold text-slate-900 tracking-tight">
+									<h3 className="text-sm font-semibold text-slate-900 tracking-tight">
 										Events this week
 									</h3>
-									<span className="inline-flex items-center px-2 py-0.5 rounded-lg text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200/80">
+									<span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-amber-50 text-amber-900">
 										Next 3 business days
 									</span>
 								</div>
-								<p className="text-xs text-slate-500 font-medium mt-0.5">
-									High-impact catalysts approaching within 3 business days that
-									historically drive major swings in IHSG and Crypto.
+								<p className="text-xs text-slate-500 mt-0.5">
+									High-impact releases that historically move IHSG and Crypto.
+									Size conservatively and avoid excess leverage.
 								</p>
 							</div>
 						</div>
 
-						<div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+						<div className="grid grid-cols-1 md:grid-cols-2 gap-3">
 							{criticalPreAlerts.map((pa) => (
 								<div
 									key={pa.event.id}
-									className={`p-4 rounded-2xl border space-y-2 transition-colors ${
+									className={`p-4 rounded-2xl border space-y-2 ${
 										pa.urgency === "imminent"
 											? "bg-rose-50/45 border-rose-200/80"
 											: "bg-amber-50/45 border-amber-200/80"
@@ -102,15 +103,15 @@ export default function EventCalendar({
 								>
 									<div className="flex items-center justify-between gap-2">
 										<span
-											className={`px-2 py-0.5 rounded-lg text-xs font-bold border ${
+											className={`px-2 py-0.5 rounded-md text-xs font-semibold ${
 												pa.urgency === "imminent"
-													? "bg-rose-50 text-rose-800 border-rose-200/80"
-													: "bg-amber-50 text-amber-800 border-amber-200/80"
+													? "bg-rose-100/80 text-rose-900"
+													: "bg-amber-100/80 text-amber-900"
 											}`}
 										>
 											{pa.badgeText}
 										</span>
-										<span className="text-xs font-bold text-slate-500 tabular-nums">
+										<span className="text-xs font-medium text-slate-600 tabular-nums">
 											{pa.event.scheduledAt
 												? getJakartaDateString(new Date(pa.event.scheduledAt))
 												: pa.event.date}{" "}
@@ -118,23 +119,12 @@ export default function EventCalendar({
 										</span>
 									</div>
 
-									<div>
-										<h4 className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
-											{pa.event.title}
-										</h4>
-										<p className="text-xs text-slate-600 font-medium mt-1 leading-relaxed">
-											{pa.marketImpact}
-										</p>
-									</div>
-
-									<div className="pt-2 border-t border-slate-100 flex flex-col gap-1 min-[600px]:flex-row min-[600px]:items-center min-[600px]:justify-between text-xs">
-										<span className="text-slate-500 font-bold">
-											Position sizing:
-										</span>
-										<span className="font-bold text-slate-800">
-											Size conservatively &amp; avoid excessive leverage
-										</span>
-									</div>
+									<h4 className="text-sm font-semibold text-slate-900 leading-snug">
+										{pa.event.title}
+									</h4>
+									<p className="text-xs text-slate-700 leading-relaxed">
+										{pa.marketImpact}
+									</p>
 								</div>
 							))}
 						</div>
@@ -143,39 +133,40 @@ export default function EventCalendar({
 
 				{/* Active Seasonality Strip */}
 				{activeSeasons.length > 0 && (
-					<div className="space-y-3 pb-5 border-b border-slate-100">
+					<div className="space-y-2 pb-6 border-b border-slate-100">
 						<div className="flex items-center gap-2">
-							<Compass className="w-4 h-4 text-emerald-700" />
-							<h3 className="text-sm font-bold text-slate-900">
+							<Compass
+								aria-hidden="true"
+								className="w-4 h-4 text-emerald-700"
+							/>
+							<h3 className="text-sm font-semibold text-slate-900">
 								Seasonal context
 							</h3>
 						</div>
 
-						<div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+						<div className="divide-y divide-slate-100">
 							{activeSeasons.map((season) => (
 								<div
 									key={season.id}
-									className="p-4 rounded-2xl bg-slate-50/70 border border-slate-200/80 space-y-1.5"
+									className="py-3 first:pt-1.5 last:pb-0 space-y-1.5"
 								>
-									<div className="flex items-center justify-between gap-2">
-										<h4 className="text-xs sm:text-sm font-bold text-slate-900">
+									<div className="flex flex-wrap items-center justify-between gap-2">
+										<h4 className="text-sm font-semibold text-slate-900">
 											{season.title}
 										</h4>
-										<span className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-lg">
+										<span className="text-xs font-medium text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md">
 											{season.status}
 										</span>
 									</div>
-									<p className="text-xs text-slate-600 font-medium leading-relaxed">
+									<p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
 										{season.description}
 									</p>
-									<div className="pt-2 border-t border-slate-200/60">
-										<span className="text-xs font-bold text-emerald-800 block mb-0.5">
-											Trading context
-										</span>
-										<p className="text-xs font-semibold text-slate-800 leading-snug">
-											{season.tacticalPlay}
-										</p>
-									</div>
+									<p className="text-xs leading-relaxed text-slate-700 max-w-3xl">
+										<span className="font-semibold text-emerald-800">
+											Trading context:
+										</span>{" "}
+										{season.tacticalPlay}
+									</p>
 								</div>
 							))}
 						</div>
@@ -185,15 +176,16 @@ export default function EventCalendar({
 				{/* Macro Calendar Header & Filter Pills */}
 				<div className="space-y-4">
 					<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-						<div className="flex items-center gap-2.5">
-							<div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 flex items-center justify-center shrink-0">
-								<CalendarDays className="w-4 h-4" />
-							</div>
+						<div className="flex items-center gap-2">
+							<CalendarDays
+								aria-hidden="true"
+								className="w-4 h-4 text-slate-700 shrink-0"
+							/>
 							<div>
-								<h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
+								<h3 className="text-sm sm:text-base font-semibold text-slate-900 tracking-tight">
 									Upcoming catalysts
 								</h3>
-								<p className="text-xs font-medium text-slate-500">
+								<p className="text-xs text-slate-500">
 									Scheduled policy meetings and market milestones
 								</p>
 							</div>
@@ -210,9 +202,9 @@ export default function EventCalendar({
 									key={f.id}
 									onClick={() => setSelectedMarket(f.id)}
 									aria-pressed={selectedMarket === f.id}
-									className={`min-h-11 px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer touch-manipulation ${
+									className={`min-h-11 px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer touch-manipulation ${
 										selectedMarket === f.id
-											? "bg-slate-900 text-white shadow-2xs"
+											? "bg-slate-900 text-white"
 											: "bg-slate-100 text-slate-700 hover:bg-slate-200/70"
 									}`}
 								>
@@ -223,7 +215,7 @@ export default function EventCalendar({
 					</div>
 
 					{/* Events List */}
-					<div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+					<ul className="divide-y divide-slate-100">
 						{activeEvents.map((ev) => {
 							const displayDate = ev.scheduledAt
 								? getJakartaDateString(new Date(ev.scheduledAt))
@@ -236,9 +228,7 @@ export default function EventCalendar({
 							});
 							const dayStr = d;
 							const weekdayDist = getWeekdayDistance(
-								ev.scheduledAt
-									? getJakartaDateString(new Date(ev.scheduledAt))
-									: ev.date,
+								displayDate,
 								getJakartaDateString(asOf),
 							);
 							const isImminentCritical =
@@ -248,77 +238,85 @@ export default function EventCalendar({
 								weekdayDist <= 3;
 
 							return (
-								<div
+								<li
 									key={ev.id}
-									className={`flex items-start gap-3 p-3.5 sm:p-4 rounded-2xl border transition-colors ${
+									className={`flex items-start gap-4 py-3.5 first:pt-1 last:pb-0 ${
 										isImminentCritical
-											? "bg-amber-50/45 border-amber-200/80"
-											: "border-slate-200/70 bg-slate-50/50 hover:bg-slate-50"
+											? "-mx-2 rounded-xl bg-amber-50/45 px-2 my-1"
+											: ""
 									}`}
 								>
-									<div className="flex flex-col items-center justify-center bg-white border border-slate-200/80 rounded-xl w-12 h-12 sm:w-14 sm:h-14 shrink-0 shadow-2xs">
-										<span className="text-xs font-bold text-slate-500">
+									<div className="flex w-11 shrink-0 flex-col items-center pt-0.5 text-center tabular-nums">
+										<span className="text-xs font-medium text-slate-500">
 											{monthStr}
 										</span>
-										<span className="text-base sm:text-lg font-bold text-slate-800 leading-none mt-0.5 tabular-nums">
+										<span className="text-lg font-bold text-slate-900 leading-tight">
 											{dayStr}
 										</span>
 									</div>
 
-									<div className="flex-1 min-w-0">
-										<div className="flex flex-col min-[600px]:flex-row items-start justify-between gap-1.5 mb-1">
-											<h4 className="min-w-0 text-xs sm:text-sm font-bold text-slate-900 break-words">
+									<div className="flex-1 min-w-0 space-y-1">
+										<div className="flex flex-wrap items-center justify-between gap-2">
+											<h4 className="min-w-0 text-sm font-semibold text-slate-900 break-words">
 												{ev.title}
 											</h4>
 											{isImminentCritical ? (
-												<span className="shrink-0 flex items-center gap-1 text-xs font-bold bg-amber-50 text-amber-900 border border-amber-200/80 px-2 py-0.5 rounded-lg">
-													<AlertTriangle className="w-3 h-3 text-amber-800" />
+												<span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold bg-amber-100/80 text-amber-900 px-2 py-0.5 rounded-md">
+													<AlertTriangle
+														aria-hidden="true"
+														className="w-3 h-3 text-amber-800"
+													/>
 													{weekdayDist === 0
 														? "H-0 (Today)"
 														: `H-${weekdayDist}d Critical`}
 												</span>
 											) : ev.verified && ev.impact === "Critical" ? (
-												<span className="shrink-0 flex items-center gap-1 text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200/80 px-2 py-0.5 rounded-lg">
-													<AlertTriangle className="w-3 h-3 text-rose-700" />
+												<span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold bg-rose-50 text-rose-800 px-2 py-0.5 rounded-md">
+													<AlertTriangle
+														aria-hidden="true"
+														className="w-3 h-3 text-rose-700"
+													/>
 													Critical
 												</span>
 											) : (
-												<span className="shrink-0 text-xs font-bold bg-slate-100 text-slate-700 border border-slate-200/80 px-2 py-0.5 rounded-lg">
+												<span className="shrink-0 text-xs font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md">
 													{ev.verified ? `Verified ${ev.impact}` : "Estimated"}
 												</span>
 											)}
 										</div>
-										<p className="text-xs font-medium text-slate-500 leading-snug break-words">
-											{ev.verified
-												? "Official schedule. "
-												: "Estimated recurrence, context only. "}
+										<p className="text-xs text-slate-600 leading-relaxed break-words">
 											{ev.notes}
-											{ev.scheduledAt && (
-												<span className="block">
-													{new Date(ev.scheduledAt).toLocaleString("en-GB", {
-														timeZone: "Asia/Jakarta",
-														dateStyle: "medium",
-														timeStyle: "short",
-													})}{" "}
-													WIB
-												</span>
-											)}
-											{ev.source && (
-												<a
-													href={ev.source}
-													target="_blank"
-													rel="noopener noreferrer"
-													className="inline-flex min-h-11 items-center underline underline-offset-2"
-												>
-													Official source
-												</a>
-											)}
 										</p>
+										{(ev.scheduledAt || ev.source || !ev.verified) && (
+											<div className="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-slate-500 tabular-nums">
+												{ev.scheduledAt && (
+													<span>
+														{new Date(ev.scheduledAt).toLocaleString("en-GB", {
+															timeZone: "Asia/Jakarta",
+															dateStyle: "medium",
+															timeStyle: "short",
+														})}{" "}
+														WIB
+													</span>
+												)}
+												{!ev.verified && <span>Estimated recurrence</span>}
+												{ev.source && (
+													<a
+														href={ev.source}
+														target="_blank"
+														rel="noopener noreferrer"
+														className="inline-flex min-h-11 items-center font-medium text-slate-700 hover:text-slate-900 underline underline-offset-2"
+													>
+														Official source
+													</a>
+												)}
+											</div>
+										)}
 									</div>
-								</div>
+								</li>
 							);
 						})}
-					</div>
+					</ul>
 				</div>
 			</div>
 		</div>

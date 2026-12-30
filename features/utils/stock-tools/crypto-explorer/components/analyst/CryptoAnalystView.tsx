@@ -6,13 +6,11 @@ import {
 	BarChart3,
 	BookmarkPlus,
 	Calculator,
-	CheckCircle2,
 	Compass,
 	ExternalLink,
 	Layers,
 	ShieldAlert,
 	Target,
-	XCircle,
 } from "lucide-react";
 import type {
 	CryptoAsset,
@@ -31,17 +29,61 @@ import {
 } from "../../utils/formatters";
 import CryptoSwitcher from "./CryptoSwitcher";
 
-const GATE_LABELS: Record<string, string> = {
-	stage2Trend: "Stage-2 trend (Close > EMA21 > SMA50 > SMA200)",
-	nearCycleHigh: "Within 28% of 180D high and >= 30% above 180D low",
-	altBtcRelativeStrength: "ALT/BTC relative strength leader (30D >= BTC)",
-	volatilityContraction: "Volatility contraction (ATR14/ATR50 <= 0.90)",
-	volumeDryUp: "Base volume dry-up (10D median <= 0.98x 50D avg)",
-	candleCloseStrength: "Upper-range daily close (>= 60% & >= 24H VWAP)",
-	spotTakerAbsorption: "Positive spot taker buy absorption (>= 51%)",
-	perpFundingHealth: "Non-crowded 8h perp funding (<= +0.045%)",
-	tokenomicsFloat: "Circulating supply float health (MCap/FDV >= 35%)",
-	spotLiquidityFloor: "30D median spot volume >= $10M USD",
+const GATE_META: Record<string, { label: string; trigger: string }> = {
+	stage2Trend: {
+		label: "Stage-2 trend",
+		trigger:
+			"Trigger: close above EMA21 and SMA200 (slope ≥ -0.1%), with EMA21 ≥ 99% of SMA50.",
+	},
+	nearCycleHigh: {
+		label: "180D range position",
+		trigger:
+			"Trigger: within 28% of 180D high and at least 30% above 180D low.",
+	},
+	altBtcRelativeStrength: {
+		label: "Leading Bitcoin (30D)",
+		trigger:
+			"Trigger: 30D return ≥ BTC, or ALT/BTC ratio above its 20D average.",
+	},
+	volatilityContraction: {
+		label: "Tightening volatility",
+		trigger:
+			"Trigger: ATR14/ATR50 ≤ 0.90x, or latest contraction ≤ first wave.",
+	},
+	volumeDryUp: {
+		label: "Quiet base volume",
+		trigger: "Trigger: 10D median volume ≤ 0.98x 50D average.",
+	},
+	candleCloseStrength: {
+		label: "Strong daily close",
+		trigger:
+			"Trigger: green candle in top 40% of daily range (≥ 60%) and ≥ 99.8% of 24H VWAP.",
+	},
+	spotTakerAbsorption: {
+		label: "Spot buyer demand",
+		trigger: "Trigger: aggressive spot taker buys ≥ 51% of daily volume.",
+	},
+	perpFundingHealth: {
+		label: "Uncrowded perp funding",
+		trigger: "Trigger: 8h funding ≤ +0.045% with no leverage trap.",
+	},
+	tokenomicsFloat: {
+		label: "Circulating supply float",
+		trigger: "Trigger: market cap / FDV ≥ 35% (avoids heavy unlock overhang).",
+	},
+	spotLiquidityFloor: {
+		label: "Spot liquidity floor",
+		trigger: "Trigger: 30D median daily spot volume ≥ $10M.",
+	},
+};
+
+const fmtDistancePct = (close: number, ma: number | null) => {
+	if (ma == null || ma <= 0) return null;
+	const pct = ((close - ma) / ma) * 100;
+	return {
+		text: `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}% vs MA`,
+		isAbove: pct >= 0,
+	};
 };
 
 interface CryptoAnalystViewProps {
@@ -97,10 +139,10 @@ export default function CryptoAnalystView({
 				<div className="flex flex-wrap items-start justify-between gap-3">
 					<div className="min-w-0 space-y-1">
 						<div className="flex items-center gap-2 flex-wrap">
-							<h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+							<h1 className="text-2xl! font-bold text-slate-900 tracking-tight leading-tight">
 								{asset.symbol}
 							</h1>
-							<span className="text-base font-mono font-bold text-slate-800 tabular-nums">
+							<span className="text-base font-bold text-slate-800 tabular-nums">
 								{fmtUsdPrice(asset.price)}
 							</span>
 							<span
@@ -173,11 +215,13 @@ export default function CryptoAnalystView({
 				</div>
 
 				{onSelectSymbol && (
-					<CryptoSwitcher
-						currentSymbol={asset.symbol}
-						assets={availableAssets}
-						onSelectSymbol={onSelectSymbol}
-					/>
+					<div className="border-t border-slate-100 pt-3">
+						<CryptoSwitcher
+							currentSymbol={asset.symbol}
+							assets={availableAssets}
+							onSelectSymbol={onSelectSymbol}
+						/>
+					</div>
 				)}
 			</div>
 
@@ -191,19 +235,22 @@ export default function CryptoAnalystView({
 						className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4"
 					>
 						<div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-							<div className="flex items-center gap-2.5">
-								<div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
-									<Compass aria-hidden="true" className="size-4" />
-								</div>
-								<div>
-									<h2 className="text-sm font-bold text-slate-900">
+							<div className="min-w-0">
+								<div className="flex items-center gap-1.5">
+									<Compass
+										aria-hidden="true"
+										className="size-4 text-slate-500 shrink-0"
+									/>
+									<h2 className="text-sm! font-bold text-slate-900 leading-snug">
 										1x Spot swing verdict and action plan
 									</h2>
-									<p className="text-xs text-slate-600">{verdict.headline}</p>
 								</div>
+								<p className="text-xs text-slate-600 mt-0.5">
+									{verdict.headline}
+								</p>
 							</div>
 							{verdict.netRr != null && (
-								<span className="text-xs font-mono font-bold text-slate-900 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg tabular-nums">
+								<span className="text-xs font-semibold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md tabular-nums">
 									Net {verdict.netRr.toFixed(2)}R
 								</span>
 							)}
@@ -211,33 +258,57 @@ export default function CryptoAnalystView({
 
 						{compassCondition && (
 							<div
-								className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+								className={`rounded-xl border px-3.5 py-2.5 text-xs space-y-1 ${
 									compassCondition.isTradingLocked
-										? "border-rose-200 bg-rose-50 text-rose-800"
+										? "border-rose-200/80 bg-rose-50/45 text-rose-950"
 										: compassCondition.state === "risk_on"
-											? "border-emerald-200 bg-emerald-50 text-emerald-800"
-											: "border-amber-200 bg-amber-50 text-amber-900"
+											? "border-emerald-200/80 bg-emerald-50/45 text-emerald-950"
+											: "border-amber-200/80 bg-amber-50/45 text-amber-950"
 								}`}
 							>
-								<span className="font-semibold">
-									Compass Crypto {compassCondition.stateLabel} (
-									{compassCondition.score}/100)
-								</span>
-								<span className="font-medium tabular-nums">
+								<div className="flex flex-wrap items-center justify-between gap-2">
+									<div className="flex items-center gap-2">
+										<span className="font-semibold">Crypto market regime</span>
+										<span
+											className={`rounded-md px-2 py-0.5 font-semibold tabular-nums ${
+												compassCondition.isTradingLocked
+													? "bg-rose-100/80 text-rose-900"
+													: compassCondition.state === "risk_on"
+														? "bg-emerald-100/80 text-emerald-900"
+														: "bg-amber-100/80 text-amber-900"
+											}`}
+										>
+											{compassCondition.stateLabel} {compassCondition.score}/100
+										</span>
+									</div>
+									<span className="font-semibold tabular-nums">
+										{compassCondition.isTradingLocked
+											? "0% new swing risk"
+											: `Max ${compassCondition.riskPerTradePct.toFixed(2)}% risk per trade`}
+									</span>
+								</div>
+								<p className="text-slate-700 leading-relaxed tabular-nums">
 									{compassCondition.isTradingLocked
-										? "0% new swing risk (capital preservation)"
-										: `${compassCondition.riskPerTradePct.toFixed(2)}% max risk per trade`}
-									{compassCondition.btcDominancePct != null
-										? ` | BTC.D ${compassCondition.btcDominancePct.toFixed(1)}%`
-										: ""}
-								</span>
+										? "New swing entries are paused to preserve capital."
+										: "New swing entries follow the regime risk cap."}
+									{compassCondition.btcDominancePct != null && (
+										<>
+											{" "}
+											Bitcoin dominance is{" "}
+											{compassCondition.btcDominancePct.toFixed(1)}%
+											{compassCondition.isAltcoinGateClosed
+												? ` (above ${compassCondition.altcoinBtcDominanceMax}% limit, altcoin swings blocked).`
+												: ` (within ${compassCondition.altcoinBtcDominanceMax}% limit, altcoins allowed).`}
+										</>
+									)}
+								</p>
 							</div>
 						)}
 
 						{verdict.posture === "no_entry" ? (
 							<div className="space-y-3">
-								<div className="rounded-xl border border-slate-200 border-l-4 border-l-amber-600 bg-white p-3.5 text-sm text-slate-800 space-y-1">
-									<p className="font-semibold text-slate-900">
+								<div className="rounded-xl border border-amber-200/80 bg-amber-50/45 p-3.5 text-sm text-slate-800 space-y-1">
+									<p className="font-semibold text-amber-950">
 										{verdict.badgeLabel}
 									</p>
 									<p className="text-xs text-slate-700 leading-relaxed">
@@ -245,27 +316,29 @@ export default function CryptoAnalystView({
 									</p>
 								</div>
 								<dl className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs tabular-nums">
-									<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-										<dt className="text-slate-600">20D pivot</dt>
-										<dd className="font-mono font-semibold text-slate-900 mt-0.5">
+									<div className="rounded-xl bg-slate-50/80 p-3">
+										<dt className="text-slate-500 font-medium">20D pivot</dt>
+										<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
 											{fmtUsdPrice(verdict.referenceLevels.pivot)}
 										</dd>
 									</div>
-									<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-										<dt className="text-slate-600">HTF support</dt>
-										<dd className="font-mono font-semibold text-slate-900 mt-0.5">
+									<div className="rounded-xl bg-slate-50/80 p-3">
+										<dt className="text-slate-500 font-medium">HTF support</dt>
+										<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
 											{fmtUsdPrice(verdict.referenceLevels.supportFloor)}
 										</dd>
 									</div>
-									<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-										<dt className="text-slate-600">24H VWAP</dt>
-										<dd className="font-mono font-semibold text-slate-900 mt-0.5">
+									<div className="rounded-xl bg-slate-50/80 p-3">
+										<dt className="text-slate-500 font-medium">24H VWAP</dt>
+										<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
 											{fmtUsdPrice(verdict.referenceLevels.vwap24h)}
 										</dd>
 									</div>
-									<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-										<dt className="text-slate-600">Daily ATR(14)</dt>
-										<dd className="font-mono font-semibold text-slate-900 mt-0.5">
+									<div className="rounded-xl bg-slate-50/80 p-3">
+										<dt className="text-slate-500 font-medium">
+											Daily ATR(14)
+										</dt>
+										<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
 											{fmtUsdPrice(verdict.referenceLevels.atr14)}
 										</dd>
 									</div>
@@ -273,38 +346,38 @@ export default function CryptoAnalystView({
 							</div>
 						) : (
 							<div className="space-y-3">
-								<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-									<div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-										<span className="text-xs font-semibold text-slate-600 block">
+								<div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
+									<div className="p-3.5 rounded-xl bg-slate-50/80">
+										<span className="text-xs font-medium text-slate-600 block">
 											{verdict.entryLabel}
 										</span>
-										<span className="text-sm font-bold font-mono text-slate-900 mt-1 block tabular-nums">
+										<span className="text-sm font-bold text-slate-900 mt-1 block">
 											{verdict.entryLow === verdict.entryHigh
 												? fmtUsdPrice(verdict.entryHigh)
-												: `${fmtUsdPrice(verdict.entryLow)} - ${fmtUsdPrice(verdict.entryHigh)}`}
+												: `${fmtUsdPrice(verdict.entryLow)} to ${fmtUsdPrice(verdict.entryHigh)}`}
 										</span>
-										<span className="text-xs text-slate-600 mt-0.5 block tabular-nums">
+										<span className="text-xs text-slate-500 mt-0.5 block">
 											Spot {fmtUsdPrice(asset.price)}
 										</span>
 									</div>
 
-									<div className="p-3.5 rounded-xl bg-rose-50/60 border border-rose-200/70">
-										<div className="flex items-center gap-1 text-xs font-semibold text-rose-800">
+									<div className="p-3.5 rounded-xl bg-rose-50/45">
+										<div className="flex items-center gap-1 text-xs font-medium text-rose-800">
 											<ShieldAlert aria-hidden="true" className="size-3.5" />
 											<span>ATR invalidation stop</span>
 										</div>
-										<span className="text-sm font-bold font-mono text-rose-900 mt-1 block tabular-nums">
+										<span className="text-sm font-bold text-rose-950 mt-1 block">
 											{fmtUsdPrice(verdict.stopPrice)}
 										</span>
-										<span className="text-xs font-semibold text-rose-700 mt-0.5 block tabular-nums">
+										<span className="text-xs font-medium text-rose-700 mt-0.5 block">
 											{verdict.stopPct != null
 												? `-${verdict.stopPct.toFixed(2)}% spot risk`
 												: ""}
 										</span>
 									</div>
 
-									<div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200/70">
-										<div className="flex items-center gap-1 text-xs font-semibold text-emerald-800">
+									<div className="p-3.5 rounded-xl bg-emerald-50/45">
+										<div className="flex items-center gap-1 text-xs font-medium text-emerald-800">
 											<Target aria-hidden="true" className="size-3.5" />
 											<span>
 												{verdict.isBlueSky
@@ -312,10 +385,10 @@ export default function CryptoAnalystView({
 													: "Structural target"}
 											</span>
 										</div>
-										<span className="text-sm font-bold font-mono text-emerald-900 mt-1 block tabular-nums">
+										<span className="text-sm font-bold text-emerald-950 mt-1 block">
 											{fmtUsdPrice(verdict.targetPrice)}
 										</span>
-										<span className="text-xs font-semibold text-emerald-700 mt-0.5 block tabular-nums">
+										<span className="text-xs font-medium text-emerald-700 mt-0.5 block">
 											{verdict.targetPct != null
 												? `+${verdict.targetPct.toFixed(1)}% (0.30% fee deducted)`
 												: ""}
@@ -329,46 +402,97 @@ export default function CryptoAnalystView({
 							</div>
 						)}
 
-						{/* 5-Pillar Score Breakdown */}
-						<div className="pt-3 border-t border-slate-100 space-y-2">
-							<div className="flex items-center justify-between text-xs font-semibold text-slate-800">
-								<span>5-Pillar composite score</span>
-								<span className="font-mono tabular-nums">
+						<div className="pt-3 border-t border-slate-100 space-y-2.5">
+							<div className="flex flex-wrap items-baseline justify-between gap-2">
+								<div>
+									<p className="text-xs font-semibold text-slate-900">
+										5-pillar score breakdown
+									</p>
+									<p className="text-xs text-slate-500">
+										Five checks out of 100 points: higher means stronger trend,
+										cleaner setup, real spot buying, and lower leverage risk.
+									</p>
+								</div>
+								<span className="text-sm font-bold text-slate-900 tabular-nums shrink-0">
 									{verdict.pillars.total} / 100
 								</span>
 							</div>
-							<div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs tabular-nums">
-								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2">
-									<span className="text-slate-600 block">Trend &amp; RS</span>
-									<span className="font-mono font-bold text-slate-900">
-										{verdict.pillars.trendAndRs}/30
-									</span>
-								</div>
-								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2">
-									<span className="text-slate-600 block">Structure</span>
-									<span className="font-mono font-bold text-slate-900">
-										{verdict.pillars.structureAndClose}/25
-									</span>
-								</div>
-								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2">
-									<span className="text-slate-600 block">Spot CVD</span>
-									<span className="font-mono font-bold text-slate-900">
-										{verdict.pillars.spotFlowAndRvol}/20
-									</span>
-								</div>
-								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2">
-									<span className="text-slate-600 block">Perp Filter</span>
-									<span className="font-mono font-bold text-slate-900">
-										{verdict.pillars.perpPositioning}/15
-									</span>
-								</div>
-								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2 col-span-2 sm:col-span-1">
-									<span className="text-slate-600 block">Float &amp; Liq</span>
-									<span className="font-mono font-bold text-slate-900">
-										{verdict.pillars.tokenomicsAndLiquidity}/10
-									</span>
-								</div>
-							</div>
+							<ul className="divide-y divide-slate-100 text-xs">
+								{(
+									[
+										{
+											label:
+												asset.symbol === "BTC"
+													? "Trend strength"
+													: "Trend vs Bitcoin",
+											note:
+												asset.symbol === "BTC"
+													? "Price above 21D, 50D, and 200D averages (full BTC benchmark bonus)"
+													: "Price above 21D, 50D, and 200D averages and beating BTC over 30D",
+											score: verdict.pillars.trendAndRs,
+											max: 30,
+										},
+										{
+											label: "Tightness and close",
+											note: "Calming volatility, quiet base volume, and strong close above VWAP",
+											score: verdict.pillars.structureAndClose,
+											max: 25,
+										},
+										{
+											label: "Spot buying demand",
+											note: "Higher trading volume vs 30D average and more aggressive buyers",
+											score: verdict.pillars.spotFlowAndRvol,
+											max: 20,
+										},
+										{
+											label: "Futures crowding",
+											note: "Lower funding, basis, and open interest mean less squeeze risk",
+											score: verdict.pillars.perpPositioning,
+											max: 15,
+										},
+										{
+											label: "Liquidity and float",
+											note: "Enough daily spot volume and circulating supply vs FDV",
+											score: verdict.pillars.tokenomicsAndLiquidity,
+											max: 10,
+										},
+									] as const
+								).map((pillar) => {
+									const pct = Math.round((pillar.score / pillar.max) * 100);
+									const barColor =
+										pct >= 75
+											? "bg-emerald-500"
+											: pct >= 50
+												? "bg-amber-500"
+												: "bg-rose-500";
+									return (
+										<li key={pillar.label} className="py-2 space-y-1">
+											<div className="flex items-center justify-between gap-3">
+												<span className="font-semibold text-slate-800">
+													{pillar.label}
+												</span>
+												<div className="flex items-center gap-2.5 shrink-0 tabular-nums">
+													<div
+														aria-hidden="true"
+														className="hidden sm:block h-1.5 w-20 rounded-full bg-slate-100 overflow-hidden"
+													>
+														<div
+															style={{ width: `${pct}%` }}
+															className={`h-full rounded-full ${barColor}`}
+														/>
+													</div>
+													<span className="font-semibold text-slate-900 w-12 text-right">
+														{pillar.score} / {pillar.max}
+													</span>
+												</div>
+											</div>
+											<p className="text-slate-500 leading-snug">
+												{pillar.note}
+											</p>
+										</li>
+									);
+								})}
+							</ul>
 						</div>
 
 						{verdict.warnings.length > 0 && (
@@ -391,104 +515,166 @@ export default function CryptoAnalystView({
 						className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4"
 					>
 						<div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-							<div className="flex items-center gap-2.5">
-								<div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
-									<Layers aria-hidden="true" className="size-4" />
-								</div>
-								<div>
-									<h2 className="text-sm font-bold text-slate-900">
+							<div className="min-w-0">
+								<div className="flex items-center gap-1.5">
+									<Layers
+										aria-hidden="true"
+										className="size-4 text-slate-500 shrink-0"
+									/>
+									<h2 className="text-sm! font-bold text-slate-900 leading-snug">
 										365-session structure, ALT/BTC RS, and replay
 									</h2>
-									<p className="text-xs text-slate-600">
-										{research
-											? `${research.sessions} UTC daily bars analyzed`
-											: "Daily moving averages and contraction gates"}
-									</p>
 								</div>
+								<p className="text-xs text-slate-600 mt-0.5">
+									{research
+										? `${research.sessions} UTC daily bars analyzed`
+										: "Daily moving averages and contraction gates"}
+								</p>
 							</div>
 							{criteriaEntries.length > 0 && (
-								<span className="rounded-lg bg-slate-100 border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-800 tabular-nums">
+								<span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800 tabular-nums">
 									{passedGates}/{criteriaEntries.length} gates passed
 								</span>
 							)}
 						</div>
 
 						{research && (
-							<div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs tabular-nums">
-								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-									<span className="text-slate-600 block">EMA(21)</span>
-									<span className="font-mono font-bold text-slate-900 mt-0.5 block">
-										{fmtUsdPrice(research.ema21)}
-									</span>
+							<dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2.5 text-xs tabular-nums">
+								{(
+									[
+										{
+											label: "EMA(21)",
+											value: research.ema21,
+											hint: "Short-term",
+										},
+										{
+											label: "SMA(50)",
+											value: research.sma50,
+											hint: "Medium-term",
+										},
+										{
+											label: "SMA(200)",
+											value: research.sma200,
+											hint:
+												research.slope200Pct != null
+													? `Slope ${fmtSignedPct(research.slope200Pct)}`
+													: "Long-term",
+										},
+									] as const
+								).map((ma) => {
+									const dist = fmtDistancePct(research.close, ma.value);
+									return (
+										<div
+											key={ma.label}
+											className="border-b border-slate-100 pb-2"
+										>
+											<dt className="text-slate-500">{ma.label}</dt>
+											<dd className="mt-0.5 space-y-0.5">
+												<span className="font-semibold text-slate-900 block">
+													{fmtUsdPrice(ma.value)}
+												</span>
+												<span
+													className={`text-xs block ${
+														dist == null
+															? "text-slate-500"
+															: dist.isAbove
+																? "text-emerald-700"
+																: "text-rose-700"
+													}`}
+												>
+													{dist ? dist.text : ma.hint}
+												</span>
+											</dd>
+										</div>
+									);
+								})}
+								<div className="border-b border-slate-100 pb-2">
+									<dt className="text-slate-500">30D RS vs BTC</dt>
+									<dd className="mt-0.5 space-y-0.5">
+										<span
+											className={`font-semibold block ${
+												asset.symbol === "BTC"
+													? "text-slate-900"
+													: (research.rsVsBtc30dPct ?? 0) >= 0
+														? "text-emerald-700"
+														: "text-rose-700"
+											}`}
+										>
+											{asset.symbol === "BTC"
+												? "Benchmark"
+												: fmtSignedPct(research.rsVsBtc30dPct)}
+										</span>
+										<span className="text-slate-500 block">
+											{asset.symbol === "BTC"
+												? "Base reference"
+												: research.rsVsBtc30dPct == null
+													? "Pending data"
+													: research.rsVsBtc30dPct >= 0
+														? "Leading BTC"
+														: "Lagging BTC"}
+										</span>
+									</dd>
 								</div>
-								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-									<span className="text-slate-600 block">SMA(50)</span>
-									<span className="font-mono font-bold text-slate-900 mt-0.5 block">
-										{fmtUsdPrice(research.sma50)}
-									</span>
-								</div>
-								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-									<span className="text-slate-600 block">SMA(200)</span>
-									<span className="font-mono font-bold text-slate-900 mt-0.5 block">
-										{fmtUsdPrice(research.sma200)}
-									</span>
-								</div>
-								<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-									<span className="text-slate-600 block">30D RS vs BTC</span>
-									<span
-										className={`font-mono font-bold mt-0.5 block ${
-											(research.rsVsBtc30dPct ?? 0) >= 0
-												? "text-emerald-700"
-												: "text-rose-700"
-										}`}
-									>
-										{asset.symbol === "BTC"
-											? "Benchmark"
-											: fmtSignedPct(research.rsVsBtc30dPct)}
-									</span>
-								</div>
-							</div>
+							</dl>
 						)}
 
 						{research && research.contractions.length > 0 && (
-							<div className="rounded-xl bg-slate-50 border border-slate-200/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-								<span className="font-semibold text-slate-700">
-									45D base contraction waves
-								</span>
-								<span className="font-mono font-semibold text-slate-900">
-									{research.contractions.map((c) => `${c}%`).join(" -> ")}
-									{research.atrContractionRatio != null
-										? ` (ATR14/50: ${research.atrContractionRatio}x)`
-										: ""}
-								</span>
+							<div className="border-b border-slate-100 pb-3 space-y-1 text-xs tabular-nums">
+								<div className="flex flex-wrap items-baseline justify-between gap-2">
+									<span className="font-semibold text-slate-800">
+										45D base contraction waves
+									</span>
+									<div className="flex flex-wrap items-baseline gap-2">
+										<span className="font-semibold text-slate-900">
+											{research.contractions.map((c) => `${c}%`).join(" → ")}
+										</span>
+										{research.atrContractionRatio != null && (
+											<span className="text-slate-500">
+												ATR 14/50: {research.atrContractionRatio}x
+											</span>
+										)}
+									</div>
+								</div>
+								<p className="text-slate-500">
+									Smaller pullbacks left-to-right mean selling pressure is
+									fading (tight when ATR 14/50 ≤ 0.90x).
+								</p>
 							</div>
 						)}
 
 						{criteriaEntries.length > 0 && (
-							<ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-								{criteriaEntries.map(([key, status]) => (
-									<li
-										key={key}
-										className="flex items-start gap-2 rounded-xl border border-slate-200/70 bg-white px-3 py-2"
-									>
-										{status === "pass" ? (
-											<CheckCircle2
-												aria-hidden="true"
-												className="size-4 text-emerald-600 shrink-0 mt-0.5"
-											/>
-										) : (
-											<XCircle
-												aria-hidden="true"
-												className={`size-4 shrink-0 mt-0.5 ${
-													status === "fail" ? "text-rose-500" : "text-slate-400"
+							<ul className="divide-y divide-slate-100 text-xs">
+								{criteriaEntries.map(([key, status]) => {
+									const meta = GATE_META[key];
+									return (
+										<li
+											key={key}
+											className="flex items-start justify-between gap-3 py-2.5"
+										>
+											<div className="min-w-0 space-y-0.5">
+												<p className="font-semibold text-slate-800 leading-snug">
+													{meta?.label ?? key}
+												</p>
+												{meta?.trigger && (
+													<p className="text-slate-500 leading-snug">
+														{meta.trigger}
+													</p>
+												)}
+											</div>
+											<span
+												className={`shrink-0 rounded-md px-2 py-0.5 font-semibold capitalize mt-0.5 ${
+													status === "pass"
+														? "bg-emerald-50 text-emerald-800"
+														: status === "fail"
+															? "bg-rose-50 text-rose-800"
+															: "bg-amber-50 text-amber-900"
 												}`}
-											/>
-										)}
-										<span className="text-slate-800 leading-snug">
-											{GATE_LABELS[key] ?? key}
-										</span>
-									</li>
-								))}
+											>
+												{status}
+											</span>
+										</li>
+									);
+								})}
 							</ul>
 						)}
 
@@ -497,30 +683,36 @@ export default function CryptoAnalystView({
 								<h3 className="text-xs font-bold text-slate-800">
 									Recent 30D historical signal outcomes ({asset.symbol})
 								</h3>
-								<div className="space-y-1.5">
+								<ul className="divide-y divide-slate-100 text-xs tabular-nums">
 									{replayOutcomes.slice(-4).map((out) => (
-										<div
+										<li
 											key={`${out.entrySession}-${out.playbook}`}
-											className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs tabular-nums"
+											className="flex flex-wrap items-baseline justify-between gap-2 py-2"
 										>
-											<span className="font-medium text-slate-700">
-												{out.entrySession} (
-												{out.playbook === "vcp_breakout"
-													? "VCP Breakout"
-													: "Support Reclaim"}
-												)
+											<span className="text-slate-700">
+												<span className="font-semibold text-slate-900">
+													{out.entrySession}
+												</span>{" "}
+												<span className="text-slate-500">
+													{out.playbook === "vcp_breakout"
+														? "VCP Breakout"
+														: "Support Reclaim"}
+												</span>
 											</span>
 											<span
-												className={`font-mono font-bold ${
+												className={`font-semibold ${
 													out.netR > 0 ? "text-emerald-700" : "text-rose-700"
 												}`}
 											>
 												{out.netR > 0 ? "+" : ""}
-												{out.netR}R ({out.exitOutcome})
+												{out.netR}R{" "}
+												<span className="text-slate-500 font-normal">
+													({out.exitOutcome})
+												</span>
 											</span>
-										</div>
+										</li>
 									))}
-								</div>
+								</ul>
 							</div>
 						)}
 					</section>
@@ -534,58 +726,68 @@ export default function CryptoAnalystView({
 						className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-5"
 					>
 						<div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-							<div className="flex items-center gap-2.5">
-								<div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
-									<BarChart3 aria-hidden="true" className="size-4" />
-								</div>
-								<div>
-									<h2 className="text-sm font-bold text-slate-900">
+							<div className="min-w-0">
+								<div className="flex items-center gap-1.5">
+									<BarChart3
+										aria-hidden="true"
+										className="size-4 text-slate-500 shrink-0"
+									/>
+									<h2 className="text-sm! font-bold text-slate-900 leading-snug">
 										Spot taker CVD and perp positioning
 									</h2>
-									<p className="text-xs text-slate-600">
-										10D spot absorption vs perpetual funding crowd
-									</p>
 								</div>
+								<p className="text-xs text-slate-600 mt-0.5">
+									10D spot absorption vs perpetual funding crowd
+								</p>
 							</div>
 							{asset.rvol30d != null && (
-								<span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 font-mono tabular-nums">
+								<span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 tabular-nums">
 									RVOL {asset.rvol30d.toFixed(2)}x
 								</span>
 							)}
 						</div>
 
 						{history.length > 0 && (
-							<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
+							<div className="space-y-5">
 								<div className="space-y-2">
-									<div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-										<span>10D spot net taker delta</span>
-										{asset.spotNetDelta5dUsd != null && (
-											<span
-												className={
-													asset.spotNetDelta5dUsd >= 0
-														? "text-emerald-700 font-bold tabular-nums"
-														: "text-rose-700 font-bold tabular-nums"
-												}
-											>
-												5D {fmtCompactUsd(asset.spotNetDelta5dUsd, true)}
-											</span>
-										)}
+									<div className="flex items-baseline justify-between gap-2 text-xs">
+										<span className="font-semibold text-slate-800">
+											Spot net taker delta
+										</span>
+										<div className="flex items-baseline gap-2.5 tabular-nums">
+											{maxAbsDelta > 1 && (
+												<span className="text-slate-500">
+													Peak ±{fmtCompactUsd(maxAbsDelta)}
+												</span>
+											)}
+											{asset.spotNetDelta5dUsd != null && (
+												<span
+													className={
+														asset.spotNetDelta5dUsd >= 0
+															? "text-emerald-700 font-semibold"
+															: "text-rose-700 font-semibold"
+													}
+												>
+													5D {fmtCompactUsd(asset.spotNetDelta5dUsd, true)}
+												</span>
+											)}
+										</div>
 									</div>
 									<div
 										role="img"
 										aria-label="10-day zero-centered spot net taker delta"
-										className="relative flex items-center gap-1 h-16 bg-slate-50 rounded-xl px-2 py-1.5 border border-slate-200/70"
+										className="relative flex items-center gap-1.5 h-20 py-1"
 									>
 										<div
 											aria-hidden="true"
-											className="pointer-events-none absolute inset-x-2 top-1/2 h-px bg-slate-300"
+											className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-slate-200"
 										/>
 										{history.map((sess) => {
 											const pct =
 												sess.netDeltaUsd === 0
 													? 0
 													: Math.max(
-															14,
+															6,
 															Math.round(
 																(Math.abs(sess.netDeltaUsd) / maxAbsDelta) *
 																	100,
@@ -622,40 +824,57 @@ export default function CryptoAnalystView({
 								</div>
 
 								<div className="space-y-2">
-									<div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-										<span>10D daily spot turnover</span>
-										<span className="font-mono text-slate-700 tabular-nums">
-											24H {fmtCompactUsd(asset.quoteVolume24hUsd)}
+									<div className="flex items-baseline justify-between gap-2 text-xs">
+										<span className="font-semibold text-slate-800">
+											Daily spot turnover
 										</span>
+										<div className="flex items-baseline gap-2.5 tabular-nums">
+											{maxVol > 1 && (
+												<span className="text-slate-500">
+													Peak {fmtCompactUsd(maxVol)}
+												</span>
+											)}
+											<span className="font-semibold text-slate-800">
+												24H {fmtCompactUsd(asset.quoteVolume24hUsd)}
+											</span>
+										</div>
 									</div>
-									<div className="flex items-end gap-1 h-16 bg-slate-50 rounded-xl p-2 border border-slate-200/70">
-										{history.map((sess) => {
-											const heightPct = Math.max(
-												14,
-												Math.round((sess.volUsd / maxVol) * 100),
-											);
+									<div className="flex items-end gap-1.5 h-16 border-b border-slate-200">
+										{history.map((sess, idx) => {
+											const isLatest = idx === history.length - 1;
+											const heightPct =
+												sess.volUsd <= 0
+													? 0
+													: Math.max(
+															6,
+															Math.round((sess.volUsd / maxVol) * 100),
+														);
 											return (
 												<div
 													key={sess.d}
 													className="flex-1 h-full flex flex-col justify-end items-center"
 													title={`${sess.d}: ${fmtCompactUsd(sess.volUsd)} | Close ${fmtUsdPrice(sess.c)}`}
 												>
-													<div
-														style={{ height: `${heightPct}%` }}
-														className="w-full rounded-xs bg-slate-700"
-													/>
+													{heightPct > 0 && (
+														<div
+															style={{ height: `${heightPct}%` }}
+															className={`w-full rounded-t-xs ${
+																isLatest ? "bg-slate-800" : "bg-slate-300"
+															}`}
+														/>
+													)}
 												</div>
 											);
 										})}
 									</div>
 								</div>
-								<p className="sm:col-span-2 lg:col-span-1 text-xs text-slate-600 tabular-nums font-mono">
+
+								<p className="text-xs text-slate-500 tabular-nums">
 									Sessions: {history[0].d} to {history[history.length - 1].d}
 								</p>
 							</div>
 						)}
 
-						{/* L1 Orderbook Imbalance */}
 						<div className="space-y-1.5 pt-2 border-t border-slate-100">
 							<div className="flex flex-wrap justify-between gap-2 text-xs font-semibold tabular-nums">
 								<span className="text-emerald-800">
@@ -679,19 +898,30 @@ export default function CryptoAnalystView({
 							</div>
 						</div>
 
-						{/* Telemetry Ledger */}
 						<dl className="divide-y divide-slate-100 text-xs tabular-nums">
-							<div className="flex justify-between items-center gap-3 py-2">
+							<div className="flex justify-between items-baseline gap-3 py-2">
 								<dt className="text-slate-600">24H VWAP positioning</dt>
-								<dd className="font-mono font-semibold text-slate-900 text-right">
-									{fmtUsdPrice(asset.vwap24h)} (
-									{fmtSignedPct(asset.closeToVwapPct)})
+								<dd className="text-right">
+									<span className="font-semibold text-slate-900">
+										{fmtUsdPrice(asset.vwap24h)}
+									</span>{" "}
+									<span
+										className={
+											asset.closeToVwapPct > 0
+												? "text-emerald-700"
+												: asset.closeToVwapPct < 0
+													? "text-rose-700"
+													: "text-slate-500"
+										}
+									>
+										{fmtSignedPct(asset.closeToVwapPct)}
+									</span>
 								</dd>
 							</div>
-							<div className="flex justify-between items-center gap-3 py-2">
+							<div className="flex justify-between items-baseline gap-3 py-2">
 								<dt className="text-slate-600">24H spot taker buy share</dt>
 								<dd
-									className={`font-mono font-semibold text-right ${
+									className={`font-semibold text-right ${
 										(asset.spotTakerBuy24hPct ?? 50) >= 51.5
 											? "text-emerald-700"
 											: (asset.spotTakerBuy24hPct ?? 50) < 49
@@ -704,10 +934,10 @@ export default function CryptoAnalystView({
 										: "Unavailable"}
 								</dd>
 							</div>
-							<div className="flex justify-between items-center gap-3 py-2">
+							<div className="flex justify-between items-baseline gap-3 py-2">
 								<dt className="text-slate-600">Perpetual 8h funding rate</dt>
 								<dd
-									className={`font-mono font-semibold text-right ${
+									className={`font-semibold text-right ${
 										(asset.fundingRate8hPct ?? 0) > 0.04
 											? "text-rose-700"
 											: (asset.fundingRate8hPct ?? 0) <= 0
@@ -720,53 +950,72 @@ export default function CryptoAnalystView({
 										: "Spot only"}
 								</dd>
 							</div>
-							<div className="flex justify-between items-center gap-3 py-2">
+							<div className="flex justify-between items-baseline gap-3 py-2">
 								<dt className="text-slate-600">Perpetual open interest</dt>
-								<dd className="font-mono font-semibold text-slate-900 text-right">
-									{fmtCompactUsd(asset.openInterestUsd)}
-									{asset.perpProvider ? ` (${asset.perpProvider})` : ""}
+								<dd className="text-right">
+									<span className="font-semibold text-slate-900">
+										{fmtCompactUsd(asset.openInterestUsd)}
+									</span>
+									{asset.perpProvider && (
+										<span className="text-slate-500 ml-1.5">
+											{asset.perpProvider}
+										</span>
+									)}
 								</dd>
 							</div>
-							<div className="flex justify-between items-center gap-3 py-2">
+							<div className="flex justify-between items-baseline gap-3 py-2">
 								<dt className="text-slate-600">Mark-Oracle basis</dt>
-								<dd className="font-mono font-semibold text-slate-900 text-right">
+								<dd className="font-semibold text-slate-900 text-right">
 									{asset.markOracleBasisPct != null
 										? fmtSignedPct(asset.markOracleBasisPct, 3)
 										: "Unavailable"}
 								</dd>
 							</div>
-							<div className="flex justify-between items-center gap-3 py-2">
+							<div className="flex justify-between items-baseline gap-3 py-2">
 								<dt className="text-slate-600">MCap / FDV float ratio</dt>
-								<dd
-									className={`font-mono font-semibold text-right ${
-										asset.hasDilutionOverhang
-											? "text-amber-700"
-											: "text-slate-900"
-									}`}
-								>
-									{asset.mcapToFdvRatio != null
-										? `${Math.round(asset.mcapToFdvRatio * 100)}% (${fmtCompactUsd(asset.marketCapUsd)} / ${fmtCompactUsd(asset.fdvUsd)})`
-										: "Unavailable"}
+								<dd className="text-right">
+									{asset.mcapToFdvRatio != null ? (
+										<>
+											<span
+												className={`font-semibold ${
+													asset.hasDilutionOverhang
+														? "text-amber-800"
+														: "text-slate-900"
+												}`}
+											>
+												{Math.round(asset.mcapToFdvRatio * 100)}%
+											</span>
+											<span className="text-slate-500 ml-1.5">
+												{fmtCompactUsd(asset.marketCapUsd)} /{" "}
+												{fmtCompactUsd(asset.fdvUsd)}
+											</span>
+										</>
+									) : (
+										<span className="font-semibold text-slate-900">
+											Unavailable
+										</span>
+									)}
 								</dd>
 							</div>
-							<div className="flex justify-between items-center gap-3 py-2">
-								<dt className="text-slate-600">
-									24H trade count &amp; avg ticket
-								</dt>
-								<dd className="font-mono font-semibold text-slate-900 text-right">
-									{asset.tradesCount24h.toLocaleString("en-US")} tx (
-									{fmtCompactUsd(asset.avgTradeUsd24h)}/tx)
+							<div className="flex justify-between items-baseline gap-3 py-2">
+								<dt className="text-slate-600">24H trade count</dt>
+								<dd className="text-right">
+									<span className="font-semibold text-slate-900">
+										{asset.tradesCount24h.toLocaleString("en-US")} tx
+									</span>
+									<span className="text-slate-500 ml-1.5">
+										avg {fmtCompactUsd(asset.avgTradeUsd24h)}
+									</span>
 								</dd>
 							</div>
 						</dl>
 					</section>
 
-					{/* Chapter 4: Verification & Sizing Links */}
 					<section
 						aria-label="External verification and sizing tools"
 						className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-3"
 					>
-						<h2 className="text-sm font-bold text-slate-900">
+						<h2 className="text-sm! font-bold text-slate-900 leading-snug">
 							Verify chart, sizing, and derivatives
 						</h2>
 						<div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5">
@@ -799,6 +1048,18 @@ export default function CryptoAnalystView({
 								className="inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700 !no-underline"
 							>
 								<span>Coinglass {asset.symbol} OI &amp; Liquidations</span>
+								<ExternalLink
+									aria-hidden="true"
+									className="size-4 text-slate-600"
+								/>
+							</a>
+							<a
+								href="https://dmcharts.com/chart/"
+								target="_blank"
+								rel="noreferrer"
+								className="inline-flex min-h-11 items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-xs font-semibold text-slate-900 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-700 !no-underline"
+							>
+								<span>DMCharts</span>
 								<ExternalLink
 									aria-hidden="true"
 									className="size-4 text-slate-600"

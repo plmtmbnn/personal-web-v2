@@ -11,6 +11,15 @@ import {
 } from "lucide-react";
 import type { PermissionsMatrixData, ActionPermission } from "../types";
 
+function describeCorrelation(value: number): string {
+	const abs = Math.abs(value);
+	if (abs < 0.2) return "Moving independently";
+	if (abs < 0.5) {
+		return value > 0 ? "Partly moving together" : "Partly moving opposite";
+	}
+	return value > 0 ? "Moving together closely" : "Moving opposite closely";
+}
+
 function SectorNotes({ gates }: { gates?: string[] }) {
 	if (!gates?.length) return null;
 	const labels: Record<string, string> = {
@@ -48,7 +57,10 @@ function SectorNotes({ gates }: { gates?: string[] }) {
 								</p>
 							)}
 							<p className="font-normal leading-relaxed text-slate-600">
-								{label ? gate.slice(separator + 1).trim() : gate}
+								{(label ? gate.slice(separator + 1).trim() : gate).replaceAll(
+									" | ",
+									", ",
+								)}
 							</p>
 						</li>
 					);
@@ -276,19 +288,24 @@ export default function PermissionsMatrix({
 
 										{/* Max Exposure & Sizing */}
 										<td className="py-4 pl-4 align-top w-1/6">
-											<div className="min-w-0 break-words bg-slate-50 p-3 rounded-xl border border-slate-100">
-												<span className="text-xs font-bold text-slate-500 block mb-0.5">
-													Cap &amp; Risk
-												</span>
-												<span className="text-xs font-bold text-slate-800 leading-snug block">
-													{row.data.maxExposure}
-												</span>
+											<dl className="min-w-0 break-words space-y-2 text-xs tabular-nums">
+												<div className="space-y-0.5">
+													<dt className="font-medium text-slate-500">Cap</dt>
+													<dd className="font-semibold text-slate-900 leading-snug">
+														{row.data.maxExposure}
+													</dd>
+												</div>
 												{row.data.riskPerTrade && (
-													<span className="text-xs font-bold text-indigo-600 mt-1 block">
-														{row.data.riskPerTrade}
-													</span>
+													<div className="space-y-0.5">
+														<dt className="font-medium text-slate-500">
+															Risk per setup
+														</dt>
+														<dd className="font-medium text-slate-700 leading-snug">
+															{row.data.riskPerTrade}
+														</dd>
+													</div>
 												)}
-											</div>
+											</dl>
 										</td>
 									</tr>
 								);
@@ -417,17 +434,40 @@ export default function PermissionsMatrix({
 						)}
 						{(permissions.correlation30d?.ihsgBtc != null ||
 							permissions.correlation30d?.btcSpx != null) && (
-							<div className="flex flex-wrap items-center gap-2 shrink-0 tabular-nums">
-								{permissions.correlation30d?.ihsgBtc != null && (
-									<span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 font-bold text-slate-700">
-										30D IHSG/BTC {permissions.correlation30d.ihsgBtc.toFixed(2)}
-									</span>
-								)}
-								{permissions.correlation30d?.btcSpx != null && (
-									<span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200/80 font-bold text-slate-700">
-										30D BTC/SPX {permissions.correlation30d.btcSpx.toFixed(2)}
-									</span>
-								)}
+							<div className="space-y-1.5 shrink-0">
+								<p className="text-xs font-medium text-slate-500">
+									30-day co-movement (-1 opposite, 0 independent, +1 together)
+								</p>
+								<dl className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs tabular-nums">
+									{permissions.correlation30d?.ihsgBtc != null && (
+										<div className="flex items-baseline gap-1.5">
+											<dt className="font-medium text-slate-500">
+												IHSG vs Bitcoin
+											</dt>
+											<dd className="font-semibold text-slate-900">
+												{permissions.correlation30d.ihsgBtc.toFixed(2)}
+											</dd>
+											<span className="text-slate-600">
+												{describeCorrelation(
+													permissions.correlation30d.ihsgBtc,
+												)}
+											</span>
+										</div>
+									)}
+									{permissions.correlation30d?.btcSpx != null && (
+										<div className="flex items-baseline gap-1.5">
+											<dt className="font-medium text-slate-500">
+												Bitcoin vs S&amp;P 500
+											</dt>
+											<dd className="font-semibold text-slate-900">
+												{permissions.correlation30d.btcSpx.toFixed(2)}
+											</dd>
+											<span className="text-slate-600">
+												{describeCorrelation(permissions.correlation30d.btcSpx)}
+											</span>
+										</div>
+									)}
+								</dl>
 							</div>
 						)}
 					</div>

@@ -229,7 +229,7 @@ function StockDetailPageContent({
 				{savedNotice && (
 					<div
 						role="status"
-						className="rounded-2xl border border-emerald-200 border-l-4 border-l-emerald-600 bg-white p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-800 shadow-xs"
+						className="rounded-2xl border border-emerald-200/80 bg-emerald-50/45 p-4 flex flex-wrap items-center justify-between gap-3 text-sm text-slate-800 shadow-xs"
 					>
 						<span>{savedNotice}</span>
 						<Link
@@ -261,7 +261,7 @@ function StockDetailPageContent({
 					</div>
 				) : loadError || !stock ? (
 					<section className="mx-auto max-w-lg rounded-3xl border border-slate-200/80 bg-white p-8 text-center shadow-xs space-y-3">
-						<h1 className="text-xl font-bold text-slate-900">
+						<h1 className="text-xl! font-bold text-slate-900 leading-tight">
 							{loadError
 								? "IDX market data is temporarily unavailable"
 								: `Ticker ${normalizedTicker} was not found`}

@@ -32,6 +32,49 @@ const gateLabels: Record<string, string> = {
 	candleQuality: "Breakout candle close quality",
 };
 
+const gateTriggers: Record<string, string> = {
+	history: "Trigger: ≥ 260 completed sessions matching IDX close.",
+	liquidity: "Trigger: daily turnover ≥ Rp 1B.",
+	above150And200: "Trigger: close above both 150D and 200D averages.",
+	sma150Above200: "Trigger: 150D average above 200D average.",
+	sma200Rising: "Trigger: 200D average slope > 0%.",
+	aboveSma50: "Trigger: close above 50D average.",
+	distanceFromLow: "Trigger: close ≥ 25% above 52-week low.",
+	distanceFromHigh: "Trigger: close within 25% of 52-week high.",
+	relativeStrength: "Trigger: RS rank > 70 among liquid stocks.",
+	contraction: "Trigger: final pullback ≤ 70% of prior wave and ≤ 15% deep.",
+	volumeDryUp: "Trigger: 10D median volume ≤ 0.70x 50D average.",
+	pivotCross: "Trigger: today's close breaks above the base pivot.",
+	breakoutVolume: "Trigger: today's volume ≥ 1.50x 50D average.",
+	candleQuality:
+		"Trigger: green candle closing in top half (≥ 50% of day range).",
+};
+
+const gateGroups: Array<{ title: string; keys: string[] }> = [
+	{
+		title: "Trend and eligibility",
+		keys: [
+			"history",
+			"liquidity",
+			"above150And200",
+			"sma150Above200",
+			"sma200Rising",
+			"aboveSma50",
+			"distanceFromLow",
+			"distanceFromHigh",
+			"relativeStrength",
+		],
+	},
+	{
+		title: "Base and contraction",
+		keys: ["contraction", "volumeDryUp"],
+	},
+	{
+		title: "Breakout trigger",
+		keys: ["pivotCross", "breakoutVolume", "candleQuality"],
+	},
+];
+
 const fmtIdr = (value: number | null | undefined) =>
 	value == null
 		? "Unavailable"
@@ -42,9 +85,40 @@ const fmtMetric = (value: number | null | undefined, unit = "") =>
 		? "Unavailable"
 		: value.toLocaleString("en-US", { maximumFractionDigits: 2 }) + unit;
 
+const fmtSigned = (value: number | null | undefined, unit = "") =>
+	value == null
+		? "Unavailable"
+		: `${value > 0 ? "+" : ""}${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}${unit}`;
+
+const fmtDistancePct = (
+	close: number | null | undefined,
+	ma: number | null | undefined,
+) => {
+	if (close == null || close <= 0 || ma == null || ma <= 0) return null;
+	const pct = ((close - ma) / ma) * 100;
+	return {
+		text: `${pct >= 0 ? "+" : ""}${pct.toFixed(1)}% vs MA`,
+		isAbove: pct >= 0,
+	};
+};
+
+type MetricItem = {
+	label: string;
+	value: string;
+	hint?: string;
+	tone?: string;
+	wide?: boolean;
+};
+
+type MetricGroup = {
+	title: string;
+	items: MetricItem[];
+};
+
 export function ResearchEvidence({
 	symbol,
 	stockSession,
+	close,
 	response,
 	loading,
 	error,
@@ -53,6 +127,7 @@ export function ResearchEvidence({
 }: {
 	symbol: string;
 	stockSession: string | null;
+	close?: number | null;
 	response: ResearchEvidenceResponse | null;
 	loading: boolean;
 	error: boolean;
@@ -70,37 +145,159 @@ export function ResearchEvidence({
 		([, state]) => state !== "pass",
 	);
 	const isPartialHistory = item?.criteria.history === "unavailable";
-	const metricRows: Array<[string, string]> = item
-		? [
+	const smaRows = item
+		? (
 				[
-					"SMA 50 / 150 / 200",
-					[item.sma50, item.sma150, item.sma200]
-						.map((x) =>
-							x == null ? "Unavailable" : Math.round(x).toLocaleString("id-ID"),
-						)
-						.join(" / "),
-				],
-				["SMA200 slope", fmtMetric(item.slope200Pct, "%")],
-				["52-week range position", fmtMetric(item.rangePositionPct, "%")],
-				["Multi-horizon RS vs IHSG", fmtMetric(item.relativeStrength, " pp")],
-				["Eligible-universe percentile", fmtMetric(item.percentile)],
-				["ATR(14)", fmtIdr(item.atr14)],
-				["Candle close range", fmtMetric(item.closeRangePct, "%")],
-				["Pivot / base stop", `${fmtIdr(item.pivot)} / ${fmtIdr(item.stop)}`],
-				[
-					"Contraction depths",
-					item.contractions.map((x) => fmtMetric(x, "%")).join(", ") ||
-						"Unavailable",
-				],
-				[
-					"Dry-up / breakout volume",
-					`${fmtMetric(item.volumeDryUp, "x")} / ${fmtMetric(item.breakoutVolume, "x")}`,
-				],
-			]
+					{ label: "SMA(50)", value: item.sma50 },
+					{ label: "SMA(150)", value: item.sma150 },
+					{ label: "SMA(200)", value: item.sma200 },
+				] as const
+			).filter((ma) => !isPartialHistory || ma.value != null)
 		: [];
-	const visibleMetricRows = isPartialHistory
-		? metricRows.filter(([, value]) => !value.includes("Unavailable"))
-		: metricRows;
+	const metricGroups: MetricGroup[] = item
+		? [
+				{
+					title: "Trend and relative strength",
+					items: [
+						{
+							label: "200-day slope",
+							value: fmtSigned(item.slope200Pct, "%"),
+							hint: "Target > 0%",
+							tone:
+								item.slope200Pct == null
+									? undefined
+									: item.slope200Pct > 0
+										? "text-emerald-700"
+										: item.slope200Pct < 0
+											? "text-rose-700"
+											: undefined,
+						},
+						{
+							label: "52-week range position",
+							value: fmtMetric(item.rangePositionPct, "%"),
+							hint: "0% low to 100% high",
+						},
+						{
+							label: "RS vs IHSG",
+							value: fmtSigned(item.relativeStrength, " pp"),
+							hint:
+								item.relativeStrength == null
+									? undefined
+									: item.relativeStrength > 0
+										? "Outperforms IHSG"
+										: item.relativeStrength < 0
+											? "Lags IHSG"
+											: "Inline with IHSG",
+							tone:
+								item.relativeStrength == null
+									? undefined
+									: item.relativeStrength > 0
+										? "text-emerald-700"
+										: item.relativeStrength < 0
+											? "text-rose-700"
+											: undefined,
+						},
+						{
+							label: "RS rank",
+							value:
+								item.percentile == null
+									? "Unavailable"
+									: `${Math.round(item.percentile)} / 100`,
+							hint: "Target > 70",
+							tone:
+								item.percentile == null
+									? undefined
+									: item.percentile > 70
+										? "text-emerald-700"
+										: "text-slate-900",
+						},
+					],
+				},
+				{
+					title: "Base and trigger levels",
+					items: [
+						{
+							label: "Pivot price",
+							value: fmtIdr(item.pivot),
+							hint: "Breakout level above base",
+						},
+						{
+							label: "Base stop",
+							value: fmtIdr(item.stop),
+							hint: "Floor below last pullback",
+						},
+						{
+							label: "ATR(14)",
+							value: fmtIdr(item.atr14),
+							hint: "Avg daily range",
+						},
+						{
+							label: "Close in day range",
+							value: fmtMetric(item.closeRangePct, "%"),
+							hint: "Target ≥ 50% (green bar)",
+							tone:
+								item.closeRangePct == null
+									? undefined
+									: item.closeRangePct >= 50
+										? "text-emerald-700"
+										: "text-slate-900",
+						},
+						{
+							label: "Volume dry-up",
+							value: fmtMetric(item.volumeDryUp, "x"),
+							hint: "Target ≤ 0.7x (10D med / 50D avg)",
+							tone:
+								item.volumeDryUp == null
+									? undefined
+									: item.volumeDryUp <= 0.7
+										? "text-emerald-700"
+										: "text-slate-900",
+						},
+						{
+							label: "Breakout volume",
+							value: fmtMetric(item.breakoutVolume, "x"),
+							hint: "Target ≥ 1.5x (today / 50D avg)",
+							tone:
+								item.breakoutVolume == null
+									? undefined
+									: item.breakoutVolume >= 1.5
+										? "text-emerald-700"
+										: "text-slate-900",
+						},
+						{
+							label: "Contraction depths",
+							value:
+								item.contractions.map((x) => fmtMetric(x, "%")).join(" → ") ||
+								"Unavailable",
+							hint: "Oldest to newest; final pullback must be ≤ 70% of prior and ≤ 15% deep.",
+							wide: true,
+						},
+					],
+				},
+			]
+				.map((group) => ({
+					...group,
+					items: isPartialHistory
+						? group.items.filter((m) => !m.value.includes("Unavailable"))
+						: group.items,
+				}))
+				.filter((group) => group.items.length > 0)
+		: [];
+	const groupedGateKeys = new Set(gateGroups.flatMap((g) => g.keys));
+	const orderedGateGroups = item
+		? [
+				...gateGroups.map((group) => ({
+					title: group.title,
+					entries: group.keys
+						.filter((key) => key in item.criteria)
+						.map((key) => [key, item.criteria[key]] as const),
+				})),
+				{
+					title: "Other checks",
+					entries: criteriaEntries.filter(([key]) => !groupedGateKeys.has(key)),
+				},
+			].filter((group) => group.entries.length > 0)
+		: [];
 
 	return (
 		<section
@@ -110,7 +307,7 @@ export function ResearchEvidence({
 		>
 			<div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
 				<div>
-					<SectionHeading className="text-sm font-bold text-slate-900">
+					<SectionHeading className="text-sm! font-bold text-slate-900 leading-snug">
 						260-session VCP structure and replay
 					</SectionHeading>
 					<p className="text-xs text-slate-600">
@@ -146,13 +343,13 @@ export function ResearchEvidence({
 			{!loading && error && (
 				<div
 					role="alert"
-					className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 border-l-4 border-l-rose-600 bg-white p-3.5 text-sm text-slate-800"
+					className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200/80 bg-rose-50/45 p-3.5 text-sm text-rose-950"
 				>
 					<span>260-session research could not load for {symbol}.</span>
 					<button
 						type="button"
 						onClick={onRetry}
-						className="min-h-11 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-900 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700 cursor-pointer"
+						className="min-h-11 rounded-xl border border-rose-200 bg-white px-3.5 text-xs font-semibold text-slate-900 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700 cursor-pointer"
 					>
 						Retry
 					</button>
@@ -186,8 +383,8 @@ export function ResearchEvidence({
 					</p>
 
 					{isPartialHistory ? (
-						<div className="rounded-xl border border-amber-200/90 border-l-4 border-l-amber-500 bg-white p-3.5 text-xs text-slate-700 space-y-1">
-							<p className="font-semibold text-amber-900">
+						<div className="rounded-xl border border-amber-200/80 bg-amber-50/45 p-3.5 text-xs text-slate-700 space-y-1">
+							<p className="font-semibold text-amber-950">
 								Partial history ({item.sessions} / 260 usable sessions)
 							</p>
 							<p className="leading-relaxed">
@@ -202,66 +399,162 @@ export function ResearchEvidence({
 								<p className="text-xs font-semibold text-slate-700">
 									Blocking or missing gates
 								</p>
-								<div className="flex flex-wrap gap-1.5">
+								<ul className="divide-y divide-slate-100 text-xs">
 									{failedOrUnavailable.map(([key, state]) => (
-										<span
+										<li
 											key={key}
-											className={`rounded-md border px-2 py-1 text-xs font-medium ${
-												state === "fail"
-													? "border-rose-200 bg-rose-50 text-rose-800"
-													: "border-amber-200 bg-amber-50 text-amber-900"
-											}`}
+											className="flex items-center justify-between gap-3 py-1.5"
 										>
-											{gateLabels[key] ?? key}: {state}
-										</span>
+											<span className="sr-only">
+												{gateLabels[key] ?? key}: {state}
+											</span>
+											<span aria-hidden="true" className="text-slate-700">
+												{gateLabels[key] ?? key}
+											</span>
+											<span
+												aria-hidden="true"
+												className={`shrink-0 rounded-md px-2 py-0.5 font-semibold capitalize ${
+													state === "fail"
+														? "bg-rose-50 text-rose-800"
+														: "bg-amber-50 text-amber-900"
+												}`}
+											>
+												{state}
+											</span>
+										</li>
 									))}
-								</div>
+								</ul>
 							</div>
 						)
 					)}
 
-					{visibleMetricRows.length > 0 && (
-						<dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 text-xs tabular-nums sm:grid-cols-2">
-							{visibleMetricRows.map(([key, value]) => (
-								<div key={key} className="border-b border-slate-100 pb-2">
-									<dt className="text-slate-600">{key}</dt>
-									<dd className="font-mono font-semibold text-slate-900 mt-0.5">
-										{value}
-									</dd>
+					{(metricGroups.length > 0 || smaRows.length > 0) && (
+						<div className="space-y-4">
+							{metricGroups.map((group) => (
+								<div key={group.title} className="space-y-2">
+									<p className="text-xs font-semibold text-slate-500">
+										{group.title}
+									</p>
+									{group.title === "Trend and relative strength" &&
+										smaRows.length > 0 && (
+											<dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-xs tabular-nums sm:grid-cols-3">
+												{smaRows.map((ma) => {
+													const dist = fmtDistancePct(close, ma.value);
+													return (
+														<div
+															key={ma.label}
+															className="border-b border-slate-100 pb-2"
+														>
+															<dt className="text-slate-500">{ma.label}</dt>
+															<dd className="mt-0.5 space-y-0.5">
+																<span className="font-semibold text-slate-900 block">
+																	{fmtIdr(ma.value)}
+																</span>
+																{dist && (
+																	<span
+																		className={`block ${
+																			dist.isAbove
+																				? "text-emerald-700"
+																				: "text-rose-700"
+																		}`}
+																	>
+																		{dist.text}
+																	</span>
+																)}
+															</dd>
+														</div>
+													);
+												})}
+											</dl>
+										)}
+									<dl className="grid grid-cols-1 gap-x-4 gap-y-2 text-xs tabular-nums sm:grid-cols-2">
+										{group.items.map((metric) => (
+											<div
+												key={metric.label}
+												className={`border-b border-slate-100 pb-2 ${
+													metric.wide ? "sm:col-span-2" : ""
+												}`}
+											>
+												<dt className="text-slate-500">{metric.label}</dt>
+												<dd className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+													<span
+														className={`font-semibold ${
+															metric.tone ?? "text-slate-900"
+														}`}
+													>
+														{metric.value}
+													</span>
+													{metric.hint && (
+														<span className="text-slate-500 font-normal">
+															{metric.hint}
+														</span>
+													)}
+												</dd>
+											</div>
+										))}
+									</dl>
 								</div>
 							))}
-						</dl>
+						</div>
 					)}
 
-					<details className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 text-xs text-slate-700">
+					<details className="border-t border-slate-100 pt-1 text-xs text-slate-700">
 						<summary className="flex min-h-11 cursor-pointer items-center font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-700">
 							View all {criteriaEntries.length} VCP gates
 						</summary>
-						<ul className="divide-y divide-slate-200/70 pb-2">
-							{criteriaEntries.map(([key, state]) => (
-								<li
-									key={key}
-									className="flex flex-wrap justify-between gap-x-3 py-1.5"
-								>
-									<span>{gateLabels[key] ?? key}</span>
-									<span
-										className={`font-semibold capitalize ${
-											state === "pass"
-												? "text-emerald-700"
-												: state === "fail"
-													? "text-rose-700"
-													: "text-amber-800"
-										}`}
-									>
-										{state}
-									</span>
-								</li>
-							))}
-						</ul>
+						<div className="space-y-3 pb-2">
+							{orderedGateGroups.map((group) => {
+								const groupPassed = group.entries.filter(
+									([, state]) => state === "pass",
+								).length;
+								return (
+									<div key={group.title} className="space-y-1">
+										<div className="flex items-center justify-between text-xs">
+											<span className="font-semibold text-slate-500">
+												{group.title}
+											</span>
+											<span className="text-slate-500 tabular-nums">
+												{groupPassed}/{group.entries.length}
+											</span>
+										</div>
+										<ul className="divide-y divide-slate-100">
+											{group.entries.map(([key, state]) => (
+												<li
+													key={key}
+													className="flex items-start justify-between gap-3 py-2"
+												>
+													<div className="min-w-0 space-y-0.5">
+														<p className="font-semibold text-slate-800 leading-snug">
+															{gateLabels[key] ?? key}
+														</p>
+														{gateTriggers[key] && (
+															<p className="text-slate-500 leading-snug">
+																{gateTriggers[key]}
+															</p>
+														)}
+													</div>
+													<span
+														className={`shrink-0 rounded-md px-2 py-0.5 font-semibold capitalize mt-0.5 ${
+															state === "pass"
+																? "bg-emerald-50 text-emerald-800"
+																: state === "fail"
+																	? "bg-rose-50 text-rose-800"
+																	: "bg-amber-50 text-amber-900"
+														}`}
+													>
+														{state}
+													</span>
+												</li>
+											))}
+										</ul>
+									</div>
+								);
+							})}
+						</div>
 					</details>
 
 					{response.outcomes.length > 0 && (
-						<div className="border-t border-slate-100 pt-3 space-y-1.5">
+						<div className="border-t border-slate-100 pt-3 space-y-2">
 							<SubHeading className="text-xs font-bold text-slate-900">
 								Recent breakout outcomes ({response.outcomes.length})
 							</SubHeading>
@@ -269,14 +562,27 @@ export function ResearchEvidence({
 								Forward returns and simulated results depend on available
 								prices. History can omit delisted stocks and corporate actions.
 							</p>
-							<ul className="space-y-1.5 text-xs text-slate-700 tabular-nums">
+							<ul className="divide-y divide-slate-100 text-xs text-slate-700 tabular-nums">
 								{response.outcomes.map((row) => (
-									<li key={row.session} className="font-mono">
-										{row.session}: 5D {fmtMetric(row.forward5, "%")}, 20D{" "}
-										{row.observedSessions < 20
-											? "Pending"
-											: fmtMetric(row.forward20, "%")}
-										, replay {fmtMetric(row.replayNetR, "R")}
+									<li
+										key={row.session}
+										className="py-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
+									>
+										<span className="font-semibold text-slate-900">
+											{row.session}
+										</span>
+										<div className="flex flex-wrap gap-x-3 gap-y-0.5 text-slate-600">
+											<span>5D {fmtMetric(row.forward5, "%")}</span>
+											<span>
+												20D{" "}
+												{row.observedSessions < 20
+													? "Pending"
+													: fmtMetric(row.forward20, "%")}
+											</span>
+											<span className="font-semibold text-slate-900">
+												Replay {fmtMetric(row.replayNetR, "R")}
+											</span>
+										</div>
 									</li>
 								))}
 							</ul>

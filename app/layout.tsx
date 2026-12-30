@@ -8,7 +8,7 @@ import CommandPaletteWrapper from "@/features/shared/components/CommandPaletteWr
 import AuthProvider from "@/features/auth/components/AuthProvider";
 import { createMetadata, serializeJsonLd } from "@/lib/shared/metadata";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { PERSON_SCHEMA } from "@/lib/shared/constants";
+import { PERSON_SCHEMA, WEBSITE_SCHEMA } from "@/lib/shared/constants";
 
 export const metadata: Metadata = createMetadata();
 
@@ -44,7 +44,34 @@ export default function RootLayout({
 				<script
 					id="schema-org"
 					type="application/ld+json"
-					dangerouslySetInnerHTML={{ __html: serializeJsonLd(PERSON_SCHEMA) }}
+					dangerouslySetInnerHTML={{
+						__html: serializeJsonLd({
+							"@context": "https://schema.org",
+							"@graph": [
+								{
+									"@type": PERSON_SCHEMA["@type"],
+									"@id": PERSON_SCHEMA["@id"],
+									name: PERSON_SCHEMA.name,
+									url: PERSON_SCHEMA.url,
+									email: PERSON_SCHEMA.email,
+									jobTitle: PERSON_SCHEMA.jobTitle,
+									description: PERSON_SCHEMA.description,
+									address: PERSON_SCHEMA.address,
+									sameAs: PERSON_SCHEMA.sameAs,
+									knowsAbout: PERSON_SCHEMA.knowsAbout,
+								},
+								{
+									"@type": WEBSITE_SCHEMA["@type"],
+									"@id": WEBSITE_SCHEMA["@id"],
+									url: WEBSITE_SCHEMA.url,
+									name: WEBSITE_SCHEMA.name,
+									description: WEBSITE_SCHEMA.description,
+									inLanguage: WEBSITE_SCHEMA.inLanguage,
+									author: WEBSITE_SCHEMA.author,
+								},
+							],
+						}),
+					}}
 				/>
 			</head>
 			<body

@@ -21,14 +21,16 @@ import { getStateShortLabel } from "../lib/engine/states";
 import { distancePct, sma } from "../lib/indicators";
 import styles from "./InvestmentCompass.module.css";
 
+import dynamic from "next/dynamic";
 import OverviewRegimes from "./OverviewRegimes";
 import { getIdxPosture } from "../lib/idx-posture";
-import ScenarioSandbox from "./ScenarioSandbox";
 import PermissionsMatrix from "./PermissionsMatrix";
 import MarketPlaybook from "./MarketPlaybook";
-import MarketDataHub from "./MarketDataHub";
-import EventCalendar from "./EventCalendar";
 import MarketDeltaAlerts from "./MarketDeltaAlerts";
+
+const ScenarioSandbox = dynamic(() => import("./ScenarioSandbox"));
+const MarketDataHub = dynamic(() => import("./MarketDataHub"));
+const EventCalendar = dynamic(() => import("./EventCalendar"));
 
 export default function InvestmentCompassView({
 	initialData,
@@ -469,13 +471,28 @@ export default function InvestmentCompassView({
 										</span>
 									)}
 								</div>
-								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed tabular-nums">
-									DXY{" "}
-									{dxyQuote?.last != null ? dxyQuote.last.toFixed(1) : "---"} |{" "}
-									{realYieldLatest != null
-										? `Real ${realYieldLatest.toFixed(2)}%`
-										: `VIX ${vixQuote?.last != null ? vixQuote.last.toFixed(1) : "---"}`}
-								</p>
+								<dl className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-slate-600 mt-1 tabular-nums">
+									<div className="flex items-baseline gap-1">
+										<dt className="font-medium text-slate-500">DXY</dt>
+										<dd className="font-semibold text-slate-700">
+											{dxyQuote?.last != null
+												? dxyQuote.last.toFixed(1)
+												: "---"}
+										</dd>
+									</div>
+									<div className="flex items-baseline gap-1">
+										<dt className="font-medium text-slate-500">
+											{realYieldLatest != null ? "Real yield" : "VIX"}
+										</dt>
+										<dd className="font-semibold text-slate-700">
+											{realYieldLatest != null
+												? `${realYieldLatest.toFixed(2)}%`
+												: vixQuote?.last != null
+													? vixQuote.last.toFixed(1)
+													: "---"}
+										</dd>
+									</div>
+								</dl>
 							</div>
 						</div>
 
@@ -507,16 +524,35 @@ export default function InvestmentCompassView({
 										</span>
 									)}
 								</div>
-								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed tabular-nums">
-									{usdIdrVs50 != null
-										? `${usdIdrVs50 >= 0 ? "+" : ""}${usdIdrVs50.toFixed(1)}% vs 50D`
-										: usdIdrQuote?.changePct != null
-											? usdIdrQuote.changePct > 0
-												? "Rupiah weakening"
-												: "Rupiah strengthening"
-											: "FX liquidity transmission"}
-									{carryBadge ? ` | ${carryBadge}` : ""}
-								</p>
+								<dl className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-xs text-slate-600 mt-1 tabular-nums">
+									{usdIdrVs50 != null ? (
+										<div className="flex items-baseline gap-1">
+											<dt className="font-medium text-slate-500">vs 50D</dt>
+											<dd className="font-semibold text-slate-700">
+												{usdIdrVs50 >= 0 ? "+" : ""}
+												{usdIdrVs50.toFixed(1)}%
+											</dd>
+										</div>
+									) : (
+										<span className="font-medium text-slate-600">
+											{usdIdrQuote?.changePct != null
+												? usdIdrQuote.changePct > 0
+													? "Rupiah weakening"
+													: "Rupiah strengthening"
+												: "FX liquidity transmission"}
+										</span>
+									)}
+									{carryBadge && (
+										<div className="flex items-baseline gap-1">
+											<dt className="font-medium text-slate-500">
+												ID-US spread
+											</dt>
+											<dd className="font-semibold text-slate-700">
+												{carryBadge.replace("ID10Y-US10Y ", "")}
+											</dd>
+										</div>
+									)}
+								</dl>
 							</div>
 						</div>
 
@@ -557,15 +593,28 @@ export default function InvestmentCompassView({
 										</span>
 									)}
 								</div>
-								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed tabular-nums">
-									{ihsgEffectiveState
-										? `${getStateShortLabel(ihsgEffectiveState)} | ${ihsgEffRisk && ihsgEffRisk > 0 ? `Max ${ihsgEffRisk}% bucket risk` : "Swings paused"}`
-										: ihsgAbove200 != null
-											? ihsgAbove200
-												? "Above 200-day average"
-												: "Below 200-day average"
-											: "IDX Composite Index"}
-								</p>
+								<div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-xs text-slate-600 mt-1 tabular-nums">
+									{ihsgEffectiveState ? (
+										<>
+											<span className="font-semibold text-slate-700">
+												{getStateShortLabel(ihsgEffectiveState)}
+											</span>
+											<span className="font-medium text-slate-600">
+												{ihsgEffRisk && ihsgEffRisk > 0
+													? `Max ${ihsgEffRisk}% bucket risk`
+													: "Swings paused"}
+											</span>
+										</>
+									) : (
+										<span className="font-medium text-slate-600">
+											{ihsgAbove200 != null
+												? ihsgAbove200
+													? "Above 200-day average"
+													: "Below 200-day average"
+												: "IDX Composite Index"}
+										</span>
+									)}
+								</div>
 							</div>
 						</div>
 
@@ -597,15 +646,26 @@ export default function InvestmentCompassView({
 										</span>
 									)}
 								</div>
-								<p className="text-xs font-medium text-slate-500 mt-0.5 leading-relaxed">
-									{cryptoEffectiveState
-										? `${getStateShortLabel(cryptoEffectiveState)} | Altcoins ${altcoinsLocked ? "locked" : "selective"}`
-										: btcAbove200 != null
-											? btcAbove200
-												? "Above 200-day average"
-												: "Below 200-day average"
-											: "Digital Reserve Asset"}
-								</p>
+								<div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-xs text-slate-600 mt-1">
+									{cryptoEffectiveState ? (
+										<>
+											<span className="font-semibold text-slate-700">
+												{getStateShortLabel(cryptoEffectiveState)}
+											</span>
+											<span className="font-medium text-slate-600">
+												Altcoins {altcoinsLocked ? "locked" : "selective"}
+											</span>
+										</>
+									) : (
+										<span className="font-medium text-slate-600">
+											{btcAbove200 != null
+												? btcAbove200
+													? "Above 200-day average"
+													: "Below 200-day average"
+												: "Digital Reserve Asset"}
+										</span>
+									)}
+								</div>
 							</div>
 						</div>
 					</div>

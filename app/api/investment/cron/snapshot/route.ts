@@ -76,6 +76,11 @@ export async function GET(request: Request) {
 		// 5. Save to Redis (7 day TTL, rolling window for weekly deltas)
 		const sevenDaysInSeconds = 7 * 24 * 60 * 60;
 		await redis.set(cacheKey, JSON.stringify(data), { ex: sevenDaysInSeconds });
+		try {
+			revalidateTag("compass-data", { expire: 0 });
+		} catch {
+			// Ignore outside Next request cache context (e.g. direct unit tests)
+		}
 
 		// Maintain compact 90-day regime score ring for 5D/20D trajectory deltas
 		if (data.engineOutput?.regimes) {

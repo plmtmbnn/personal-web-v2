@@ -43,7 +43,11 @@ export function createMetadata({
 			: `${SITE.url}${image}`
 		: `${SITE.url}/lanscape-peoel.png`;
 
-	const finalKeywords = [...(keywords || []), ...SEO.baseKeywords].join(", ");
+	const finalKeywords = keywords?.length
+		? keywords.join(", ")
+		: path === ""
+			? SEO.baseKeywords.join(", ")
+			: undefined;
 	const pageTitle =
 		!title || title === SITE.name
 			? SITE.name
@@ -57,12 +61,17 @@ export function createMetadata({
 			? { absolute: pageTitle }
 			: { template: SEO.titleTemplate, default: SITE.name },
 		description,
-		keywords: finalKeywords,
+		...(finalKeywords && { keywords: finalKeywords }),
 		authors: [{ name: author || SITE.author }],
 		creator: SITE.author,
 
 		alternates: {
 			canonical: url,
+			...(path === "" && {
+				types: {
+					"application/rss+xml": `${SITE.url}/feed.xml`,
+				},
+			}),
 		},
 
 		robots: noIndex
@@ -206,11 +215,13 @@ export function generateBlogPostJsonLd({
 		...(keywords && keywords.length > 0 && { keywords: keywords.join(", ") }),
 		author: {
 			"@type": "Person",
+			"@id": `${SITE.url}/#person`,
 			name: author || SITE.author,
 			url: SITE.url,
 		},
 		publisher: {
 			"@type": "Person",
+			"@id": `${SITE.url}/#person`,
 			name: SITE.name,
 			url: SITE.url,
 		},

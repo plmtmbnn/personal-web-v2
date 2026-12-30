@@ -222,7 +222,7 @@ export default function StockAnalystView({
 					<div className="flex items-center gap-2 flex-wrap">
 						<Heading
 							id={titleId}
-							className="text-2xl font-bold text-slate-900 tracking-tight"
+							className="text-2xl! font-bold text-slate-900 tracking-tight leading-tight"
 						>
 							{stock.StockCode}
 						</Heading>
@@ -319,11 +319,13 @@ export default function StockAnalystView({
 			</div>
 
 			{onSelectStock && availableStocks.length > 0 && (
-				<StockSwitcher
-					currentTicker={stock.StockCode}
-					stocks={availableStocks}
-					onSelect={onSelectStock}
-				/>
+				<div className="border-t border-slate-100 pt-3">
+					<StockSwitcher
+						currentTicker={stock.StockCode}
+						stocks={availableStocks}
+						onSelect={onSelectStock}
+					/>
+				</div>
 			)}
 		</div>
 	);
@@ -334,24 +336,25 @@ export default function StockAnalystView({
 			className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4"
 		>
 			<div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-				<div className="flex items-center gap-2.5">
-					<div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
-						<Compass aria-hidden="true" className="size-4" />
-					</div>
-					<div>
-						<SectionHeading className="text-sm font-bold text-slate-900">
+				<div className="min-w-0">
+					<div className="flex items-center gap-1.5">
+						<Compass
+							aria-hidden="true"
+							className="size-4 text-slate-500 shrink-0"
+						/>
+						<SectionHeading className="text-sm! font-bold text-slate-900 leading-snug">
 							Swing verdict and action plan
 						</SectionHeading>
-						<p className="text-xs text-slate-600">
-							{showVerdictSkeleton
-								? "Checking 260-session VCP research..."
-								: verdict.headline}
-						</p>
 					</div>
+					<p className="text-xs text-slate-600 mt-0.5">
+						{showVerdictSkeleton
+							? "Checking 260-session VCP research..."
+							: verdict.headline}
+					</p>
 				</div>
 				{!showVerdictSkeleton && verdict.netRr != null && (
-					<span className="text-xs font-mono font-bold text-slate-900 bg-slate-100 border border-slate-200 px-2.5 py-1 rounded-lg tabular-nums">
-						Net R{" "}
+					<span className="text-xs font-semibold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md tabular-nums">
+						Net{" "}
 						{verdict.netRr.toLocaleString("en-US", {
 							maximumFractionDigits: 2,
 						})}
@@ -384,38 +387,38 @@ export default function StockAnalystView({
 				</div>
 			) : verdict.posture === "no_entry" ? (
 				<div className="space-y-3">
-					<div className="rounded-xl border border-slate-200 border-l-4 border-l-amber-600 bg-white p-3.5 text-sm text-slate-800 space-y-1">
-						<p className="font-semibold text-slate-900">No swing entry</p>
+					<div className="rounded-xl border border-amber-200/80 bg-amber-50/45 p-3.5 text-sm text-slate-800 space-y-1">
+						<p className="font-semibold text-amber-950">No swing entry</p>
 						<p className="text-xs text-slate-700 leading-relaxed">
 							{verdict.reason}
 						</p>
 					</div>
 					<dl className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs tabular-nums">
-						<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-							<dt className="text-slate-600">Reference pivot</dt>
-							<dd className="font-mono font-semibold text-slate-900 mt-0.5">
+						<div className="rounded-xl bg-slate-50/80 p-3">
+							<dt className="text-slate-500 font-medium">Reference pivot</dt>
+							<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
 								{verdict.referenceLevels.pivot != null
 									? fmtRupiah(verdict.referenceLevels.pivot)
 									: "Unavailable"}
 							</dd>
 						</div>
-						<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-							<dt className="text-slate-600">Base / floor</dt>
-							<dd className="font-mono font-semibold text-slate-900 mt-0.5">
+						<div className="rounded-xl bg-slate-50/80 p-3">
+							<dt className="text-slate-500 font-medium">Base / floor</dt>
+							<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
 								{verdict.referenceLevels.stop != null
 									? fmtRupiah(verdict.referenceLevels.stop)
 									: fmtRupiah(stock.Low)}
 							</dd>
 						</div>
-						<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-							<dt className="text-slate-600">Session VWAP</dt>
-							<dd className="font-mono font-semibold text-slate-900 mt-0.5">
+						<div className="rounded-xl bg-slate-50/80 p-3">
+							<dt className="text-slate-500 font-medium">Session VWAP</dt>
+							<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
 								{fmtRupiah(verdict.referenceLevels.vwap)}
 							</dd>
 						</div>
-						<div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5">
-							<dt className="text-slate-600">ATR(14)</dt>
-							<dd className="font-mono font-semibold text-slate-900 mt-0.5">
+						<div className="rounded-xl bg-slate-50/80 p-3">
+							<dt className="text-slate-500 font-medium">ATR(14)</dt>
+							<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
 								{verdict.referenceLevels.atr14 != null
 									? fmtRupiah(verdict.referenceLevels.atr14)
 									: "Unavailable"}
@@ -425,51 +428,51 @@ export default function StockAnalystView({
 				</div>
 			) : (
 				<div className="space-y-3">
-					<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-						<div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-							<span className="text-xs font-semibold text-slate-600 block">
+					<div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
+						<div className="p-3.5 rounded-xl bg-slate-50/80">
+							<span className="text-xs font-medium text-slate-600 block">
 								{verdict.entryLabel}
 							</span>
-							<span className="text-sm font-bold font-mono text-slate-900 mt-1 block tabular-nums">
+							<span className="text-sm font-bold text-slate-900 mt-1 block">
 								{verdict.entryLow === verdict.entryHigh
 									? fmtRupiah(verdict.entryHigh ?? stock.Close)
 									: `${fmtRupiah(verdict.entryLow ?? stock.Close)} - ${(verdict.entryHigh ?? stock.Close).toLocaleString("id-ID")}`}
 							</span>
-							<span className="text-xs text-slate-600 mt-0.5 block tabular-nums">
+							<span className="text-xs text-slate-500 mt-0.5 block">
 								Close {fmtRupiah(stock.Close)}
 							</span>
 						</div>
 
-						<div className="p-3.5 rounded-xl bg-rose-50/60 border border-rose-200/70">
-							<div className="flex items-center gap-1 text-xs font-semibold text-rose-800">
+						<div className="p-3.5 rounded-xl bg-rose-50/45 border border-rose-200/70">
+							<div className="flex items-center gap-1 text-xs font-medium text-rose-800">
 								<ShieldAlert aria-hidden="true" className="size-3.5" />
 								<span>Invalidation stop</span>
 							</div>
-							<span className="text-sm font-bold font-mono text-rose-900 mt-1 block tabular-nums">
+							<span className="text-sm font-bold text-rose-900 mt-1 block">
 								{verdict.stopPrice != null
 									? fmtRupiah(verdict.stopPrice)
 									: "Unavailable"}
 							</span>
-							<span className="text-xs font-semibold text-rose-700 mt-0.5 block tabular-nums">
+							<span className="text-xs font-medium text-rose-700 mt-0.5 block">
 								{verdict.stopPct != null
 									? `${verdict.stopPct.toLocaleString("en-US", { maximumFractionDigits: 2 })}% risk`
 									: ""}
 							</span>
 						</div>
 
-						<div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200/70">
-							<div className="flex items-center gap-1 text-xs font-semibold text-emerald-800">
+						<div className="p-3.5 rounded-xl bg-emerald-50/45 border border-emerald-200/70">
+							<div className="flex items-center gap-1 text-xs font-medium text-emerald-800">
 								<Target aria-hidden="true" className="size-3.5" />
 								<span>
 									{verdict.isBlueSky ? "Target (Blue-sky)" : "First target"}
 								</span>
 							</div>
-							<span className="text-sm font-bold font-mono text-emerald-900 mt-1 block tabular-nums">
+							<span className="text-sm font-bold text-emerald-900 mt-1 block">
 								{verdict.targetPrice != null
 									? fmtRupiah(verdict.targetPrice)
 									: "Unavailable"}
 							</span>
-							<span className="text-xs font-semibold text-emerald-700 mt-0.5 block tabular-nums">
+							<span className="text-xs font-medium text-emerald-700 mt-0.5 block">
 								{verdict.targetPct != null
 									? `+${verdict.targetPct.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`
 									: ""}
@@ -502,6 +505,7 @@ export default function StockAnalystView({
 		<ResearchEvidence
 			symbol={stock.StockCode}
 			stockSession={stockSession}
+			close={stock.Close}
 			response={researchResponse}
 			loading={researchLoading}
 			error={researchError}
@@ -516,22 +520,23 @@ export default function StockAnalystView({
 			className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-5"
 		>
 			<div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-				<div className="flex items-center gap-2.5">
-					<div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200/80 text-slate-700 flex items-center justify-center shrink-0">
-						<BarChart3 aria-hidden="true" className="size-4" />
-					</div>
-					<div>
-						<SectionHeading className="text-sm font-bold text-slate-900">
+				<div className="min-w-0">
+					<div className="flex items-center gap-1.5">
+						<BarChart3
+							aria-hidden="true"
+							className="size-4 text-slate-500 shrink-0"
+						/>
+						<SectionHeading className="text-sm! font-bold text-slate-900 leading-snug">
 							10-session flow and execution tape
 						</SectionHeading>
-						<p className="text-xs text-slate-600">
-							Closing session summary, foreign flow, and BEI limits
-						</p>
 					</div>
+					<p className="text-xs text-slate-600 mt-0.5">
+						Closing session summary, foreign flow, and BEI limits
+					</p>
 				</div>
-				<div className="flex flex-wrap items-center gap-1.5">
+				<div className="flex flex-wrap items-center gap-1.5 tabular-nums">
 					{stock.RVOL !== undefined && (
-						<span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 font-mono tabular-nums">
+						<span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-800">
 							RVOL{" "}
 							{stock.RVOL.toLocaleString("en-US", {
 								maximumFractionDigits: 2,
@@ -542,10 +547,10 @@ export default function StockAnalystView({
 					{stock.ForeignStreakDays !== undefined &&
 						stock.ForeignStreakDays !== 0 && (
 							<span
-								className={`text-xs font-semibold px-2 py-0.5 rounded-lg font-mono tabular-nums border ${
+								className={`text-xs font-semibold px-2 py-0.5 rounded-md ${
 									stock.ForeignStreakDays > 0
-										? "bg-emerald-50 text-emerald-800 border-emerald-200"
-										: "bg-rose-50 text-rose-800 border-rose-200"
+										? "bg-emerald-50 text-emerald-800"
+										: "bg-rose-50 text-rose-800"
 								}`}
 							>
 								{stock.ForeignStreakDays > 0
@@ -557,37 +562,46 @@ export default function StockAnalystView({
 			</div>
 
 			{historySessions.length > 0 && (
-				<div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+				<div className="space-y-5">
 					<div className="space-y-2">
-						<div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-							<span>Foreign net by session</span>
-							{stock.ForeignNet5D !== undefined && (
-								<span
-									className={
-										stock.ForeignNet5D >= 0
-											? "text-emerald-700 font-bold tabular-nums"
-											: "text-rose-700 font-bold tabular-nums"
-									}
-								>
-									5D {fmtIDRNet(stock.ForeignNet5D)}
-								</span>
-							)}
+						<div className="flex items-baseline justify-between gap-2 text-xs">
+							<span className="font-semibold text-slate-800">
+								Foreign net by session
+							</span>
+							<div className="flex items-baseline gap-2.5 tabular-nums">
+								{maxHistoryAbsForeign > 1 && (
+									<span className="text-slate-500">
+										Peak ±Rp {fmtIDRValue(maxHistoryAbsForeign)}
+									</span>
+								)}
+								{stock.ForeignNet5D !== undefined && (
+									<span
+										className={
+											stock.ForeignNet5D >= 0
+												? "text-emerald-700 font-semibold"
+												: "text-rose-700 font-semibold"
+										}
+									>
+										5D {fmtIDRNet(stock.ForeignNet5D)}
+									</span>
+								)}
+							</div>
 						</div>
 						<div
 							role="img"
 							aria-label="10-session zero-centered foreign net flow"
-							className="relative flex items-center gap-1 h-16 bg-slate-50 rounded-xl px-2 py-1.5 border border-slate-200/70"
+							className="relative flex items-center gap-1.5 h-20 py-1"
 						>
 							<div
 								aria-hidden="true"
-								className="pointer-events-none absolute inset-x-2 top-1/2 h-px bg-slate-300"
+								className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-slate-200"
 							/>
 							{historySessions.map((sess) => {
 								const pct =
 									sess.fn === 0
 										? 0
 										: Math.max(
-												14,
+												6,
 												Math.round(
 													(Math.abs(sess.fn) / maxHistoryAbsForeign) * 100,
 												),
@@ -623,42 +637,58 @@ export default function StockAnalystView({
 					</div>
 
 					<div className="space-y-2">
-						<div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-							<span>Daily turnover</span>
-							{stock.High10D && stock.Low10D && (
-								<span className="text-slate-700 font-mono tabular-nums">
-									10D {stock.Low10D.toLocaleString("id-ID")}-
-									{stock.High10D.toLocaleString("id-ID")}
+						<div className="flex items-baseline justify-between gap-2 text-xs">
+							<span className="font-semibold text-slate-800">
+								Daily turnover
+							</span>
+							{maxHistoryTurnover > 1 && (
+								<span className="text-slate-500 tabular-nums">
+									Peak Rp {fmtIDRValue(maxHistoryTurnover)}
 								</span>
 							)}
 						</div>
-						<div className="flex items-end gap-1 h-16 bg-slate-50 rounded-xl p-2 border border-slate-200/70">
-							{historySessions.map((sess) => {
-								const heightPct = Math.max(
-									14,
-									Math.round((sess.val / maxHistoryTurnover) * 100),
-								);
+						<div className="flex items-end gap-1.5 h-16 border-b border-slate-200">
+							{historySessions.map((sess, idx) => {
+								const isLatest = idx === historySessions.length - 1;
+								const heightPct =
+									sess.val <= 0
+										? 0
+										: Math.max(
+												6,
+												Math.round((sess.val / maxHistoryTurnover) * 100),
+											);
 								return (
 									<div
 										key={sess.d}
 										className="flex-1 h-full flex flex-col justify-end items-center"
 										title={`${sess.d}: Rp ${fmtIDRValue(sess.val)} | Close ${sess.c.toLocaleString("id-ID")}`}
 									>
-										<div
-											style={{ height: `${heightPct}%` }}
-											className="w-full rounded-xs bg-slate-700"
-										/>
+										{heightPct > 0 && (
+											<div
+												style={{ height: `${heightPct}%` }}
+												className={`w-full rounded-t-xs ${
+													isLatest ? "bg-slate-800" : "bg-slate-300"
+												}`}
+											/>
+										)}
 									</div>
 								);
 							})}
 						</div>
 					</div>
-					{historySessions.length > 0 && (
-						<p className="sm:col-span-2 text-xs text-slate-600 tabular-nums font-mono">
+
+					<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 tabular-nums">
+						<p>
 							Sessions: {historySessions[0].d} to{" "}
 							{historySessions[historySessions.length - 1].d}
 						</p>
-					)}
+						{stock.High10D != null && stock.Low10D != null && (
+							<p>
+								10D price range {stock.Low10D.toLocaleString("id-ID")} to{" "}
+								{stock.High10D.toLocaleString("id-ID")}
+							</p>
+						)}
+					</div>
 				</div>
 			)}
 
@@ -684,54 +714,54 @@ export default function StockAnalystView({
 					</span>
 				</div>
 				<div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 tabular-nums">
-					<div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-						<p className="text-xs text-slate-600">Open</p>
-						<p className="text-sm font-bold text-slate-900 mt-0.5 font-mono">
+					<div className="p-3 rounded-xl bg-slate-50/80">
+						<p className="text-xs font-medium text-slate-500">Open</p>
+						<p className="text-sm font-bold text-slate-900 mt-0.5">
 							{stock.OpenPrice.toLocaleString("id-ID")}
 						</p>
 					</div>
-					<div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-						<p className="text-xs text-slate-600">High</p>
-						<p className="text-sm font-bold text-emerald-700 mt-0.5 font-mono">
+					<div className="p-3 rounded-xl bg-slate-50/80">
+						<p className="text-xs font-medium text-slate-500">High</p>
+						<p className="text-sm font-bold text-emerald-700 mt-0.5">
 							{stock.High.toLocaleString("id-ID")}
 						</p>
 					</div>
-					<div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-						<p className="text-xs text-slate-600">Low</p>
-						<p className="text-sm font-bold text-rose-700 mt-0.5 font-mono">
+					<div className="p-3 rounded-xl bg-slate-50/80">
+						<p className="text-xs font-medium text-slate-500">Low</p>
+						<p className="text-sm font-bold text-rose-700 mt-0.5">
 							{stock.Low.toLocaleString("id-ID")}
 						</p>
 					</div>
-					<div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
-						<p className="text-xs text-slate-600">Prev close</p>
-						<p className="text-sm font-bold text-slate-800 mt-0.5 font-mono">
+					<div className="p-3 rounded-xl bg-slate-50/80">
+						<p className="text-xs font-medium text-slate-500">Prev close</p>
+						<p className="text-sm font-bold text-slate-800 mt-0.5">
 							{stock.Previous.toLocaleString("id-ID")}
 						</p>
 					</div>
 				</div>
 
 				<div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 tabular-nums">
-					<div className="bg-emerald-50/60 p-3 rounded-xl border border-emerald-200/70">
-						<p className="text-xs font-semibold text-emerald-800">
+					<div className="bg-emerald-50/45 p-3 rounded-xl border border-emerald-200/70">
+						<p className="text-xs font-medium text-emerald-800">
 							ARA ceiling (+
 							{limits.araPct.toLocaleString("en-US", {
 								maximumFractionDigits: 1,
 							})}
 							%)
 						</p>
-						<p className="text-sm font-bold text-emerald-900 mt-0.5 font-mono">
+						<p className="text-sm font-bold text-emerald-900 mt-0.5">
 							{fmtRupiah(limits.araPrice)}
 						</p>
 					</div>
-					<div className="bg-rose-50/60 p-3 rounded-xl border border-rose-200/70">
-						<p className="text-xs font-semibold text-rose-800">
+					<div className="bg-rose-50/45 p-3 rounded-xl border border-rose-200/70">
+						<p className="text-xs font-medium text-rose-800">
 							ARB floor (
 							{limits.arbPct.toLocaleString("en-US", {
 								maximumFractionDigits: 1,
 							})}
 							%)
 						</p>
-						<p className="text-sm font-bold text-rose-900 mt-0.5 font-mono">
+						<p className="text-sm font-bold text-rose-900 mt-0.5">
 							{fmtRupiah(limits.arbPrice)}
 						</p>
 					</div>
@@ -765,54 +795,94 @@ export default function StockAnalystView({
 				</div>
 
 				<dl className="divide-y divide-slate-100 text-xs tabular-nums">
-					<div className="flex justify-between items-center gap-3 py-2">
-						<dt className="text-slate-600">Regular turnover</dt>
-						<dd className="font-mono font-semibold text-slate-900 text-right">
-							Rp {fmtIDRValue(stock.Value)} ({stock.TurnoverTier} tier)
+					<div className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5 py-2.5">
+						<dt className="text-slate-600 font-medium">Regular turnover</dt>
+						<dd className="text-right">
+							<span className="font-semibold text-slate-900">
+								Rp {fmtIDRValue(stock.Value)}
+							</span>
+							<span className="ml-2 text-slate-500">
+								{stock.TurnoverTier} tier
+							</span>
 						</dd>
 					</div>
-					<div className="flex justify-between items-center gap-3 py-2">
-						<dt className="text-slate-600">Session VWAP</dt>
-						<dd className="font-mono font-semibold text-slate-900 text-right">
-							{fmtRupiah(vwapPrice)} (
-							{(stock.CloseToVwapPct ?? 0) >= 0 ? "+" : ""}
-							{(stock.CloseToVwapPct ?? 0).toLocaleString("en-US", {
-								maximumFractionDigits: 2,
-							})}
-							%)
+					<div className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5 py-2.5">
+						<dt className="text-slate-600 font-medium">Session VWAP</dt>
+						<dd className="text-right">
+							<span className="font-semibold text-slate-900">
+								{fmtRupiah(vwapPrice)}
+							</span>
+							<span
+								className={`ml-2 font-medium ${
+									(stock.CloseToVwapPct ?? 0) >= 0
+										? "text-emerald-700"
+										: "text-rose-700"
+								}`}
+							>
+								{(stock.CloseToVwapPct ?? 0) >= 0 ? "+" : ""}
+								{(stock.CloseToVwapPct ?? 0).toLocaleString("en-US", {
+									maximumFractionDigits: 2,
+								})}
+								% vs close
+							</span>
 						</dd>
 					</div>
-					<div className="flex justify-between items-center gap-3 py-2">
-						<dt className="text-slate-600">Volume and frequency</dt>
-						<dd className="font-mono font-semibold text-slate-900 text-right">
-							{fmtLots(stock.Volume)} ({stock.Frequency.toLocaleString("id-ID")}{" "}
-							tx)
+					<div className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5 py-2.5">
+						<dt className="text-slate-600 font-medium">Volume and frequency</dt>
+						<dd className="text-right">
+							<span className="font-semibold text-slate-900">
+								{fmtLots(stock.Volume)}
+							</span>
+							<span className="ml-2 text-slate-500">
+								{stock.Frequency.toLocaleString("id-ID")} tx
+							</span>
 						</dd>
 					</div>
-					<div className="flex justify-between items-center gap-3 py-2">
-						<dt className="text-slate-600">Avg ticket vs 10D baseline</dt>
-						<dd className="font-mono font-semibold text-slate-900 text-right">
-							Rp {fmtIDRValue(stock.AvgValuePerTx)} (
-							{(stock.AvgTicketRatio10D ?? 1).toLocaleString("en-US", {
-								maximumFractionDigits: 2,
-							})}
-							x 10D avg)
+					<div className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5 py-2.5">
+						<dt className="text-slate-600 font-medium">
+							Avg ticket vs 10D baseline
+						</dt>
+						<dd className="text-right">
+							<span className="font-semibold text-slate-900">
+								Rp {fmtIDRValue(stock.AvgValuePerTx)}
+							</span>
+							<span className="ml-2 text-slate-500">
+								{(stock.AvgTicketRatio10D ?? 1).toLocaleString("en-US", {
+									maximumFractionDigits: 2,
+								})}
+								x 10D avg
+							</span>
 						</dd>
 					</div>
-					<div className="flex justify-between items-center gap-3 py-2">
-						<dt className="text-slate-600">Foreign net and gross share</dt>
-						<dd className="font-mono font-semibold text-slate-900 text-right">
-							{fmtIDRNet(stock.ForeignNet)} net (
-							{grossForeignShare.toLocaleString("en-US", {
-								maximumFractionDigits: 1,
-							})}
-							% gross share)
+					<div className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5 py-2.5">
+						<dt className="text-slate-600 font-medium">
+							Foreign net and gross share
+						</dt>
+						<dd className="text-right">
+							<span
+								className={`font-semibold ${
+									stock.ForeignNet >= 0 ? "text-emerald-700" : "text-rose-700"
+								}`}
+							>
+								{fmtIDRNet(stock.ForeignNet)}
+							</span>
+							<span className="ml-2 text-slate-500">
+								{grossForeignShare.toLocaleString("en-US", {
+									maximumFractionDigits: 1,
+								})}
+								% gross share
+							</span>
 						</dd>
 					</div>
-					<div className="flex justify-between items-center gap-3 py-2">
-						<dt className="text-slate-600">Non-regular (Nego) crossing</dt>
-						<dd className="font-mono font-semibold text-slate-900 text-right">
-							Rp {fmtIDRValue(stock.NonRegularValue || 0)} ({stock.NegoRatio}%)
+					<div className="flex flex-wrap justify-between items-baseline gap-x-3 gap-y-0.5 py-2.5">
+						<dt className="text-slate-600 font-medium">
+							Non-regular (Nego) crossing
+						</dt>
+						<dd className="text-right">
+							<span className="font-semibold text-slate-900">
+								Rp {fmtIDRValue(stock.NonRegularValue || 0)}
+							</span>
+							<span className="ml-2 text-slate-500">{stock.NegoRatio}%</span>
 						</dd>
 					</div>
 				</dl>
@@ -825,7 +895,7 @@ export default function StockAnalystView({
 			aria-label="External verification and microstructure links"
 			className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-3"
 		>
-			<SectionHeading className="text-sm font-bold text-slate-900">
+			<SectionHeading className="text-sm! font-bold text-slate-900 leading-snug">
 				Verify chart, disclosures, and tape
 			</SectionHeading>
 			<div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">

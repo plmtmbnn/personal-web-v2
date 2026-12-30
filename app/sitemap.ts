@@ -9,15 +9,18 @@ function toValidDate(dateStr?: string): Date {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-	const blogs = await getBlogsStatic();
-	const blogEntries: MetadataRoute.Sitemap = blogs
-		.filter((post) => !post.is_private)
-		.map((post) => ({
-			url: `${SITE.url}/blog/${post.slug}`,
-			lastModified: toValidDate(post.date),
-			changeFrequency: "weekly",
-			priority: 0.85,
-		}));
+	const blogs = (await getBlogsStatic()).filter((post) => !post.is_private);
+	const blogEntries: MetadataRoute.Sitemap = blogs.map((post) => ({
+		url: `${SITE.url}/blog/${post.slug}`,
+		lastModified: toValidDate(post.date),
+		changeFrequency: "weekly",
+		priority: 0.85,
+	}));
+	const latestBlogDate = blogs.length
+		? blogs
+				.map((post) => toValidDate(post.date))
+				.sort((a, b) => b.getTime() - a.getTime())[0]
+		: undefined;
 
 	const publicUtilPaths = [
 		"/utils/case-converter",
@@ -47,7 +50,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
 	return [
 		{
-			url: `${SITE.url}/`,
+			url: SITE.url,
 			lastModified: new Date("2026-12-26"),
 			changeFrequency: "monthly",
 			priority: 1,
@@ -81,6 +84,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 		},
 		{
 			url: `${SITE.url}/blog`,
+			...(latestBlogDate && { lastModified: latestBlogDate }),
 			changeFrequency: "weekly",
 			priority: 0.9,
 		},

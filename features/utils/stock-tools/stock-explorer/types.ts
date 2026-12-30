@@ -192,7 +192,7 @@ export interface ProcessedStock extends IDXStock {
 	CloseRangePosition?: number; // 0-100%
 	ForeignParticipationPct?: number; // Net Foreign / Value (%)
 	ForeignGrossSharePct?: number; // Two-sided (ForeignBuy + ForeignSell) / (2 * Volume) (%)
-	FreeFloatPct?: number | null; // TradebleShares / ListedShares (%)
+	FreeFloatPct?: number | null; // Requires IDX/KSEI free-float disclosure; not TradebleShares / ListedShares
 	AvgTicketRatio10D?: number; // Session AvgValuePerTx vs prior 9D baseline
 	RemarksInfo?: IdxRemarksInfo;
 	ForeignStreakDays?: number; // Consecutive net inflow/outflow sessions

@@ -185,15 +185,8 @@ export function processIdxMarketData(
 						),
 					)
 				: 0;
-		const FreeFloatPct =
-			stock.ListedShares > 0 && stock.TradebleShares > 0
-				? Math.min(
-						100,
-						Number(
-							((stock.TradebleShares / stock.ListedShares) * 100).toFixed(1),
-						),
-					)
-				: null;
+		// shortcut: IDX GetStockSummary TradebleShares includes controlling/insider shares (often 100%), not true public free float; wire IDX/KSEI free-float feed when available
+		const FreeFloatPct: number | null = null;
 		const RemarksInfo = parseIdxRemarks(stock.Remarks);
 
 		const totalOrderVol = (stock.BidVolume || 0) + (stock.OfferVolume || 0);

@@ -19,7 +19,7 @@ export const SITE = {
 	 */
 	description: `Engineering leader with ${EXPERIENCE_YEAR}+ years building fintech platforms, core lending systems, and scaling engineering organizations in Indonesia.`,
 
-	url: "https://polmatambunan.my.id",
+	url: "https://www.polmatambunan.my.id",
 	locale: "en_US",
 	author: "Polma Tambunan",
 	version: "0.1.7",
@@ -89,6 +89,7 @@ export const SOCIAL_LINKS = {
 export const PERSON_SCHEMA = {
 	"@context": "https://schema.org",
 	"@type": "Person",
+	"@id": `${SITE.url}/#person`,
 	name: AUTHOR.name,
 	url: SITE.url,
 	email: AUTHOR.email,
@@ -117,4 +118,15 @@ export const PERSON_SCHEMA = {
 		"Trail Running",
 		"Hiking",
 	],
+} as const;
+
+export const WEBSITE_SCHEMA = {
+	"@context": "https://schema.org",
+	"@type": "WebSite",
+	"@id": `${SITE.url}/#website`,
+	url: SITE.url,
+	name: SITE.name,
+	description: SITE.description,
+	inLanguage: "en-US",
+	author: { "@id": `${SITE.url}/#person` },
 } as const;

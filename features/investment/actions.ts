@@ -374,6 +374,7 @@ async function getMacroData(
 				}),
 			);
 		}
+		const fredFreshCount = Object.keys(macroData).length;
 		Object.assign(
 			macroData,
 			await fetchIndonesiaMacro(
@@ -410,14 +411,16 @@ async function getMacroData(
 			),
 			...macroData,
 		};
-		const freshCount = Object.keys(macroData).length;
 		const totalMergedCount = Object.keys(mergedMacro).length;
 
 		if (totalMergedCount > 0) {
-			await redis.set(cacheKey, JSON.stringify(mergedMacro), { ex: 3600 }); // 1 hour TTL
-			await redis.set(backupKey, JSON.stringify(mergedMacro));
-			// Comprehensive if at least 4 key series succeeded in the fresh batch
-			return { data: mergedMacro, sourceOk: freshCount >= 4 };
+			// Only cache and persist backup when live FRED data arrived; avoids locking in stale backups for 1 hour.
+			if (fredFreshCount > 0) {
+				await redis.set(cacheKey, JSON.stringify(mergedMacro), { ex: 3600 }); // 1 hour TTL
+				await redis.set(backupKey, JSON.stringify(mergedMacro));
+			}
+			// Comprehensive if at least 4 FRED series succeeded in the fresh batch
+			return { data: mergedMacro, sourceOk: fredFreshCount >= 4 };
 		}
 	} catch (e) {
 		console.warn("[Investment] Live Macro fetch failed:", e);

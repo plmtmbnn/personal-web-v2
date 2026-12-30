@@ -20,8 +20,9 @@ export const FRED_SERIES = [
 	{ id: "T10YIE", maxAgeDays: 10 },
 	{ id: "BAMLH0A0HYM2", maxAgeDays: 10 },
 	{ id: "DFII10", maxAgeDays: 10 },
-	{ id: "WALCL", frequency: "Weekly", maxAgeDays: 14 },
-	{ id: "WTREGEN", frequency: "Weekly", maxAgeDays: 14 },
+	// Weekly H.4.1 releases use 18 days to absorb holiday publication delays without flipping stale.
+	{ id: "WALCL", frequency: "Weekly", maxAgeDays: 18 },
+	{ id: "WTREGEN", frequency: "Weekly", maxAgeDays: 18 },
 	{ id: "RRPONTSYD", maxAgeDays: 10 },
 	{ id: "NFCI", frequency: "Weekly", maxAgeDays: 14 },
 	{ id: "ICSA", frequency: "Weekly", maxAgeDays: 14 },

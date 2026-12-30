@@ -65,7 +65,8 @@ export async function GET(request: Request) {
 			? await syncIdxResearch()
 			: { state: "waiting", reason: "IDX summary sync failed." };
 
-		// 3. Fetch fresh compass data after research sync so snapshot includes today's breadth & VCP picks
+		// 3. Finish hosted FRED sync before Compass refresh so both paths do not hit FRED concurrently
+		const macroResult = await macroSync;
 		const data = await getInvestmentCompass(true, true);
 
 		// 4. Generate today's date key (e.g. '2026-12-20')
@@ -107,7 +108,6 @@ export async function GET(request: Request) {
 			}
 		}
 
-		const macroResult = await macroSync;
 		if (macroResult.state === "synced" || macroResult.state === "partial") {
 			try {
 				revalidateTag("macro-research", { expire: 0 });

@@ -260,4 +260,27 @@ describe("Expected market evidence", () => {
 		applyMarketProvenance(data);
 		expect(data.sources.fred.evidence?.DGS10.status).toBe("stale");
 	});
+
+	it("keeps weekly H.4.1 balance-sheet series current across holiday delays and rejects older dates", () => {
+		const data = fixture();
+		data.fetchedAt = "2026-12-30T05:19:00Z";
+		for (const id of ["WALCL", "WTREGEN"]) {
+			data.markets.macro[id] = {
+				id,
+				name: id,
+				frequency: "Weekly",
+				units: "Millions",
+				origin: "backup",
+				data: [{ date: "2026-12-16", value: 7_000_000 }],
+			};
+		}
+		applyMarketProvenance(data);
+		expect(data.sources.fred.evidence?.WALCL.status).toBe("current");
+		expect(data.sources.fred.evidence?.WTREGEN.status).toBe("current");
+
+		data.fetchedAt = "2027-01-05T10:00:00Z";
+		applyMarketProvenance(data);
+		expect(data.sources.fred.evidence?.WALCL.status).toBe("stale");
+		expect(data.sources.fred.evidence?.WTREGEN.status).toBe("stale");
+	});
 });

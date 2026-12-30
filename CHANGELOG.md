@@ -1,3 +1,10 @@
+# [0.145.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.144.0...v0.145.0) (2026-12-30)
+
+
+### Features
+
+* **investment:** upgrade compass to 6.0.0 and decouple snapshot cron ([501e8fe](https://github.com/plmtmbnn/personal-web-v2/commit/501e8fed14ba8f5d746024c1d59f54146d415323))
+
 # [0.144.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.6...v0.144.0) (2026-12-30)
 
 

@@ -1,3 +1,10 @@
+## [0.145.1](https://github.com/plmtmbnn/personal-web-v2/compare/v0.145.0...v0.145.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **investment:** record fetchedAt post-batch and allow 5m provenance skew ([1c1d0ac](https://github.com/plmtmbnn/personal-web-v2/commit/1c1d0acff734f19660fe08b888fafd52b32449f7))
+
 # [0.145.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.144.0...v0.145.0) (2026-12-30)
 
 

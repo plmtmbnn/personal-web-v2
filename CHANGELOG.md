@@ -1,3 +1,10 @@
+## [0.143.6](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.5...v0.143.6) (2026-12-30)
+
+
+### Bug Fixes
+
+* **investment:** stop FRED cache poisoning and serialize cron refresh ([4c9fdde](https://github.com/plmtmbnn/personal-web-v2/commit/4c9fddefad488d8509364cffb4c8c03c2e120d9e))
+
 ## [0.143.5](https://github.com/plmtmbnn/personal-web-v2/compare/v0.143.4...v0.143.5) (2026-12-29)
 
 

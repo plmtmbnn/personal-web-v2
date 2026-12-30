@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+	evaluateIdxPortfolioGuardrails,
 	evaluatePaperEntry,
 	modeledFill,
 	netTradeRisk,
@@ -134,4 +135,54 @@ it("accepts legacy decision records without changing their meaning", () => {
 		costs: { buy: 0.0015, sell: 0.0025, slippageTicks: 1 },
 	};
 	expect(tradeDecisionSchema.parse(decision)).toEqual(decision);
+});
+
+it("flags 6% open heat, 30% sector cluster, and 5-loss drawdown breaker in portfolio guardrails", () => {
+	const result = evaluateIdxPortfolioGuardrails({
+		equityIdr: 100_000_000,
+		picks: [
+			{
+				id: "open-1",
+				stockCode: "BBCA",
+				stockName: "Bank Central Asia",
+				sector: "Banking",
+				buyPrice: 10_000,
+				stopLossPrice: 8_500,
+				quantityLots: 30,
+				entryDate: "2026-11-10",
+				highestPriceTraced: 10_000,
+				lowestPriceTraced: 10_000,
+				status: "active",
+				createdAt: 1,
+				updatedAt: 1,
+			},
+			...Array.from({ length: 5 }, (_, idx) => ({
+				id: `loss-${idx}`,
+				stockCode: "TLKM",
+				stockName: "Telkom Indonesia",
+				sector: "Infrastructure" as const,
+				buyPrice: 3_000,
+				quantityLots: 10,
+				entryDate: "2026-11-01",
+				closedDate: `2026-11-0${idx + 2}T09:00:00Z`,
+				realizedPlNominal: -100_000,
+				highestPriceTraced: 3_000,
+				lowestPriceTraced: 2_900,
+				status: "closed" as const,
+				createdAt: 1,
+				updatedAt: 1,
+			})),
+		],
+		candidate: {
+			sector: "Banking",
+			buyPrice: 5_000,
+			stopLossPrice: 4_500,
+			quantityLots: 40,
+		},
+		nowIso: "2026-11-13T10:00:00Z",
+	});
+	expect(result.heatExceeded).toBe(true);
+	expect(result.sectorExceeded).toBe(true);
+	expect(result.drawdown.tier).toBe("paused");
+	expect(result.warnings.length).toBe(3);
 });

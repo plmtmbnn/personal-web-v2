@@ -271,3 +271,91 @@ export function calculateCryptoPickMetrics(
 		alertStatus,
 	};
 }
+
+export const MAX_CRYPTO_PORTFOLIO_HEAT_PCT = 6.0;
+export const MAX_CRYPTO_CATEGORY_PCT = 30.0;
+
+export interface CryptoPortfolioGuardrails {
+	circuitBreaker: CryptoCircuitBreakerResult;
+	openHeatPct: number;
+	projectedHeatPct: number;
+	heatExceeded: boolean;
+	categoryExposurePct: number;
+	projectedCategoryPct: number;
+	categoryExceeded: boolean;
+}
+
+/** Portfolio-level open risk heat (6% max) and narrative cluster cap (30% max). */
+export function evaluateCryptoPortfolioGuardrails(input: {
+	picks: CryptoPick[];
+	liveAssets?: CryptoAsset[];
+	accountEquityUsd: number;
+	candidateNotionalUsd?: number;
+	candidateRiskUsd?: number;
+	candidateCategory?: string;
+}): CryptoPortfolioGuardrails {
+	const {
+		picks,
+		liveAssets = [],
+		accountEquityUsd,
+		candidateNotionalUsd = 0,
+		candidateRiskUsd = 0,
+		candidateCategory,
+	} = input;
+	const circuitBreaker = evaluateCryptoDrawdownCircuitBreaker(
+		picks,
+		accountEquityUsd,
+	);
+	const safeEquity = Math.max(1, accountEquityUsd);
+	const liveMap = new Map(liveAssets.map((a) => [a.symbol.toUpperCase(), a]));
+
+	let openRiskUsd = 0;
+	let categoryNotionalUsd = 0;
+	const targetCat = candidateCategory?.trim().toLowerCase();
+
+	for (const pick of picks) {
+		if (pick.status !== "active") continue;
+		const livePx =
+			liveMap.get(pick.symbol.toUpperCase())?.price ?? pick.buyPrice;
+		const stop = pick.stopLossPrice;
+		if (stop && stop > 0 && pick.buyPrice > stop) {
+			const riskPerUnit = netCryptoTradeRisk({
+				entry: pick.buyPrice,
+				stop,
+				target: pick.targetPrice ?? pick.buyPrice * 1.15,
+			}).netRiskPerUnit;
+			openRiskUsd += riskPerUnit * pick.quantityUnits;
+		}
+		if (targetCat && pick.category.trim().toLowerCase() === targetCat) {
+			categoryNotionalUsd += livePx * pick.quantityUnits;
+		}
+	}
+
+	const openHeatPct = Number(((openRiskUsd / safeEquity) * 100).toFixed(2));
+	const projectedHeatPct = Number(
+		(
+			((openRiskUsd + Math.max(0, candidateRiskUsd)) / safeEquity) *
+			100
+		).toFixed(2),
+	);
+	const categoryExposurePct = Number(
+		((categoryNotionalUsd / safeEquity) * 100).toFixed(1),
+	);
+	const projectedCategoryPct = Number(
+		(
+			((categoryNotionalUsd + Math.max(0, candidateNotionalUsd)) / safeEquity) *
+			100
+		).toFixed(1),
+	);
+
+	return {
+		circuitBreaker,
+		openHeatPct,
+		projectedHeatPct,
+		heatExceeded: projectedHeatPct > MAX_CRYPTO_PORTFOLIO_HEAT_PCT,
+		categoryExposurePct,
+		projectedCategoryPct,
+		categoryExceeded:
+			Boolean(targetCat) && projectedCategoryPct > MAX_CRYPTO_CATEGORY_PCT,
+	};
+}

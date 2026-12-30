@@ -35,6 +35,9 @@ export interface IDXStock {
 	NonRegularFrequency: number;
 	persen: number | null;
 	percentage: number | null;
+	foreign_unit?: "shares" | "idr" | "zero" | "ambiguous";
+	foreign_net_idr?: number | null;
+	non_regular_ratio?: number;
 }
 
 export type Sector =
@@ -355,6 +358,8 @@ export interface StockPickWithMetrics extends StockPick {
 	// Running P/L
 	unrealizedPlPct: number; // ((currentPrice - buyPrice) / buyPrice) * 100
 	unrealizedPlNominal: number; // (currentPrice - buyPrice) * quantityLots * 100
+	netUnrealizedPlNominal?: number; // Net of 0.15% buy + 0.25% sell BEI fees
+	netUnrealizedPlPct?: number;
 	simulatedOutlay: number; // buyPrice * quantityLots * 100
 	currentMarketValue: number; // currentPrice * quantityLots * 100
 
@@ -388,6 +393,8 @@ export interface SimulatorPortfolioSummary {
 	totalCurrentValue: number;
 	totalUnrealizedPlNominal: number;
 	totalUnrealizedPlPct: number;
+	totalNetUnrealizedPlNominal?: number;
+	totalNetUnrealizedPlPct?: number;
 	coreCapitalNominal?: number;
 	swingCapitalNominal?: number;
 	coreAllocationPct?: number;

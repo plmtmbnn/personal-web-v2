@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { checkAdmin } from "@/features/auth/actions";
 import type { MarketEvidence } from "@/services/market-data/provenance";
 import { ScreenerProvider, useScreener } from "../../context/ScreenerContext";
@@ -81,7 +81,12 @@ function StockDetailPageContent({
 		initialMarket ?? { data: [] },
 	);
 	const [scan, setScan] = useState<SwingScanResponse | null>(null);
+	const [research, setResearch] = useState<ResearchEvidenceResponse | null>(
+		initialResearch,
+	);
 	const [loading, setLoading] = useState(!initialMarket);
+	const [refreshing, setRefreshing] = useState(false);
+	const [refreshVersion, setRefreshVersion] = useState(0);
 	const [loadError, setLoadError] = useState(false);
 	const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
@@ -171,11 +176,46 @@ function StockDetailPageContent({
 		router.push(`/utils/stock-explorer/${encodeURIComponent(next.StockCode)}`);
 	};
 
+	const handleRefresh = async () => {
+		if (refreshing) return;
+		setRefreshing(true);
+		setLoadError(false);
+		try {
+			const [marketRes, scanRes, researchRes] = await Promise.all([
+				fetch("/api/utils/stock-data?refresh=true", { cache: "no-store" }).then(
+					(r) => {
+						if (!r.ok) throw new Error("Failed to refresh stock data");
+						return r.json() as Promise<MarketDataResponse>;
+					},
+				),
+				fetch("/api/utils/stock-data?view=swing", { cache: "no-store" })
+					.then((r) => (r.ok ? (r.json() as Promise<SwingScanResponse>) : null))
+					.catch(() => null),
+				fetch(
+					`/api/utils/stock-research?ticker=${encodeURIComponent(normalizedTicker)}`,
+					{ cache: "no-store" },
+				)
+					.then((r) =>
+						r.ok ? (r.json() as Promise<ResearchEvidenceResponse>) : null,
+					)
+					.catch(() => null),
+			]);
+			setMarket(marketRes);
+			setScan(scanRes);
+			if (researchRes) setResearch(researchRes);
+			setRefreshVersion((v) => v + 1);
+		} catch {
+			setLoadError(true);
+		} finally {
+			setRefreshing(false);
+		}
+	};
+
 	const stockSession =
 		market.metadata?.stockEvidence?.asOf?.slice(0, 10) ?? null;
 
 	return (
-		<main className="min-h-[100dvh] bg-slate-50/80 pt-6 sm:pt-8 pb-[max(6rem,calc(env(safe-area-inset-bottom,0px)+5.5rem))] sm:pb-32 px-4 sm:px-6 lg:px-8">
+		<main className="min-h-[100dvh] overflow-x-clip bg-slate-50/80 pt-6 sm:pt-8 pb-[max(6rem,calc(env(safe-area-inset-bottom,0px)+5.5rem))] sm:pb-32 px-4 sm:px-6 lg:px-8">
 			<div className="max-w-6xl mx-auto space-y-5">
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<nav
@@ -217,13 +257,28 @@ function StockDetailPageContent({
 						</span>
 					</nav>
 
-					<Link
-						href="/utils/stock-explorer"
-						className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 shadow-xs hover:bg-slate-50 !no-underline"
-					>
-						<ArrowLeft aria-hidden="true" className="size-4" />
-						<span>All stocks</span>
-					</Link>
+					<div className="flex flex-wrap items-center gap-2">
+						<button
+							type="button"
+							onClick={() => void handleRefresh()}
+							disabled={refreshing}
+							aria-label={`Refresh ${normalizedTicker} market data`}
+							className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 shadow-xs hover:bg-slate-50 disabled:opacity-60 cursor-pointer focus-visible:outline-2 focus-visible:outline-blue-700"
+						>
+							<RefreshCw
+								aria-hidden="true"
+								className={`size-4 ${refreshing ? "animate-spin" : ""}`}
+							/>
+							<span>{refreshing ? "Refreshing..." : "Refresh"}</span>
+						</button>
+						<Link
+							href="/utils/stock-explorer"
+							className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 shadow-xs hover:bg-slate-50 !no-underline"
+						>
+							<ArrowLeft aria-hidden="true" className="size-4" />
+							<span>All stocks</span>
+						</Link>
+					</div>
 				</div>
 
 				{savedNotice && (
@@ -282,14 +337,14 @@ function StockDetailPageContent({
 					</section>
 				) : (
 					<StockAnalystView
-						key={stock.StockCode}
+						key={`${stock.StockCode}-${refreshVersion}`}
 						stock={stock}
 						layout="page"
 						isAdmin={isAdmin}
 						availableStocks={processed}
 						stockSession={stockSession}
 						swingCandidate={swingCandidate}
-						initialResearch={initialResearch}
+						initialResearch={research}
 						compassCondition={scan?.compassCondition ?? null}
 						compassBridge={market.compassBridge ?? null}
 						onSelectStock={handleSelectStock}

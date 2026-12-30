@@ -262,4 +262,70 @@ describe("IDX research history", () => {
 		).results.BBCA;
 		expect(fallRes.trendLeader).toBe(false);
 	});
+
+	it("aligns volumeDryUp pass criterion (<= 1.05) with confirmed state and records overhead resistance", () => {
+		const dates = sessions.slice(0, 260);
+		const base = [
+			1000, 980, 960, 925, 890, 885, 895, 945, 970, 960, 950, 940, 927, 920,
+			930, 955, 955, 965, 990,
+		];
+		const rising = dates.map((date, i) =>
+			row(
+				date,
+				i < 260 - base.length ? 300 + i * 2.6 : base[i - (260 - base.length)],
+			),
+		);
+		rising[255].volume = 500;
+		rising[259].volume = 200;
+		const benchmark = Object.fromEntries(dates.map((date) => [date, 1000]));
+		const res = evaluateIdxResearch(
+			[
+				{
+					symbol: "BBCA",
+					sector: "Banking",
+					close: 990,
+					change: 25,
+					turnover: 2e9,
+				},
+				{
+					symbol: "BBRI",
+					sector: "Banking",
+					close: 1000,
+					change: 0,
+					turnover: 2e9,
+				},
+			],
+			{ BBCA: rising, BBRI: dates.map((date) => row(date)) },
+			benchmark,
+			dates[259],
+		).results.BBCA;
+		expect(res.state).toBe("confirmed");
+		expect(res.criteria.volumeDryUp).toBe("pass");
+		expect(res.resistance).toBe(1005);
+		expect(res.resistanceSession).toBe(dates[241]);
+	});
+
+	it("treats locked -7% ARB flat bars as illiquid in researchOutcome", () => {
+		const dates = sessions.slice(0, 21);
+		const bars = dates.map((date) => row(date, 1000));
+		bars[3] = {
+			...bars[3],
+			open: 930,
+			high: 930,
+			low: 930,
+			close: 930,
+			volume: 100,
+		};
+		const signal = {
+			symbol: "BBCA",
+			provider: "idx",
+			adjustment: "observed",
+			close: 1000,
+			pivot: 1000,
+			stop: 950,
+		} as StockResearch;
+		expect(
+			researchOutcome(signal, bars, dates[0], dates.slice(1)),
+		).toMatchObject({ forward5: null, forward20: null, replayNetR: null });
+	});
 });

@@ -65,6 +65,8 @@ export const stockResearchSchema = z.object({
 	closeRangePct: z.number().nullable().optional(),
 	foreignNet1d: z.number().nullable().optional(),
 	foreignNet5d: z.number().nullable().optional(),
+	resistance: z.number().positive().nullable().optional(),
+	resistanceSession: z.iso.date().nullable().optional(),
 });
 export type StockResearch = z.infer<typeof stockResearchSchema>;
 
@@ -148,6 +150,8 @@ export interface SwingReplaySummary {
 	meanNetR: number | null;
 	avgMfeR: number | null;
 	maxDrawdownR: number | null;
+	benchmarkReturnPct?: number | null;
+	throttleApplied?: boolean;
 }
 export interface SwingScanResponse {
 	closeSession: string | null;
@@ -155,7 +159,16 @@ export interface SwingScanResponse {
 	candidates: SwingCandidate[];
 	reason: string | null;
 	compassCondition?: SwingCompassCondition | null;
-	breadth?: { above50: number; covered50: number; total: number } | null;
+	breadth?: {
+		above50: number;
+		covered50: number;
+		total: number;
+		fastBreadth8Pct?: number | null;
+		slowBreadth200Pct?: number | null;
+		inPinkZone?: boolean;
+		breadthDivergence20dPp?: number | null;
+		cyclicalVsDefensivePp?: number | null;
+	} | null;
 	replaySummary?: SwingReplaySummary | null;
 	developing?: DevelopingCandidate[];
 }
@@ -354,6 +367,24 @@ function contractionEvidence(bars: DailyBar[], atr14: number | null = null) {
 	};
 }
 
+export function findNearestSwingResistance(
+	series: DailyBar[],
+	close: number,
+): DailyBar | null {
+	if (series.length < 5) return null;
+	return series.slice(2, -2).reduce<DailyBar | null>((nearest, bar, index) => {
+		if (bar.high <= close || (nearest && nearest.high <= bar.high))
+			return nearest;
+		const neighbors = [
+			series[index],
+			series[index + 1],
+			series[index + 3],
+			series[index + 4],
+		];
+		return neighbors.every((other) => other.high < bar.high) ? bar : nearest;
+	}, null);
+}
+
 export function evaluateIdxResearch(
 	universe: ResearchInstrument[],
 	rows: BarsBySymbol,
@@ -364,6 +395,7 @@ export function evaluateIdxResearch(
 		.filter((date) => date <= session)
 		.sort();
 	const results: Record<string, StockResearch> = {};
+	const barsBySymbol = new Map<string, DailyBar[]>();
 	const participation = () => ({
 		advancers: 0,
 		decliners: 0,
@@ -495,6 +527,7 @@ export function evaluateIdxResearch(
 		test("distanceFromLow", close! >= low52! * 1.25);
 		test("distanceFromHigh", close! >= high52! * 0.75);
 		const pattern = hasHistory ? contractionEvidence(bars, atr14) : null;
+		if (hasHistory) barsBySymbol.set(stock.symbol, bars);
 		results[stock.symbol] = {
 			symbol: stock.symbol,
 			sector,
@@ -578,7 +611,7 @@ export function evaluateIdxResearch(
 			trendChecks.filter((key) => item.criteria[key] === "pass").length >= 6;
 		item.criteria.contraction = item.pivot == null ? "fail" : "pass";
 		item.criteria.volumeDryUp =
-			item.volumeDryUp != null && item.volumeDryUp <= 0.7 ? "pass" : "fail";
+			item.volumeDryUp != null && item.volumeDryUp <= 1.05 ? "pass" : "fail";
 		item.criteria.breakoutVolume =
 			item.breakoutVolume != null && item.breakoutVolume >= 1.5
 				? "pass"
@@ -599,6 +632,12 @@ export function evaluateIdxResearch(
 			(item.volumeDryUp == null || item.volumeDryUp <= 1.05)
 		) {
 			item.state = "confirmed";
+			const nearestRes = findNearestSwingResistance(
+				(barsBySymbol.get(item.symbol) ?? []).slice(-252),
+				item.close!,
+			);
+			item.resistance = nearestRes?.high ?? null;
+			item.resistanceSession = nearestRes?.session ?? null;
 			item.reason =
 				"The completed session crossed the pivot with a strong green close on at least 1.5 times average volume.";
 		} else {
@@ -753,7 +792,7 @@ export function researchOutcome(
 					(bar.open !== bar.high ||
 						bar.open !== bar.low ||
 						Math.abs(pct(bar.close, i ? after[i - 1]!.close : origin.close)) <
-							19.9),
+							6.8),
 			);
 	const forward5 = valid(5) ? pct(after[4]!.close, origin!.close) : null;
 	const forward20 = valid(20) ? pct(after[19]!.close, origin!.close) : null;

@@ -38,7 +38,7 @@ export function swingSessionLabel(session: string) {
 	return date.format(new Date(session));
 }
 
-const cellClass = "font-mono text-sm font-semibold tabular-nums text-slate-900";
+const cellClass = "text-sm font-semibold tabular-nums text-slate-900";
 
 function tradeFields(candidate: SwingCandidate) {
 	return [
@@ -255,7 +255,7 @@ function SwingEvidence({
 					<dd className={cellClass}>{rupiah(candidate.resistance)}</dd>
 					<dd className="text-xs text-slate-600">
 						{candidate.isBlueSky
-							? "No 52W overhead supply (3R / 3x ATR)"
+							? "No 52W overhead supply (4R / 4x ATR)"
 							: swingSessionLabel(candidate.resistanceSession)}
 					</dd>
 				</div>
@@ -433,12 +433,12 @@ export default function SwingShortlist({
 			{(compass || onInspectTicker) && (
 				<section
 					aria-label="Market posture and edge"
-					className={`rounded-3xl border border-slate-200/80 border-l-4 bg-white p-4 shadow-xs sm:px-6 ${
+					className={`rounded-3xl border p-4 shadow-xs sm:px-6 ${
 						compass?.isTradingLocked
-							? "border-l-amber-500"
+							? "border-amber-200/80 bg-amber-50/45"
 							: compass?.state === "risk_on"
-								? "border-l-emerald-500"
-								: "border-l-blue-500"
+								? "border-emerald-200/80 bg-white"
+								: "border-slate-200/80 bg-white"
 					}`}
 				>
 					{compass && (
@@ -466,6 +466,25 @@ export default function SwingShortlist({
 										Breadth {breadthPct}% &gt; 50D MA
 									</span>
 								)}
+								{scan.breadth?.fastBreadth8Pct != null &&
+									scan.breadth?.slowBreadth200Pct != null && (
+										<span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700">
+											EMA 8/200 {Math.round(scan.breadth.fastBreadth8Pct)}% /{" "}
+											{Math.round(scan.breadth.slowBreadth200Pct)}%
+										</span>
+									)}
+								{scan.breadth?.inPinkZone && (
+									<span className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 font-semibold text-rose-800">
+										Pink Zone
+									</span>
+								)}
+								{scan.breadth?.cyclicalVsDefensivePp != null && (
+									<span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700">
+										Cyc vs Def{" "}
+										{scan.breadth.cyclicalVsDefensivePp > 0 ? "+" : ""}
+										{scan.breadth.cyclicalVsDefensivePp}pp
+									</span>
+								)}
 								{scan.replaySummary && scan.replaySummary.evaluated > 0 && (
 									<span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700">
 										10D Replay:{" "}
@@ -477,6 +496,14 @@ export default function SwingShortlist({
 										{scan.replaySummary.meanNetR != null
 											? `, ${multiple.format(scan.replaySummary.meanNetR)}R avg`
 											: ""}
+										{scan.replaySummary.benchmarkReturnPct != null
+											? ` vs ^JKSE ${scan.replaySummary.benchmarkReturnPct > 0 ? "+" : ""}${scan.replaySummary.benchmarkReturnPct}%`
+											: ""}
+									</span>
+								)}
+								{scan.replaySummary?.throttleApplied && (
+									<span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 font-semibold text-amber-800">
+										0.5x risk throttle
 									</span>
 								)}
 							</div>
@@ -584,7 +611,7 @@ export default function SwingShortlist({
 													)}
 												</span>
 												{item.close != null && (
-													<span className="shrink-0 text-right font-mono text-xs tabular-nums">
+													<span className="shrink-0 text-right text-xs tabular-nums">
 														<span className="block font-semibold text-slate-900">
 															{rupiah(item.close)}
 														</span>
@@ -781,13 +808,13 @@ export default function SwingShortlist({
 									<span className="font-semibold text-slate-900 text-sm">
 										{item.symbol}
 									</span>
-									<span className="font-mono font-semibold text-blue-700 tabular-nums">
+									<span className="font-semibold text-blue-700 tabular-nums">
 										{item.distanceToPivotPct >= 0 ? "+" : ""}
 										{item.distanceToPivotPct}% to pivot
 									</span>
 								</div>
 								<p className="text-slate-500 truncate">{item.sector}</p>
-								<dl className="mt-2 space-y-1 font-mono tabular-nums text-slate-700">
+								<dl className="mt-2 space-y-1 tabular-nums text-slate-700">
 									<div className="flex justify-between">
 										<dt className="font-sans text-slate-500">Pivot</dt>
 										<dd>{rupiah(item.pivot)}</dd>

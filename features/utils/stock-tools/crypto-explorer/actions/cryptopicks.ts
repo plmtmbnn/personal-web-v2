@@ -16,26 +16,34 @@ function ensureCryptoUuid(id?: string): string {
 	return crypto.randomUUID();
 }
 
-const cryptoPickInputSchema = z.object({
-	id: z.string().optional(),
-	symbol: z
-		.string()
-		.trim()
-		.regex(/^[A-Za-z0-9]{1,15}$/),
-	coinName: z.string().trim().min(1).max(120),
-	category: z.string().trim().min(1).max(80).default("Digital Asset"),
-	playbook: z
-		.enum(["VCP Breakout", "Support Reclaim", "Compass Core DCA", "Custom"])
-		.default("VCP Breakout"),
-	buyPrice: z.number().finite().positive(),
-	quantityUnits: z.number().finite().positive().max(1_000_000_000),
-	targetPrice: z.number().finite().positive().optional(),
-	stopLossPrice: z.number().finite().positive().optional(),
-	entryDate: z
-		.string()
-		.refine((v) => Number.isFinite(Date.parse(v)), "Invalid entry date"),
-	notes: z.string().max(1500).optional(),
-});
+const cryptoPickInputSchema = z
+	.object({
+		id: z.string().optional(),
+		symbol: z
+			.string()
+			.trim()
+			.regex(/^[A-Za-z0-9]{1,15}$/),
+		coinName: z.string().trim().min(1).max(120),
+		category: z.string().trim().min(1).max(80).default("Digital Asset"),
+		playbook: z
+			.enum(["VCP Breakout", "Support Reclaim", "Compass Core DCA", "Custom"])
+			.default("VCP Breakout"),
+		buyPrice: z.number().finite().positive(),
+		quantityUnits: z.number().finite().positive().max(1_000_000_000),
+		targetPrice: z.number().finite().positive().optional(),
+		stopLossPrice: z.number().finite().positive().optional(),
+		entryDate: z
+			.string()
+			.refine((v) => Number.isFinite(Date.parse(v)), "Invalid entry date"),
+		notes: z.string().max(1500).optional(),
+	})
+	.refine(
+		(val) => val.stopLossPrice == null || val.stopLossPrice < val.buyPrice,
+		{ message: "Stop loss must sit below buy price." },
+	)
+	.refine((val) => val.targetPrice == null || val.targetPrice > val.buyPrice, {
+		message: "Target price must sit above buy price.",
+	});
 
 export type CryptoPickInput = z.infer<typeof cryptoPickInputSchema>;
 
@@ -160,12 +168,24 @@ export async function saveCryptoPickImpl(raw: CryptoPickInput): Promise<{
 
 	const input = parsed.data;
 	const symbol = input.symbol.toUpperCase().replace(/USDT$/, "");
+	const isExplicitUpdate = Boolean(input.id && UUID_REGEX.test(input.id));
 	const id = ensureCryptoUuid(input.id);
 	const notionalUsd = Number((input.buyPrice * input.quantityUnits).toFixed(2));
 	const nowIso = new Date().toISOString();
 
 	try {
 		const supabase = await createAdminClient();
+		if (isExplicitUpdate) {
+			const { data: existing } = await supabase
+				.from("crypto_picks")
+				.select("status")
+				.eq("id", id)
+				.maybeSingle();
+			if (existing?.status === "closed") {
+				return { error: "Closed trades cannot be overwritten as active." };
+			}
+		}
+
 		const payload = {
 			id,
 			symbol,
@@ -180,10 +200,14 @@ export async function saveCryptoPickImpl(raw: CryptoPickInput): Promise<{
 			target_price: input.targetPrice ?? null,
 			stop_loss: input.stopLossPrice ?? null,
 			entry_date: new Date(input.entryDate).toISOString(),
-			high_watermark: input.buyPrice,
-			low_watermark: input.buyPrice,
-			high_watermark_date: nowIso,
-			low_watermark_date: nowIso,
+			...(isExplicitUpdate
+				? {}
+				: {
+						high_watermark: input.buyPrice,
+						low_watermark: input.buyPrice,
+						high_watermark_date: nowIso,
+						low_watermark_date: nowIso,
+					}),
 			notes: input.notes ?? null,
 			updated_at: nowIso,
 		};

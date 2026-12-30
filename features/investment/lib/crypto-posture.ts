@@ -54,6 +54,7 @@ export function getCryptoPosture(
 			mandate?.effectiveRiskPerTradePct ?? mandate?.maxRiskPerTradePct ?? 0,
 		maxExposurePct:
 			mandate?.postedExposureTargetPct ?? mandate?.maxPortfolioExposurePct ?? 0,
+		maxConcurrentPositions: mandate?.maxConcurrentPositions,
 		btcDominancePct,
 		altcoinBtcDominanceMax,
 		isAltcoinGateClosed,

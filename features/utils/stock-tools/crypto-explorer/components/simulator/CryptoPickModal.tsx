@@ -11,6 +11,7 @@ import type {
 } from "../../types";
 import { saveCryptoPickAction } from "../../actions/server-actions";
 import {
+	evaluateCryptoPortfolioGuardrails,
 	MIN_CRYPTO_NET_RR,
 	netCryptoTradeRisk,
 	sizeCryptoPositionByRisk,
@@ -23,6 +24,7 @@ interface CryptoPickModalProps {
 	assetToSimulate: CryptoAsset | null;
 	planToSimulate?: CryptoTradePlan | null;
 	availableAssets: CryptoAsset[];
+	existingPicks?: CryptoPick[];
 	compassCondition: CryptoCompassCondition | null;
 	accountEquityUsd: number;
 	onSaved: (pick: CryptoPick) => void;
@@ -41,6 +43,7 @@ export default function CryptoPickModal({
 	assetToSimulate,
 	planToSimulate,
 	availableAssets,
+	existingPicks = [],
 	compassCondition,
 	accountEquityUsd,
 	onSaved,
@@ -156,12 +159,21 @@ export default function CryptoPickModal({
 		Number.isFinite(unitsNum) && riskPreview.netRiskPerUnit > 0
 			? unitsNum * riskPreview.netRiskPerUnit
 			: 0;
+	const guardrails = evaluateCryptoPortfolioGuardrails({
+		picks: existingPicks,
+		liveAssets: availableAssets,
+		accountEquityUsd,
+		candidateNotionalUsd: notionalUsd,
+		candidateRiskUsd: estRiskUsd,
+		candidateCategory: category,
+	});
 
 	const applyCompassSizing = () => {
-		const riskPct =
+		const basePct =
 			compassCondition && !compassCondition.isTradingLocked
 				? Math.max(0.25, compassCondition.riskPerTradePct)
 				: 0.5;
+		const riskPct = basePct * guardrails.circuitBreaker.riskMultiplier;
 		const sized = sizeCryptoPositionByRisk({
 			accountEquityUsd,
 			riskPerTradePct: riskPct,
@@ -247,10 +259,10 @@ export default function CryptoPickModal({
 				</div>
 
 				{compassCondition?.isTradingLocked && (
-					<div className="rounded-xl border border-rose-200 border-l-4 border-l-rose-600 bg-white p-3 text-xs text-slate-800 flex items-start gap-2">
+					<div className="rounded-xl border border-rose-200/80 bg-rose-50/45 p-3 text-xs text-rose-950 flex items-start gap-2">
 						<ShieldAlert
 							aria-hidden="true"
-							className="size-4 text-rose-600 shrink-0 mt-0.5"
+							className="size-4 text-rose-700 shrink-0 mt-0.5"
 						/>
 						<span>
 							Compass Crypto is in{" "}
@@ -261,10 +273,37 @@ export default function CryptoPickModal({
 					</div>
 				)}
 
+				{(guardrails.circuitBreaker.tier !== "normal" ||
+					guardrails.heatExceeded ||
+					guardrails.categoryExceeded) && (
+					<div className="rounded-xl border border-amber-200/80 bg-amber-50/45 p-3 text-xs text-amber-950 space-y-1 tabular-nums">
+						{guardrails.circuitBreaker.reason && (
+							<p className="font-semibold">
+								Drawdown breaker ({guardrails.circuitBreaker.tier}):{" "}
+								{guardrails.circuitBreaker.reason}
+							</p>
+						)}
+						{guardrails.heatExceeded && (
+							<p>
+								Open portfolio heat reaches{" "}
+								<strong>{guardrails.projectedHeatPct}%</strong> (exceeds 6.0%
+								cap).
+							</p>
+						)}
+						{guardrails.categoryExceeded && (
+							<p>
+								{category} allocation reaches{" "}
+								<strong>{guardrails.projectedCategoryPct}%</strong> (exceeds 30%
+								cluster cap).
+							</p>
+						)}
+					</div>
+				)}
+
 				{error && (
 					<div
 						role="alert"
-						className="rounded-xl border border-rose-200 border-l-4 border-l-rose-600 bg-white p-3 text-xs font-medium text-rose-800"
+						className="rounded-xl border border-rose-200/80 bg-rose-50/45 p-3 text-xs font-medium text-rose-900"
 					>
 						{error}
 					</div>
@@ -346,7 +385,7 @@ export default function CryptoPickModal({
 								required
 								value={buyPrice}
 								onChange={(e) => setBuyPrice(e.target.value)}
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-mono text-slate-900"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm tabular-nums text-slate-900"
 							/>
 						</div>
 
@@ -374,7 +413,7 @@ export default function CryptoPickModal({
 								required
 								value={quantityUnits}
 								onChange={(e) => setQuantityUnits(e.target.value)}
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-mono text-slate-900"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm tabular-nums text-slate-900"
 							/>
 						</div>
 					</div>
@@ -393,7 +432,7 @@ export default function CryptoPickModal({
 								step="any"
 								value={stopLossPrice}
 								onChange={(e) => setStopLossPrice(e.target.value)}
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-mono text-slate-900"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm tabular-nums text-slate-900"
 							/>
 						</div>
 
@@ -410,7 +449,7 @@ export default function CryptoPickModal({
 								step="any"
 								value={targetPrice}
 								onChange={(e) => setTargetPrice(e.target.value)}
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm font-mono text-slate-900"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-base sm:text-sm tabular-nums text-slate-900"
 							/>
 						</div>
 					</div>
@@ -418,20 +457,20 @@ export default function CryptoPickModal({
 					<div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3.5 grid grid-cols-3 gap-2 text-xs tabular-nums">
 						<div>
 							<span className="text-slate-500 block">Notional</span>
-							<span className="font-mono font-bold text-slate-900">
+							<span className="font-bold text-slate-900">
 								{fmtUsdPrice(notionalUsd)}
 							</span>
 						</div>
 						<div>
 							<span className="text-slate-500 block">Net stop risk</span>
-							<span className="font-mono font-bold text-rose-700">
+							<span className="font-bold text-rose-700">
 								{estRiskUsd > 0 ? fmtUsdPrice(estRiskUsd) : "Unavailable"}
 							</span>
 						</div>
 						<div>
 							<span className="text-slate-500 block">Net R:R</span>
 							<span
-								className={`font-mono font-bold ${
+								className={`font-bold ${
 									(riskPreview.netRr ?? 0) >= MIN_CRYPTO_NET_RR
 										? "text-emerald-700"
 										: "text-amber-700"

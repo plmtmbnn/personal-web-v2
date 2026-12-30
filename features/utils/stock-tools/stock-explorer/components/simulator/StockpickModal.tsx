@@ -22,6 +22,7 @@ import { getIdxPriceTick } from "../../utils";
 import { calculateStockTradePlan } from "../../utils/opportunityPredicates";
 import {
 	ENTRY_CHECK_LABELS,
+	evaluateIdxPortfolioGuardrails,
 	evaluatePaperEntry,
 	hasBlockingEntryChecks,
 	type EntryRequest,
@@ -234,6 +235,7 @@ export default function StockpickModal({
 
 	const numTarget = Number(targetPrice);
 	const numStop = Number(stopLossPrice);
+	const otherPicks = stockPicks.filter((pick) => pick.id !== pickToEdit?.id);
 	const checks = evaluatePaperEntry({
 		entry: buyPrice,
 		stop: numStop,
@@ -246,7 +248,20 @@ export default function StockpickModal({
 		current:
 			compassBridge?.stockEvidence?.status === "current" &&
 			sessionDate(selectedStock?.Date) === compassBridge.session,
-		picks: stockPicks.filter((pick) => pick.id !== pickToEdit?.id),
+		picks: otherPicks,
+	});
+	const guardrails = evaluateIdxPortfolioGuardrails({
+		picks: otherPicks,
+		equityIdr: accountEquityIdr,
+		candidate:
+			buyPrice > 0
+				? {
+						sector: selectedStock?.Sector ?? pickToEdit?.sector,
+						buyPrice,
+						stopLossPrice: numStop > 0 ? numStop : undefined,
+						quantityLots,
+					}
+				: undefined,
 	});
 	const { recommendedLots } = checks;
 	const previewRrr =
@@ -376,10 +391,10 @@ export default function StockpickModal({
 						<div className="space-y-1.5 relative">
 							<label
 								htmlFor="modal-ticker-input"
-								className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5"
+								className="text-xs font-bold text-slate-700 flex items-center gap-1.5"
 							>
 								<Search className="w-3.5 h-3.5 text-slate-400" />
-								<span>Stock Ticker</span>
+								<span>Stock ticker</span>
 							</label>
 							<div className="relative">
 								<input
@@ -391,7 +406,7 @@ export default function StockpickModal({
 										setTickerQuery(e.target.value);
 										if (selectedStock) setSelectedStock(null);
 									}}
-									className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm font-mono text-slate-900 uppercase placeholder:normal-case placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+									className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-900 uppercase placeholder:normal-case focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
 								/>
 							</div>
 
@@ -406,14 +421,14 @@ export default function StockpickModal({
 											className="w-full p-3 text-left hover:bg-indigo-50/60 transition-colors flex items-center justify-between cursor-pointer"
 										>
 											<div>
-												<span className="font-mono font-bold text-slate-900">
+												<span className="font-bold text-slate-900">
 													{stock.StockCode}
 												</span>
 												<span className="text-xs text-slate-500 ml-2">
 													{stock.StockName}
 												</span>
 											</div>
-											<span className="text-xs font-mono font-bold text-slate-700">
+											<span className="text-xs font-bold text-slate-700 tabular-nums">
 												{fmtIDRPrice(stock.Close)}
 											</span>
 										</button>
@@ -426,7 +441,7 @@ export default function StockpickModal({
 									<span className="font-bold text-slate-700">
 										{selectedStock.StockName}
 									</span>
-									<span className="text-slate-500 font-mono">
+									<span className="text-slate-600 tabular-nums">
 										Live: {fmtIDRPrice(selectedStock.Close)}
 									</span>
 								</div>
@@ -474,7 +489,7 @@ export default function StockpickModal({
 								value={buyPrice || ""}
 								onChange={(e) => setBuyPrice(Number(e.target.value))}
 								placeholder="e.g. 9800"
-								className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+								className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
 								required
 							/>
 						</div>
@@ -508,10 +523,10 @@ export default function StockpickModal({
 								value={quantityLots || ""}
 								onChange={(e) => setQuantityLots(Number(e.target.value))}
 								placeholder="e.g. 10"
-								className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+								className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
 								required
 							/>
-							<p className="text-xs text-slate-600">
+							<p className="text-xs text-slate-600 tabular-nums">
 								{(quantityLots * 100).toLocaleString("id-ID")} shares | Outlay:{" "}
 								{fmtIDRPrice(simulatedOutlay)}
 							</p>
@@ -524,10 +539,10 @@ export default function StockpickModal({
 						<div className="space-y-1.5">
 							<label
 								htmlFor="modal-date-input"
-								className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5"
+								className="text-xs font-bold text-slate-700 flex items-center gap-1.5"
 							>
 								<Calendar className="w-3.5 h-3.5 text-slate-400" />
-								<span>Entry Date</span>
+								<span>Entry date</span>
 							</label>
 							<input
 								id="modal-date-input"
@@ -569,7 +584,7 @@ export default function StockpickModal({
 							<span className="font-bold text-slate-700">Stop and target</span>
 							{previewRrr !== null && (
 								<span
-									className={`font-mono font-bold px-2 py-0.5 rounded-md text-[11px] border ${
+									className={`font-bold px-2 py-0.5 rounded-md text-xs border tabular-nums ${
 										!checks.failed.includes("net_risk_reward")
 											? "text-emerald-700 bg-emerald-50 border-emerald-200"
 											: "text-amber-700 bg-amber-50 border-amber-200"
@@ -595,7 +610,7 @@ export default function StockpickModal({
 									value={targetPrice}
 									onChange={(e) => setTargetPrice(e.target.value)}
 									placeholder="e.g. 11000"
-									className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+									className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3 py-2 text-base sm:text-xs text-slate-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-indigo-500"
 								/>
 							</div>
 							<div>
@@ -612,7 +627,7 @@ export default function StockpickModal({
 									value={stopLossPrice}
 									onChange={(e) => setStopLossPrice(e.target.value)}
 									placeholder="e.g. 9400"
-									className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3 py-2 text-base sm:text-xs font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+									className="w-full min-h-11 bg-white border border-slate-200 rounded-xl px-3 py-2 text-base sm:text-xs text-slate-900 tabular-nums focus:outline-none focus:ring-1 focus:ring-indigo-500"
 								/>
 							</div>
 						</div>
@@ -643,7 +658,7 @@ export default function StockpickModal({
 						<h3 className="text-sm font-semibold text-slate-900">
 							Paper entry checks
 						</h3>
-						<p className="text-xs text-slate-600">
+						<p className="text-xs text-slate-600 tabular-nums">
 							Modeled loss at planned stop:{" "}
 							{fmtIDRPrice(checks.plannedLossIdr ?? 0)}. Risk budget:{" "}
 							{fmtIDRPrice(checks.riskBudgetIdr)} from{" "}
@@ -651,8 +666,20 @@ export default function StockpickModal({
 							{checks.riskCapitalBase === "allocated_trading_bucket"
 								? "allocated trading bucket"
 								: "investable equity"}
+							. Open heat: {guardrails.projectedHeatPct}% /{" "}
+							{guardrails.maxHeatPct}%
+							{guardrails.peakSectorName
+								? ` | ${guardrails.peakSectorName}: ${guardrails.projectedSectorExposurePct}% / ${guardrails.maxSectorPct}%`
+								: ""}
 							. Fees and slippage included.
 						</p>
+						{guardrails.warnings.length > 0 && (
+							<ul className="list-disc space-y-1 pl-5 text-xs text-amber-800">
+								{guardrails.warnings.map((warning) => (
+									<li key={warning}>{warning}</li>
+								))}
+							</ul>
+						)}
 						{checks.failed.length ? (
 							<ul className="list-disc space-y-1 pl-5 text-sm text-amber-900">
 								{checks.failed.map((check) => (

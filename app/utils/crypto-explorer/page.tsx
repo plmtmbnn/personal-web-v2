@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { createMetadata, serializeJsonLd } from "@/lib/shared/metadata";
 import { SITE } from "@/lib/shared/constants";
-import { redis } from "@/lib/core/redis";
-import type { CryptoScanResponse } from "@/features/utils/stock-tools/crypto-explorer/types";
+import { readCachedCryptoScan } from "@/services/market-data/crypto-research-store";
 import CryptoExplorerView from "@/features/utils/stock-tools/crypto-explorer/components/View";
 
 export const metadata: Metadata = createMetadata({
@@ -19,24 +18,8 @@ export const metadata: Metadata = createMetadata({
 	],
 });
 
-async function readCachedCryptoScan(): Promise<CryptoScanResponse | null> {
-	try {
-		const cached = await redis.get<CryptoScanResponse | string>(
-			"crypto:research:scan:v1",
-		);
-		if (!cached) return null;
-		const parsed: CryptoScanResponse =
-			typeof cached === "string" ? JSON.parse(cached) : cached;
-		return parsed && Array.isArray(parsed.assets) && parsed.assets.length > 0
-			? parsed
-			: null;
-	} catch {
-		return null;
-	}
-}
-
 export default async function CryptoExplorerPage() {
-	const initialScan = await readCachedCryptoScan();
+	const initialScan = await readCachedCryptoScan(true);
 	const jsonLd = {
 		"@context": "https://schema.org",
 		"@graph": [

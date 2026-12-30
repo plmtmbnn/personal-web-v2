@@ -1,4 +1,4 @@
-import type { IdxRemarksInfo, TurnoverTier } from "./types";
+import type { IDXStock, IdxRemarksInfo, TurnoverTier } from "./types";
 
 /**
  * Formats a number into a compact string (e.g., 1000 -> "1K", 1000000 -> "1M").
@@ -241,4 +241,47 @@ export function getTurnoverTier(val: number): TurnoverTier {
 	if (val >= 5_000_000_000) return "Mid";
 	if (val >= 1_000_000_000) return "Low";
 	return "Illiquid";
+}
+
+/** Calculates net foreign flow (IDR) preferring backend unit metadata with a two-bound fallback. */
+export function resolveStockForeignNetIdr(stock: IDXStock): {
+	netIdr: number | null;
+	unit: "shares" | "idr" | "zero" | "ambiguous";
+} {
+	if (stock.foreign_unit === "zero") return { netIdr: 0, unit: "zero" };
+	if (
+		(stock.foreign_unit === "shares" || stock.foreign_unit === "idr") &&
+		typeof stock.foreign_net_idr === "number" &&
+		Number.isFinite(stock.foreign_net_idr)
+	) {
+		return { netIdr: stock.foreign_net_idr, unit: stock.foreign_unit };
+	}
+	if (stock.foreign_unit === "ambiguous") {
+		return { netIdr: null, unit: "ambiguous" };
+	}
+
+	const fb = Number.isFinite(stock.ForeignBuy) ? stock.ForeignBuy : 0;
+	const fs = Number.isFinite(stock.ForeignSell) ? stock.ForeignSell : 0;
+	const vol = Number.isFinite(stock.Volume) ? stock.Volume : 0;
+	const val = Number.isFinite(stock.Value) ? stock.Value : 0;
+	const gross = Math.abs(fb) + Math.abs(fs);
+	if (gross === 0) return { netIdr: 0, unit: "zero" };
+
+	if (
+		vol > 0 &&
+		Math.max(Math.abs(fb), Math.abs(fs)) <= vol * 1.02 &&
+		gross <= vol * 2.02
+	) {
+		let vwap = val > 0 ? val / vol : stock.Close || stock.Previous || 0;
+		const low = Number(stock.Low ?? 0);
+		const high = Number(stock.High ?? 0);
+		if (low > 0 && high >= low) vwap = Math.max(low, Math.min(high, vwap));
+		return vwap > 0
+			? { netIdr: (fb - fs) * vwap, unit: "shares" }
+			: { netIdr: null, unit: "ambiguous" };
+	}
+	if (val > 0 && gross <= val * 1.05) {
+		return { netIdr: fb - fs, unit: "idr" };
+	}
+	return { netIdr: null, unit: "ambiguous" };
 }

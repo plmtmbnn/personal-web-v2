@@ -33,12 +33,12 @@ const GATE_META: Record<string, { label: string; trigger: string }> = {
 	stage2Trend: {
 		label: "Stage-2 trend",
 		trigger:
-			"Trigger: close above EMA21 and SMA200 (slope ≥ -0.1%), with EMA21 ≥ 99% of SMA50.",
+			"Trigger: close above EMA21 and SMA200 (slope ≥ -0.1%, or SMA150 on 150D+ history), with EMA21 ≥ 99% of SMA50.",
 	},
 	nearCycleHigh: {
-		label: "180D range position",
+		label: "260D range position",
 		trigger:
-			"Trigger: within 28% of 180D high and at least 30% above 180D low.",
+			"Trigger: within 28% of 260D high and at least 25% above 260D low (15% for BTC/ETH).",
 	},
 	altBtcRelativeStrength: {
 		label: "Leading Bitcoin (30D)",
@@ -85,6 +85,123 @@ const fmtDistancePct = (close: number, ma: number | null) => {
 		isAbove: pct >= 0,
 	};
 };
+
+function StructureLevelChart({
+	points,
+	pivot,
+	stop,
+	target,
+	symbol,
+}: {
+	points: NonNullable<CryptoResearch["chart"]>;
+	pivot: number | null;
+	stop: number | null;
+	target: number | null;
+	symbol: string;
+}) {
+	if (points.length < 2) return null;
+	const vals = [
+		...points.map((p) => p.close),
+		...points.flatMap((p) =>
+			[p.ema21, p.sma50].filter((n): n is number => n != null),
+		),
+		...(pivot ? [pivot] : []),
+		...(stop ? [stop] : []),
+		...(target ? [target] : []),
+	];
+	const min = Math.min(...vals);
+	const max = Math.max(...vals);
+	const span = Math.max(max - min, min * 0.02, 0.0001);
+	const w = 420;
+	const h = 112;
+	const yFor = (v: number) => h - ((v - min) / span) * (h - 14) - 7;
+	const pathFor = (series: Array<number | null>) => {
+		const parts: string[] = [];
+		series.forEach((v, idx) => {
+			if (v == null) return;
+			const x = (idx / (points.length - 1)) * w;
+			parts.push(
+				`${parts.length === 0 ? "M" : "L"}${x.toFixed(1)},${yFor(v).toFixed(1)}`,
+			);
+		});
+		return parts.join(" ");
+	};
+
+	return (
+		<div className="space-y-2 border-b border-slate-100 pb-3">
+			<div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+				<span className="font-semibold text-slate-800">
+					60-session price &amp; moving averages
+				</span>
+				<div className="flex flex-wrap items-center gap-3 text-slate-500">
+					<span>Close (slate)</span>
+					<span>EMA21 (blue)</span>
+					<span>SMA50 (dashed)</span>
+				</div>
+			</div>
+			<svg
+				viewBox={`0 0 ${w} ${h}`}
+				role="img"
+				aria-label={`${symbol} 60-day daily close, EMA21, SMA50, and key trade levels`}
+				className="w-full h-28 rounded-xl bg-slate-50/70 border border-slate-200/70"
+			>
+				{target != null && (
+					<line
+						x1={0}
+						x2={w}
+						y1={yFor(target)}
+						y2={yFor(target)}
+						className="stroke-emerald-500/70"
+						strokeWidth="1"
+						strokeDasharray="4 3"
+					/>
+				)}
+				{pivot != null && (
+					<line
+						x1={0}
+						x2={w}
+						y1={yFor(pivot)}
+						y2={yFor(pivot)}
+						className="stroke-slate-400/80"
+						strokeWidth="1"
+						strokeDasharray="2 3"
+					/>
+				)}
+				{stop != null && (
+					<line
+						x1={0}
+						x2={w}
+						y1={yFor(stop)}
+						y2={yFor(stop)}
+						className="stroke-rose-500/70"
+						strokeWidth="1"
+						strokeDasharray="4 3"
+					/>
+				)}
+				<path
+					d={pathFor(points.map((p) => p.sma50))}
+					fill="none"
+					className="stroke-slate-400"
+					strokeWidth="1.2"
+					strokeDasharray="3 3"
+				/>
+				<path
+					d={pathFor(points.map((p) => p.ema21))}
+					fill="none"
+					className="stroke-blue-600"
+					strokeWidth="1.35"
+				/>
+				<path
+					d={pathFor(points.map((p) => p.close))}
+					fill="none"
+					className="stroke-slate-900"
+					strokeWidth="1.8"
+					strokeLinecap="round"
+				/>
+			</svg>
+		</div>
+	);
+}
 
 interface CryptoAnalystViewProps {
 	asset: CryptoAsset;
@@ -616,6 +733,16 @@ export default function CryptoAnalystView({
 									</dd>
 								</div>
 							</dl>
+						)}
+
+						{research?.chart && research.chart.length >= 2 && (
+							<StructureLevelChart
+								points={research.chart}
+								pivot={verdict.entryLow ?? research.pivot}
+								stop={verdict.stopPrice ?? research.stop}
+								target={verdict.targetPrice ?? research.target}
+								symbol={asset.symbol}
+							/>
 						)}
 
 						{research && research.contractions.length > 0 && (

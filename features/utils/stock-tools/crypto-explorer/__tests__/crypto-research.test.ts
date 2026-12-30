@@ -10,6 +10,8 @@ import {
 } from "../utils/crypto-research";
 import { roundCryptoPrice } from "../utils/formatters";
 import {
+	CRYPTO_SPOT_FEES,
+	evaluateCryptoPortfolioGuardrails,
 	netCryptoTradeRisk,
 	sizeCryptoPositionByRisk,
 } from "../utils/crypto-risk";
@@ -244,12 +246,12 @@ describe("Dual-Playbook Veteran Crypto Research Engine", () => {
 			startPrice: 100,
 			dailyDrift: 0.0015,
 			customMutator: (bars) => {
-				// Establish horizontal support floor at 135 across bars [-35, -4]
+				// Establish horizontal support floor at 135 across bars [-35, -4] with a 152 ceiling high
 				for (let i = bars.length - 35; i < bars.length - 4; i++) {
 					bars[i].low = 135;
-					bars[i].open = 138;
-					bars[i].close = 139;
-					bars[i].high = 148;
+					bars[i].open = 137;
+					bars[i].close = 138;
+					bars[i].high = i === bars.length - 15 ? 152 : 141;
 				}
 				// Sweep below 135 two days ago (low 133.2)
 				bars[bars.length - 3].low = 133.2;
@@ -459,5 +461,88 @@ describe("Dual-Playbook Veteran Crypto Research Engine", () => {
 		});
 		expect(zone.entryLow).toBe(100.2);
 		expect(zone.entryHigh).toBe(101.8);
+	});
+
+	it("pace-adjusts intraday UTC RVOL, catches close+2% overhead resistance, and blocks <150D stage2Trend", () => {
+		const btcBars = makeSyntheticBars(220, { dailyDrift: 0.001 });
+		const bars = makeSyntheticBars(220, {
+			startPrice: 120,
+			dailyDrift: 0.0025,
+			customMutator: (list) => {
+				// Overhead swing resistance only +1.8% above breakout close (~217)
+				list[list.length - 55].high = 217;
+				for (let i = list.length - 21; i < list.length - 1; i++) {
+					list[i].high = 210;
+					list[i].close = 206;
+					list[i].open = 205;
+					list[i].low = 202;
+				}
+				const last = list[list.length - 1];
+				last.open = 208;
+				last.low = 207.5;
+				last.high = 214;
+				last.close = 213.2;
+				// 6h into UTC day with 15M quote vol -> projected 24h vol = 60M (2.0x median)
+				last.quoteVolumeUsd = 15_000_000;
+				last.takerBuySharePct = 55;
+			},
+		});
+		const lastSession = bars[bars.length - 1].session;
+		const sixHoursIntoUtcDay = `${lastSession}T06:00:00Z`;
+		const nearRes = evaluateCryptoResearch({
+			symbol: "SOL",
+			category: "Layer 1",
+			bars,
+			btcBars,
+			vwap24h: 211,
+			retrievedAt: sixHoursIntoUtcDay,
+		});
+		expect(nearRes.isIntradaySession).toBe(true);
+		expect(nearRes.rvol30d).toBeGreaterThanOrEqual(1.8);
+		expect(nearRes.target).toBe(217);
+		expect(nearRes.isBlueSky).toBe(false);
+
+		const shortBars = makeSyntheticBars(80, { dailyDrift: 0.002 });
+		const shortRes = evaluateCryptoResearch({
+			symbol: "NEW",
+			category: "DeFi",
+			bars: shortBars,
+			btcBars,
+		});
+		expect(shortRes.criteria.stage2Trend).toBe("fail");
+	});
+
+	it("tracks portfolio heat (6% max) and category cluster (30% max) guardrails", () => {
+		const res = evaluateCryptoPortfolioGuardrails({
+			picks: [
+				{
+					id: "1",
+					symbol: "SOL",
+					pair: "SOLUSDT",
+					coinName: "Solana",
+					category: "Layer 1",
+					status: "active",
+					playbook: "VCP Breakout",
+					buyPrice: 200,
+					quantityUnits: 12,
+					notionalUsd: 2400,
+					stopLossPrice: 170,
+					targetPrice: 260,
+					entryDate: "2026-12-20T00:00:00Z",
+					highWatermark: 205,
+					lowWatermark: 198,
+				},
+			],
+			accountEquityUsd: 10_000,
+			candidateNotionalUsd: 1500,
+			candidateRiskUsd: 300,
+			candidateCategory: "Layer 1",
+		});
+		expect(res.openHeatPct).toBeGreaterThan(3);
+		expect(res.projectedHeatPct).toBeGreaterThan(6);
+		expect(res.heatExceeded).toBe(true);
+		expect(res.projectedCategoryPct).toBe(39);
+		expect(res.categoryExceeded).toBe(true);
+		expect(CRYPTO_SPOT_FEES.roundTripPct).toBe(0.003);
 	});
 });

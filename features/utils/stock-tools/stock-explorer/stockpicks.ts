@@ -10,6 +10,7 @@ import type {
 	ClosedTradesSummary,
 	StockPickThesis,
 } from "./types";
+import { IDX_FEES } from "./utils/paper-risk";
 
 /**
  * Deterministic Indonesian Rupiah formatting with standard id-ID locale.
@@ -66,6 +67,14 @@ export function calculatePickMetrics(
 	const pnlNominal = (currentPrice - pick.buyPrice) * totalShares;
 	const simulatedOutlay = pick.buyPrice * totalShares;
 	const currentMarketValue = currentPrice * totalShares;
+	const feeEntryCost = simulatedOutlay * (1 + IDX_FEES.buy);
+	const feeExitProceeds = currentMarketValue * (1 - IDX_FEES.sell);
+	const computedNetPnlNominal = feeExitProceeds - feeEntryCost;
+	const netUnrealizedPlNominal = isClosed
+		? (pick.review?.netPnlIdr ?? computedNetPnlNominal)
+		: computedNetPnlNominal;
+	const netUnrealizedPlPct =
+		feeEntryCost > 0 ? (netUnrealizedPlNominal / feeEntryCost) * 100 : pnlPct;
 
 	// Peak & Drawdown relative to Buy Price
 	const peakPrice = Math.max(
@@ -152,6 +161,8 @@ export function calculatePickMetrics(
 		unrealizedPlNominal: isClosed
 			? (pick.realizedPlNominal ?? pnlNominal)
 			: pnlNominal,
+		netUnrealizedPlNominal,
+		netUnrealizedPlPct,
 		simulatedOutlay,
 		currentMarketValue,
 		peakGainPct,
@@ -249,6 +260,7 @@ export function calculatePortfolioSummary(
 	let totalSimulatedCapital = 0;
 	let totalCurrentValue = 0;
 	let totalUnrealizedPlNominal = 0;
+	let totalNetUnrealizedPlNominal = 0;
 	let coreCapitalNominal = 0;
 	let swingCapitalNominal = 0;
 	let winningPicks = 0;
@@ -261,6 +273,8 @@ export function calculatePortfolioSummary(
 		totalSimulatedCapital += pick.simulatedOutlay;
 		totalCurrentValue += pick.currentMarketValue;
 		totalUnrealizedPlNominal += pick.unrealizedPlNominal;
+		totalNetUnrealizedPlNominal +=
+			pick.netUnrealizedPlNominal ?? pick.unrealizedPlNominal;
 
 		if (pick.bucket === "core") {
 			coreCapitalNominal += pick.simulatedOutlay;
@@ -295,6 +309,12 @@ export function calculatePortfolioSummary(
 		totalSimulatedCapital > 0
 			? (totalUnrealizedPlNominal / totalSimulatedCapital) * 100
 			: 0;
+	const totalNetUnrealizedPlPct =
+		totalSimulatedCapital > 0
+			? (totalNetUnrealizedPlNominal /
+					(totalSimulatedCapital * (1 + IDX_FEES.buy))) *
+				100
+			: 0;
 
 	const denominatorEquity = Math.max(
 		referenceEquityIdr,
@@ -319,6 +339,8 @@ export function calculatePortfolioSummary(
 		totalCurrentValue,
 		totalUnrealizedPlNominal,
 		totalUnrealizedPlPct,
+		totalNetUnrealizedPlNominal,
+		totalNetUnrealizedPlPct,
 		bestPerformer,
 		worstPerformer,
 		coreCapitalNominal,

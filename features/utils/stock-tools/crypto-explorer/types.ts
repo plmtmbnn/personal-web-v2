@@ -135,6 +135,13 @@ export interface CryptoResearch {
 	contractions: number[];
 	criteria: Record<string, "pass" | "fail" | "unavailable">;
 	pillars: CryptoPillarScores;
+	isIntradaySession?: boolean;
+	chart?: Array<{
+		session: string;
+		close: number;
+		ema21: number | null;
+		sma50: number | null;
+	}>;
 }
 
 export interface CryptoSwingCandidate {
@@ -208,6 +215,9 @@ export interface CryptoReplaySummary {
 	avgNetR: number | null;
 	avgMfeR: number | null;
 	avgMaeR: number | null;
+	btcBenchmarkReturnPct?: number | null;
+	edge5dWinRatePct?: number | null;
+	throttleMultiplier?: 1 | 0.5;
 }
 
 export interface CryptoCompassCondition {
@@ -219,6 +229,7 @@ export interface CryptoCompassCondition {
 	isTradingLocked: boolean;
 	riskPerTradePct: number;
 	maxExposurePct: number;
+	maxConcurrentPositions?: number;
 	btcDominancePct: number | null;
 	altcoinBtcDominanceMax: number;
 	isAltcoinGateClosed: boolean;

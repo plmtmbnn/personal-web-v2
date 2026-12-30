@@ -68,7 +68,7 @@ function CandidateSparkline({
 				<path
 					d={emaPath}
 					fill="none"
-					stroke="#94a3b8"
+					className="stroke-slate-400"
 					strokeWidth="1.25"
 					strokeDasharray="3 3"
 				/>
@@ -76,7 +76,7 @@ function CandidateSparkline({
 			<path
 				d={closePath}
 				fill="none"
-				stroke="#0f172a"
+				className="stroke-slate-900"
 				strokeWidth="1.75"
 				strokeLinecap="round"
 			/>
@@ -120,7 +120,7 @@ export default function CryptoExplorerView({
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [playbookFilter, setPlaybookFilter] = useState<
-		"all" | "confirmed" | "developing"
+		"all" | "confirmed" | "developing" | "blocked"
 	>("all");
 	const [sortCol, setSortCol] = useState<SortColumn>("quality");
 	const [sortDesc, setSortDesc] = useState(true);
@@ -173,9 +173,28 @@ export default function CryptoExplorerView({
 	useEffect(() => {
 		const paramTab = new URLSearchParams(window.location.search).get("tab");
 		if (paramTab === "simulator") setTab("simulator");
+		try {
+			const storedEq = Number(
+				window.localStorage.getItem("crypto-explorer:equity-usd"),
+			);
+			if (Number.isFinite(storedEq) && storedEq >= 100) {
+				setAccountEquityUsd(storedEq);
+			}
+		} catch {
+			// Ignore storage access errors
+		}
 		if (!initialScan) loadScan(false);
 		loadPicks();
 	}, [initialScan, loadScan, loadPicks]);
+
+	const handleChangeEquityUsd = useCallback((val: number) => {
+		setAccountEquityUsd(val);
+		try {
+			window.localStorage.setItem("crypto-explorer:equity-usd", String(val));
+		} catch {
+			// Ignore storage errors
+		}
+	}, []);
 
 	const filteredAssets = useMemo(() => {
 		const list = scan?.assets ?? [];
@@ -187,6 +206,13 @@ export default function CryptoExplorerView({
 					return false;
 				}
 				if (playbookFilter === "developing" && a.setupState !== "developing") {
+					return false;
+				}
+				if (
+					playbookFilter === "blocked" &&
+					a.setupState !== "vetoed" &&
+					a.setupState !== "extended"
+				) {
 					return false;
 				}
 				if (!q) return true;
@@ -263,7 +289,7 @@ export default function CryptoExplorerView({
 	const replay = scan?.replay;
 
 	return (
-		<main className="min-h-[100dvh] bg-slate-50/80 pt-24 sm:pt-32 pb-[max(8rem,calc(env(safe-area-inset-bottom,0px)+7rem))] sm:pb-36 px-4 sm:px-6 lg:px-8">
+		<main className="min-h-[100dvh] overflow-x-clip bg-slate-50/80 pt-24 sm:pt-32 pb-[max(8rem,calc(env(safe-area-inset-bottom,0px)+7rem))] sm:pb-36 px-4 sm:px-6 lg:px-8">
 			<div className="max-w-7xl mx-auto space-y-6">
 				<UtilHeader
 					title="Crypto Swing Explorer"
@@ -391,7 +417,7 @@ export default function CryptoExplorerView({
 				{scanError && (
 					<div
 						role="alert"
-						className="rounded-2xl border border-rose-200 border-l-4 border-l-rose-600 bg-white p-4 text-sm text-slate-800 shadow-xs"
+						className="rounded-2xl border border-rose-200/80 bg-rose-50/45 p-4 text-sm text-rose-950 shadow-xs"
 					>
 						Crypto market feeds could not be loaded. Click Refresh to retry.
 					</div>
@@ -409,7 +435,7 @@ export default function CryptoExplorerView({
 							isAdmin={isAdmin}
 							cloudError={cloudError}
 							accountEquityUsd={accountEquityUsd}
-							onChangeEquityUsd={setAccountEquityUsd}
+							onChangeEquityUsd={handleChangeEquityUsd}
 							onOpenNewPick={() => {
 								setAssetToSimulate(scan?.assets[0] ?? null);
 								setPlanToSimulate(null);
@@ -478,7 +504,7 @@ export default function CryptoExplorerView({
 									<span className="text-xs font-semibold text-slate-600 block">
 										BTC dominance gate
 									</span>
-									<p className="mt-1 text-base font-mono font-bold text-slate-900">
+									<p className="mt-1 text-base font-bold text-slate-900">
 										{compass?.btcDominancePct != null
 											? `${compass.btcDominancePct.toFixed(1)}%`
 											: "Unavailable"}
@@ -494,30 +520,30 @@ export default function CryptoExplorerView({
 									<span className="text-xs font-semibold text-slate-600 block">
 										Universe trend breadth
 									</span>
-									<p className="mt-1 text-base font-mono font-bold text-slate-900">
+									<p className="mt-1 text-base font-bold text-slate-900">
 										{breadth
 											? `${breadth.aboveSma50}/${breadth.total} > SMA50`
 											: "0/0"}
 									</p>
 									<p className="text-xs text-slate-600 mt-0.5">
-										{breadth
-											? `${breadth.outperformingBtc30d} outperforming BTC (30D)`
+										{breadth && breadth.total > 0
+											? `${breadth.aboveSma200}/${breadth.total} > SMA200 | ${breadth.outperformingBtc30d} beat BTC`
 											: ""}
 									</p>
 								</div>
 
 								<div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5">
 									<span className="text-xs font-semibold text-slate-600 block">
-										14D paper replay edge
+										20D paper replay edge
 									</span>
-									<p className="mt-1 text-base font-mono font-bold text-slate-900">
+									<p className="mt-1 text-base font-bold text-slate-900">
 										{replay && replay.winRatePct != null
 											? `${replay.winRatePct}% win (${replay.avgNetR && replay.avgNetR > 0 ? "+" : ""}${replay.avgNetR}R)`
-											: "No triggers in 14D"}
+											: "No triggers in 20D"}
 									</p>
 									<p className="text-xs text-slate-600 mt-0.5">
 										{replay
-											? `${replay.totalSignals} signals after 0.30% friction`
+											? `${replay.totalSignals} signals${replay.btcBenchmarkReturnPct != null ? ` | BTC ${fmtSignedPct(replay.btcBenchmarkReturnPct)}` : ""}${replay.throttleMultiplier === 0.5 ? " (0.5x edge throttle)" : ""}`
 											: ""}
 									</p>
 								</div>
@@ -542,7 +568,7 @@ export default function CryptoExplorerView({
 							</div>
 
 							{compass?.isTradingLocked && (
-								<div className="rounded-2xl border border-amber-200/90 border-l-4 border-l-amber-500 bg-white p-3.5 text-xs text-slate-800">
+								<div className="rounded-2xl border border-amber-200/80 bg-amber-50/45 p-3.5 text-xs text-amber-950">
 									<strong>Counter-regime caution:</strong> Investment Compass
 									Crypto is in <strong>{compass.stateLabel}</strong> capital
 									protection mode (0% live swing risk). Use confirmed setups for
@@ -589,7 +615,7 @@ export default function CryptoExplorerView({
 															{cand.name} ({cand.category})
 														</p>
 													</div>
-													<span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-mono font-bold text-white">
+													<span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
 														{cand.qualityScore}/100
 													</span>
 												</div>
@@ -601,13 +627,13 @@ export default function CryptoExplorerView({
 														<span className="text-slate-500 block">
 															Buy zone
 														</span>
-														<span className="font-mono font-bold text-slate-900">
+														<span className="font-bold text-slate-900">
 															{fmtUsdPrice(cand.entryHigh)}
 														</span>
 													</div>
 													<div className="rounded-xl bg-rose-50/60 p-2">
 														<span className="text-rose-800 block">Stop</span>
-														<span className="font-mono font-bold text-rose-900">
+														<span className="font-bold text-rose-900">
 															{fmtUsdPrice(cand.stop)}
 														</span>
 													</div>
@@ -615,7 +641,7 @@ export default function CryptoExplorerView({
 														<span className="text-emerald-800 block">
 															Target ({cand.netRAtEntryHigh}R)
 														</span>
-														<span className="font-mono font-bold text-emerald-900">
+														<span className="font-bold text-emerald-900">
 															{fmtUsdPrice(cand.target)}
 														</span>
 													</div>
@@ -691,7 +717,7 @@ export default function CryptoExplorerView({
 														({dev.playbookLabel})
 													</span>
 												</span>
-												<span className="text-xs font-mono font-semibold text-slate-700">
+												<span className="text-xs font-semibold text-slate-700">
 													{fmtUsdPrice(dev.close)}
 												</span>
 											</div>
@@ -733,6 +759,7 @@ export default function CryptoExplorerView({
 											["all", "All Liquid"],
 											["confirmed", "Confirmed (2R+)"],
 											["developing", "Developing"],
+											["blocked", "Vetoed / Extended"],
 										] as const
 									).map(([key, label]) => (
 										<button
@@ -774,7 +801,7 @@ export default function CryptoExplorerView({
 													{item.name}
 												</span>
 											</div>
-											<span className="text-xs font-mono font-bold text-slate-900">
+											<span className="text-xs font-bold text-slate-900">
 												{fmtUsdPrice(item.price)} (
 												{fmtSignedPct(item.change24hPct)})
 											</span>
@@ -784,8 +811,17 @@ export default function CryptoExplorerView({
 											<span>
 												Taker {item.spotTakerBuy24hPct?.toFixed(1) ?? "50.0"}%
 											</span>
-											<span className="font-mono font-bold text-slate-900">
-												Score {item.qualityScore}/100
+											<span className="font-bold text-slate-900">
+												{item.setupState === "confirmed"
+													? "Confirmed"
+													: item.setupState === "developing"
+														? "Watch"
+														: item.setupState === "vetoed"
+															? "Vetoed"
+															: item.setupState === "extended"
+																? "Extended"
+																: "No setup"}{" "}
+												{item.qualityScore}/100
 											</span>
 										</div>
 									</button>
@@ -960,11 +996,11 @@ export default function CryptoExplorerView({
 														)}
 													</div>
 												</td>
-												<td className="py-3 px-3 text-right font-mono font-semibold text-slate-900">
+												<td className="py-3 px-3 text-right font-semibold text-slate-900">
 													{fmtUsdPrice(item.price)}
 												</td>
 												<td
-													className={`py-3 px-3 text-right font-mono font-semibold ${
+													className={`py-3 px-3 text-right font-semibold ${
 														item.change24hPct > 0
 															? "text-emerald-700"
 															: item.change24hPct < 0
@@ -975,7 +1011,7 @@ export default function CryptoExplorerView({
 													{fmtSignedPct(item.change24hPct)}
 												</td>
 												<td
-													className={`py-3 px-3 text-right font-mono ${
+													className={`py-3 px-3 text-right ${
 														(item.rsVsBtc30dPct ?? 0) >= 0
 															? "text-emerald-700 font-semibold"
 															: "text-rose-700"
@@ -985,11 +1021,11 @@ export default function CryptoExplorerView({
 														? "Benchmark"
 														: fmtSignedPct(item.rsVsBtc30dPct)}
 												</td>
-												<td className="py-3 px-3 text-right font-mono text-slate-700">
+												<td className="py-3 px-3 text-right text-slate-700">
 													{fmtCompactUsd(item.quoteVolume24hUsd)}
 												</td>
 												<td
-													className={`py-3 px-3 text-right font-mono ${
+													className={`py-3 px-3 text-right ${
 														(item.spotTakerBuy24hPct ?? 50) >= 51.5
 															? "text-emerald-700 font-semibold"
 															: (item.spotTakerBuy24hPct ?? 50) < 49
@@ -1002,7 +1038,7 @@ export default function CryptoExplorerView({
 														: "Unavailable"}
 												</td>
 												<td
-													className={`py-3 px-3 text-right font-mono ${
+													className={`py-3 px-3 text-right ${
 														(item.fundingRate8hPct ?? 0) > 0.04
 															? "text-rose-700 font-semibold"
 															: (item.fundingRate8hPct ?? 0) <= 0
@@ -1015,7 +1051,7 @@ export default function CryptoExplorerView({
 														: "Spot"}
 												</td>
 												<td
-													className={`py-3 px-3 text-right font-mono ${
+													className={`py-3 px-3 text-right ${
 														item.hasDilutionOverhang
 															? "text-amber-700 font-semibold"
 															: "text-slate-700"
@@ -1027,12 +1063,16 @@ export default function CryptoExplorerView({
 												</td>
 												<td className="py-3 pl-3 text-right">
 													<span
-														className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 font-mono font-bold border ${
+														className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 font-bold border ${
 															item.setupState === "confirmed"
 																? "bg-emerald-50 text-emerald-800 border-emerald-200"
 																: item.setupState === "developing"
 																	? "bg-blue-50 text-blue-800 border-blue-200"
-																	: "bg-slate-100 text-slate-800 border-slate-200"
+																	: item.setupState === "vetoed"
+																		? "bg-rose-50 text-rose-800 border-rose-200"
+																		: item.setupState === "extended"
+																			? "bg-amber-50 text-amber-800 border-amber-200"
+																			: "bg-slate-100 text-slate-800 border-slate-200"
 														}`}
 													>
 														<span>
@@ -1040,7 +1080,11 @@ export default function CryptoExplorerView({
 																? "Confirmed"
 																: item.setupState === "developing"
 																	? "Watch"
-																	: "Neutral"}
+																	: item.setupState === "vetoed"
+																		? "Vetoed"
+																		: item.setupState === "extended"
+																			? "Extended"
+																			: "No setup"}
 														</span>
 														<span>{item.qualityScore}</span>
 													</span>
@@ -1061,6 +1105,7 @@ export default function CryptoExplorerView({
 				assetToSimulate={assetToSimulate}
 				planToSimulate={planToSimulate}
 				availableAssets={scan?.assets ?? []}
+				existingPicks={picks}
 				compassCondition={compass}
 				accountEquityUsd={accountEquityUsd}
 				onSaved={() => {

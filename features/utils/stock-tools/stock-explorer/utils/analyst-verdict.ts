@@ -234,7 +234,13 @@ export function resolveAnalystVerdict(input: {
 		);
 		const stopPrice = roundToIdxTick(research.stop, "down");
 		const riskSpan = Math.max(research.close - stopPrice, research.atr14 ?? 0);
-		const targetPrice = roundToIdxTick(research.close + 4 * riskSpan, "up");
+		const isBlueSky = research.resistance === null;
+		const targetPrice = research.resistance
+			? Math.max(
+					research.close,
+					roundToIdxTick(Math.ceil(research.resistance) - 1, "down"),
+				)
+			: roundToIdxTick(research.close + 4 * riskSpan, "up");
 		const extendedReason =
 			research.close > maxCap
 				? "Close is extended above the pivot ATR buy cap. Wait for a pullback."
@@ -329,7 +335,7 @@ export function resolveAnalystVerdict(input: {
 			targetPrice,
 			targetPct: pctDelta(entryHigh, targetPrice),
 			netRr,
-			isBlueSky: false,
+			isBlueSky,
 			warnings,
 			referenceLevels,
 			simulatorPlan: buildTradableSimulatorPlan(

@@ -146,21 +146,19 @@ export async function fetchCryptoPerpMetrics(
 					for (const row of rows) {
 						if (row.contract_type && row.contract_type !== "perpetual")
 							continue;
+						if (
+							typeof row.open_interest !== "number" ||
+							!Number.isFinite(row.open_interest) ||
+							row.open_interest <= 0
+						)
+							continue;
 						const sym = row.index_id?.trim().toUpperCase();
 						if (!sym || map.has(sym)) continue;
+						// Never assume 8h cadence from unstandardized CoinGecko rows; keep OI/basis only
 						map.set(sym, {
 							symbol: sym,
-							fundingRate8hPct:
-								typeof row.funding_rate === "number" &&
-								Number.isFinite(row.funding_rate)
-									? Number(row.funding_rate.toFixed(4))
-									: null,
-							openInterestUsd:
-								typeof row.open_interest === "number" &&
-								Number.isFinite(row.open_interest) &&
-								row.open_interest > 0
-									? Math.round(row.open_interest)
-									: null,
+							fundingRate8hPct: null,
+							openInterestUsd: Math.round(row.open_interest),
 							markOracleBasisPct:
 								typeof row.basis === "number" && Number.isFinite(row.basis)
 									? Number(row.basis.toFixed(4))

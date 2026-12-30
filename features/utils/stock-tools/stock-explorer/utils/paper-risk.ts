@@ -10,6 +10,8 @@ import { getIdxPriceTick, roundToIdxTick } from "../utils";
 export const MIN_NET_RR = 2;
 export const IDX_FEES = { buy: 0.0015, sell: 0.0025, slippageTicks: 1 };
 export const SHARES_PER_LOT = 100;
+export const MAX_IDX_PORTFOLIO_HEAT_PCT = 6.0;
+export const MAX_IDX_SECTOR_PCT = 30.0;
 
 export function modeledFill(
 	price: number,
@@ -350,5 +352,141 @@ export function evaluatePaperEntry(input: {
 		recommendedLots,
 		risk,
 		plannedLossIdr: lossPerLot == null ? null : lossPerLot * lots,
+	};
+}
+
+export interface IdxPortfolioGuardrailResult {
+	openHeatPct: number;
+	projectedHeatPct: number;
+	maxHeatPct: number;
+	heatExceeded: boolean;
+	sectorExposurePct: number;
+	projectedSectorExposurePct: number;
+	maxSectorPct: number;
+	sectorExceeded: boolean;
+	peakSectorName: string | null;
+	drawdown: DrawdownCircuitBreakerResult;
+	warnings: string[];
+}
+
+function positionRiskIdr(input: {
+	buyPrice: number;
+	stopLossPrice?: number;
+	quantityLots: number;
+}) {
+	const lots = Math.max(1, input.quantityLots || 1);
+	if (
+		input.stopLossPrice &&
+		input.stopLossPrice > 0 &&
+		input.buyPrice > input.stopLossPrice
+	) {
+		const risk = netTradeRisk(input.buyPrice, input.stopLossPrice, 0);
+		if (risk && risk.loss > 0) return risk.loss * SHARES_PER_LOT * lots;
+	}
+	return input.buyPrice * 0.1 * SHARES_PER_LOT * lots;
+}
+
+/** Evaluates open portfolio heat (6%), single-sector cluster (30%), and realized drawdown breaker. */
+export function evaluateIdxPortfolioGuardrails(input: {
+	picks: readonly StockPick[];
+	equityIdr: number;
+	candidate?: {
+		sector?: string;
+		buyPrice: number;
+		stopLossPrice?: number;
+		quantityLots: number;
+	};
+	nowIso?: string;
+}): IdxPortfolioGuardrailResult {
+	const safeEquity = Math.max(input.equityIdr, 0);
+	const closedForBreaker = input.picks
+		.filter((p) => p.status === "closed")
+		.map((p) => ({
+			status: p.status,
+			realizedPnlIdr: p.review?.netPnlIdr ?? p.realizedPlNominal ?? 0,
+			exitDate: p.closedDate,
+		}));
+	const drawdown = evaluateDrawdownCircuitBreaker(
+		closedForBreaker,
+		safeEquity,
+		input.nowIso,
+	);
+
+	let openRiskIdr = 0;
+	const sectorOutlays = new Map<string, number>();
+	for (const pick of input.picks) {
+		if (pick.status !== "active") continue;
+		const lots = Math.max(1, pick.quantityLots || 1);
+		openRiskIdr += positionRiskIdr(pick);
+		const sectorKey = pick.sector || "Unclassified";
+		sectorOutlays.set(
+			sectorKey,
+			(sectorOutlays.get(sectorKey) ?? 0) +
+				pick.buyPrice * SHARES_PER_LOT * lots,
+		);
+	}
+
+	const openHeatPct = safeEquity > 0 ? (openRiskIdr / safeEquity) * 100 : 0;
+	const candidateRiskIdr = input.candidate
+		? positionRiskIdr(input.candidate)
+		: 0;
+	const projectedHeatPct =
+		safeEquity > 0 ? ((openRiskIdr + candidateRiskIdr) / safeEquity) * 100 : 0;
+
+	let peakSectorName: string | null = null;
+	let peakSectorOutlay = 0;
+	for (const [sectorName, outlay] of sectorOutlays.entries()) {
+		if (outlay > peakSectorOutlay) {
+			peakSectorOutlay = outlay;
+			peakSectorName = sectorName;
+		}
+	}
+
+	const candidateSector = input.candidate?.sector;
+	const candidateOutlay = input.candidate
+		? input.candidate.buyPrice *
+			SHARES_PER_LOT *
+			Math.max(1, input.candidate.quantityLots || 1)
+		: 0;
+	const currentSectorOutlay = candidateSector
+		? (sectorOutlays.get(candidateSector) ?? 0)
+		: peakSectorOutlay;
+	const sectorExposurePct =
+		safeEquity > 0 ? (currentSectorOutlay / safeEquity) * 100 : 0;
+	const projectedSectorExposurePct =
+		safeEquity > 0
+			? ((currentSectorOutlay + (candidateSector ? candidateOutlay : 0)) /
+					safeEquity) *
+				100
+			: 0;
+
+	const heatExceeded = projectedHeatPct > MAX_IDX_PORTFOLIO_HEAT_PCT;
+	const sectorExceeded = projectedSectorExposurePct > MAX_IDX_SECTOR_PCT;
+	const warnings: string[] = [];
+	if (drawdown.reason) warnings.push(drawdown.reason);
+	if (heatExceeded) {
+		warnings.push(
+			`Open portfolio risk (${projectedHeatPct.toFixed(1)}%) exceeds ${MAX_IDX_PORTFOLIO_HEAT_PCT}% heat cap.`,
+		);
+	}
+	if (sectorExceeded) {
+		const label = candidateSector ?? peakSectorName ?? "Sector";
+		warnings.push(
+			`${label} concentration (${projectedSectorExposurePct.toFixed(1)}%) exceeds ${MAX_IDX_SECTOR_PCT}% limit.`,
+		);
+	}
+
+	return {
+		openHeatPct: Number(openHeatPct.toFixed(2)),
+		projectedHeatPct: Number(projectedHeatPct.toFixed(2)),
+		maxHeatPct: MAX_IDX_PORTFOLIO_HEAT_PCT,
+		heatExceeded,
+		sectorExposurePct: Number(sectorExposurePct.toFixed(2)),
+		projectedSectorExposurePct: Number(projectedSectorExposurePct.toFixed(2)),
+		maxSectorPct: MAX_IDX_SECTOR_PCT,
+		sectorExceeded,
+		peakSectorName: candidateSector ?? peakSectorName,
+		drawdown,
+		warnings,
 	};
 }

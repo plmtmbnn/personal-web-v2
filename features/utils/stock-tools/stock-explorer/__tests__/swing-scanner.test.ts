@@ -333,4 +333,29 @@ describe("IDX opening replay", () => {
 		expect(wideDeveloping.posture).toBe("developing");
 		expect(wideDeveloping.simulatorPlan.isTradableSetup).toBe(false);
 	});
+
+	it("caps non-shortlist confirmed targets at overhead resistance", () => {
+		const cappedVerdict = resolveAnalystVerdict({
+			stock: {
+				...stock,
+				Close: 1000,
+				High: 1005,
+				Low: 980,
+				Previous: 980,
+				NegoRatio: 0,
+				ARARisk: "Normal",
+			} as Parameters<typeof resolveAnalystVerdict>[0]["stock"],
+			research: {
+				...signal,
+				close: 1000,
+				pivot: 990,
+				stop: 950,
+				atr14: 20,
+				resistance: 1040,
+				resistanceSession: sessions[180],
+			},
+		});
+		expect(cappedVerdict.posture).toBe("no_entry");
+		expect(cappedVerdict.headline).toContain("Insufficient net reward");
+	});
 });

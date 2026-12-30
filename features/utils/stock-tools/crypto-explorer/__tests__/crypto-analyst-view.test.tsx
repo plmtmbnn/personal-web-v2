@@ -110,6 +110,10 @@ const sampleResearch: CryptoResearch = {
 		tokenomicsAndLiquidity: 9,
 		total: 90,
 	},
+	chart: [
+		{ session: "2026-12-24", close: 205, ema21: 200, sma50: 189 },
+		{ session: "2026-12-25", close: 215.5, ema21: 202.4, sma50: 190.1 },
+	],
 };
 
 describe("CryptoAnalystView & CryptoSwitcher", () => {
@@ -137,6 +141,11 @@ describe("CryptoAnalystView & CryptoSwitcher", () => {
 		expect(screen.getByText("Confirmed VCP Breakout")).toBeTruthy();
 		expect(screen.getByText("90 / 100")).toBeTruthy();
 		expect(screen.getByText("3/3 gates passed")).toBeTruthy();
+		expect(
+			screen.getByRole("img", {
+				name: /SOL 60-day daily close, EMA21, SMA50, and key trade levels/i,
+			}),
+		).toBeTruthy();
 
 		// Trigger simulator CTA
 		fireEvent.click(screen.getByRole("button", { name: /Plan in simulator/i }));

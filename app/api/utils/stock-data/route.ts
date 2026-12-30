@@ -13,7 +13,11 @@ import type {
 	SwingReplaySummary,
 	SwingScanResponse,
 } from "@/features/utils/stock-tools/stock-explorer/utils/idx-research";
-import { summarizeOpeningReplay } from "@/features/utils/stock-tools/stock-explorer/utils/swing-replay";
+import {
+	summarizeOpeningReplay,
+	SWING_REPLAY_SESSIONS,
+} from "@/features/utils/stock-tools/stock-explorer/utils/swing-replay";
+import { swingTradability } from "@/features/utils/stock-tools/stock-explorer/utils/swing-scanner";
 import { getCachedInvestmentCompass } from "@/features/investment/actions";
 import { getIdxPosture } from "@/features/investment/lib/idx-posture";
 import type { InvestmentCompassData } from "@/features/investment/types";
@@ -123,20 +127,39 @@ async function readSwingScan(): Promise<SwingScanResponse> {
 				message:
 					"IHSG regime snapshot for this close is not yet synced. Review Market Compass before sizing new swing entries.",
 			};
-	const developing: DevelopingCandidate[] = reason
-		? []
-		: (scan?.developing ??
-			Object.values(research?.results ?? {})
-				.filter(
-					(item) =>
-						item.state === "developing" &&
-						item.trendLeader &&
-						item.close != null &&
-						item.pivot != null &&
-						item.stop != null &&
-						item.close >= 100 &&
-						((item.pivot - item.close) / item.close) * 100 <= 6,
-				)
+	let developing: DevelopingCandidate[] = [];
+	if (!reason) {
+		if (scan?.developing) {
+			developing = scan.developing;
+		} else {
+			const rawDeveloping = Object.values(research?.results ?? {}).filter(
+				(item) =>
+					item.state === "developing" &&
+					item.trendLeader &&
+					item.close != null &&
+					item.pivot != null &&
+					item.stop != null &&
+					item.close >= 100 &&
+					((item.pivot - item.close) / item.close) * 100 <= 6,
+			);
+			const stockSnapshot =
+				rawDeveloping.length > 0
+					? await Promise.resolve()
+							.then(getStockDataSnapshot)
+							.catch(() => null)
+					: null;
+			const stockBySymbol = new Map(
+				(stockSnapshot?.data ?? []).map((row) => [row.StockCode, row]),
+			);
+			developing = rawDeveloping
+				.filter((item) => {
+					const liveRow = stockBySymbol.get(item.symbol);
+					if (stockBySymbol.size > 0 && liveRow) {
+						if (swingTradability(liveRow) === "blocked") return false;
+						if (liveRow.Value < 5_000_000_000) return false;
+					}
+					return true;
+				})
 				.map((item) => ({
 					symbol: item.symbol,
 					sector: item.sector,
@@ -155,12 +178,38 @@ async function readSwingScan(): Promise<SwingScanResponse> {
 						(b.percentile ?? 0) - (a.percentile ?? 0) ||
 						(a.volumeDryUp ?? 9) - (b.volumeDryUp ?? 9),
 				)
-				.slice(0, 5));
+				.slice(0, 5);
+		}
+	}
 	const shortlistReplays = outcomes.flatMap((o) =>
 		o.openingReplay?.shortlist ? [o.openingReplay.shortlist] : [],
 	);
-	const replaySummary: SwingReplaySummary | null = shortlistReplays.length
+	const ihsgPoints = compass?.markets?.history?.ihsg?.points ?? [];
+	const benchmarkReturnPct =
+		ihsgPoints.length > SWING_REPLAY_SESSIONS &&
+		ihsgPoints[ihsgPoints.length - 1 - SWING_REPLAY_SESSIONS]!.c > 0 &&
+		Number.isFinite(ihsgPoints.at(-1)!.c)
+			? Number(
+					(
+						((ihsgPoints.at(-1)!.c -
+							ihsgPoints[ihsgPoints.length - 1 - SWING_REPLAY_SESSIONS]!.c) /
+							ihsgPoints[ihsgPoints.length - 1 - SWING_REPLAY_SESSIONS]!.c) *
+						100
+					).toFixed(2),
+				)
+			: null;
+	const baseReplay = shortlistReplays.length
 		? summarizeOpeningReplay(shortlistReplays)
+		: null;
+	const replaySummary: SwingReplaySummary | null = baseReplay
+		? {
+				...baseReplay,
+				benchmarkReturnPct,
+				throttleApplied:
+					baseReplay.evaluated >= 10 &&
+					baseReplay.winRate != null &&
+					baseReplay.winRate < 0.5,
+			}
 		: null;
 	return {
 		closeSession,
@@ -173,6 +222,12 @@ async function readSwingScan(): Promise<SwingScanResponse> {
 					above50: research.breadth.above50,
 					covered50: research.breadth.covered50,
 					total: research.breadth.total,
+					fastBreadth8Pct: research.breadth.fastBreadth8Pct ?? null,
+					slowBreadth200Pct: research.breadth.slowBreadth200Pct ?? null,
+					inPinkZone: research.breadth.inPinkZone ?? false,
+					breadthDivergence20dPp:
+						research.breadth.breadthDivergence20dPp ?? null,
+					cyclicalVsDefensivePp: research.breadth.cyclicalVsDefensivePp ?? null,
 				}
 			: null,
 		replaySummary,

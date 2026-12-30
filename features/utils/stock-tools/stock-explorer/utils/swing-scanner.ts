@@ -3,6 +3,7 @@ import { getIdxAutoRejectionLimits, roundToIdxTick } from "../utils";
 import {
 	type DailyBar,
 	type DevelopingCandidate,
+	findNearestSwingResistance,
 	type ResearchSnapshot,
 	seriesThrough,
 	type SwingCandidate,
@@ -202,21 +203,7 @@ export function buildSwingScan(
 			continue;
 		}
 
-		const resistance = series
-			.slice(2, -2)
-			.reduce<DailyBar | null>((nearest, bar, index) => {
-				if (bar.high <= close || (nearest && nearest.high <= bar.high))
-					return nearest;
-				const neighbors = [
-					series[index],
-					series[index + 1],
-					series[index + 3],
-					series[index + 4],
-				];
-				return neighbors.every((other) => other.high < bar.high)
-					? bar
-					: nearest;
-			}, null);
+		const resistance = findNearestSwingResistance(series, close);
 		const isBlueSky = !resistance;
 		const target = resistance
 			? roundToIdxTick(Math.ceil(resistance.high) - 1)
@@ -280,7 +267,8 @@ export function buildSwingScan(
 
 		const araPrice =
 			row?.Previous && row.Previous > 0
-				? getIdxAutoRejectionLimits(row.Previous).araPrice
+				? getIdxAutoRejectionLimits(row.Previous, { remarks: row.Remarks })
+						.araPrice
 				: 0;
 		const nearAraWarning = araPrice > 0 && close >= araPrice * 0.985;
 

@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { checkAdmin } from "@/features/auth/actions";
+import { listCryptoPicksAction } from "../../actions/server-actions";
 import type {
 	CryptoAsset,
 	CryptoCompassCondition,
+	CryptoPick,
 	CryptoReplayOutcome,
 	CryptoResearch,
 	CryptoScanResponse,
@@ -73,11 +75,37 @@ export default function CryptoDetailPageView({
 	const [notFoundError, setNotFoundError] = useState(false);
 	const [loadError, setLoadError] = useState(false);
 	const [retryToken, setRetryToken] = useState(0);
+	const [refreshToken, setRefreshToken] = useState(0);
+	const [refreshing, setRefreshing] = useState(false);
+	const [accountEquityUsd, setAccountEquityUsd] = useState(5000);
+	const [existingPicks, setExistingPicks] = useState<CryptoPick[]>([]);
 	const [modalOpen, setModalOpen] = useState(false);
 	const [planToSimulate, setPlanToSimulate] = useState<CryptoTradePlan | null>(
 		null,
 	);
 	const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+	useEffect(() => {
+		try {
+			const storedEq = Number(
+				window.localStorage.getItem("crypto-explorer:equity-usd"),
+			);
+			if (Number.isFinite(storedEq) && storedEq >= 100) {
+				setAccountEquityUsd(storedEq);
+			}
+		} catch {
+			// Ignore storage errors
+		}
+	}, []);
+
+	useEffect(() => {
+		if (!isAdmin || !modalOpen) return;
+		listCryptoPicksAction()
+			.then((res) => {
+				if (Array.isArray(res.picks)) setExistingPicks(res.picks);
+			})
+			.catch(() => null);
+	}, [isAdmin, modalOpen]);
 
 	useEffect(() => {
 		let requestId = 0;
@@ -107,9 +135,15 @@ export default function CryptoDetailPageView({
 		setRetryToken((prev) => prev + 1);
 	}, []);
 
+	const triggerRefresh = useCallback(() => {
+		setRefreshing(true);
+		setRefreshToken((prev) => prev + 1);
+	}, []);
+
 	useEffect(() => {
 		if (
 			retryToken === 0 &&
+			refreshToken === 0 &&
 			initialDetail &&
 			initialDetail.asset.symbol.toUpperCase() === normalizedSymbol
 		) {
@@ -122,19 +156,21 @@ export default function CryptoDetailPageView({
 		}
 		if (!normalizedSymbol) {
 			setLoading(false);
+			setRefreshing(false);
 			setNotFoundError(true);
 			setLoadError(false);
 			return;
 		}
 
 		let cancelled = false;
-		setLoading(true);
+		if (refreshToken === 0) setLoading(true);
 		setNotFoundError(false);
 		setLoadError(false);
 
+		const refreshQuery = refreshToken > 0 ? "&refresh=1" : "";
 		Promise.all([
 			fetch(
-				`/api/utils/crypto-research?symbol=${encodeURIComponent(normalizedSymbol)}`,
+				`/api/utils/crypto-research?symbol=${encodeURIComponent(normalizedSymbol)}${refreshQuery}`,
 				{ cache: "no-store" },
 			).then(async (res) => {
 				if (res.status === 404 || res.status === 400) {
@@ -148,9 +184,9 @@ export default function CryptoDetailPageView({
 					data: (await res.json()) as SingleCryptoResearchResponse,
 				};
 			}),
-			initialScan
+			initialScan && refreshToken === 0
 				? Promise.resolve(initialScan)
-				: fetch("/api/utils/crypto-data")
+				: fetch(`/api/utils/crypto-data${refreshToken > 0 ? "?refresh=1" : ""}`)
 						.then((res) =>
 							res.ok ? (res.json() as Promise<CryptoScanResponse>) : null,
 						)
@@ -162,32 +198,37 @@ export default function CryptoDetailPageView({
 					setNotFoundError(true);
 					setDetail(null);
 				} else if (detailResult.status === "error" || !detailResult.data) {
-					setLoadError(true);
-					setDetail(null);
+					if (refreshToken === 0) {
+						setLoadError(true);
+						setDetail(null);
+					}
 				} else {
 					setDetail(detailResult.data);
 				}
-				if (scanRes) setScan(scanRes);
+				if (scanRes && Array.isArray(scanRes.assets)) setScan(scanRes);
 			})
 			.catch(() => {
-				if (!cancelled) setLoadError(true);
+				if (!cancelled && refreshToken === 0) setLoadError(true);
 			})
 			.finally(() => {
-				if (!cancelled) setLoading(false);
+				if (!cancelled) {
+					setLoading(false);
+					setRefreshing(false);
+				}
 			});
 
 		return () => {
 			cancelled = true;
 		};
-	}, [normalizedSymbol, initialDetail, initialScan, retryToken]);
+	}, [normalizedSymbol, initialDetail, initialScan, retryToken, refreshToken]);
 
 	const candidate =
-		scan?.candidates.find((c) => c.symbol === normalizedSymbol) ??
-		scan?.developing.find((d) => d.symbol === normalizedSymbol) ??
+		scan?.candidates?.find((c) => c.symbol === normalizedSymbol) ??
+		scan?.developing?.find((d) => d.symbol === normalizedSymbol) ??
 		null;
 
 	return (
-		<main className="min-h-[100dvh] bg-slate-50/80 pt-6 sm:pt-8 pb-[max(6rem,calc(env(safe-area-inset-bottom,0px)+5.5rem))] sm:pb-32 px-4 sm:px-6 lg:px-8">
+		<main className="min-h-[100dvh] overflow-x-clip bg-slate-50/80 pt-6 sm:pt-8 pb-[max(6rem,calc(env(safe-area-inset-bottom,0px)+5.5rem))] sm:pb-32 px-4 sm:px-6 lg:px-8">
 			<div className="max-w-6xl mx-auto space-y-5">
 				<div className="flex flex-wrap items-center justify-between gap-3">
 					<nav
@@ -229,13 +270,29 @@ export default function CryptoDetailPageView({
 						</span>
 					</nav>
 
-					<Link
-						href="/utils/crypto-explorer"
-						className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 shadow-xs hover:bg-slate-50 !no-underline"
-					>
-						<ArrowLeft aria-hidden="true" className="size-4" />
-						<span>All coins</span>
-					</Link>
+					<div className="flex items-center gap-2">
+						{detail && (
+							<button
+								type="button"
+								disabled={refreshing}
+								onClick={triggerRefresh}
+								className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 shadow-xs hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+							>
+								<RefreshCw
+									aria-hidden="true"
+									className={`size-4 ${refreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
+								/>
+								<span>{refreshing ? "Refreshing" : "Refresh"}</span>
+							</button>
+						)}
+						<Link
+							href="/utils/crypto-explorer"
+							className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 shadow-xs hover:bg-slate-50 !no-underline"
+						>
+							<ArrowLeft aria-hidden="true" className="size-4" />
+							<span>All coins</span>
+						</Link>
+					</div>
 				</div>
 
 				{savedNotice && (
@@ -348,8 +405,9 @@ export default function CryptoDetailPageView({
 					assetToSimulate={detail.asset}
 					planToSimulate={planToSimulate}
 					availableAssets={scan?.assets ?? [detail.asset]}
+					existingPicks={existingPicks}
 					compassCondition={detail.compassCondition}
-					accountEquityUsd={5000}
+					accountEquityUsd={accountEquityUsd}
 					onSaved={(pick) =>
 						setSavedNotice(
 							`Recorded ${pick.symbol} spot paper position at $${pick.buyPrice}.`,

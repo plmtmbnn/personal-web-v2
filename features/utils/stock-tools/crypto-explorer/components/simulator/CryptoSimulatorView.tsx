@@ -8,7 +8,10 @@ import {
 	closeCryptoPickAction,
 	deleteCryptoPickAction,
 } from "../../actions/server-actions";
-import { calculateCryptoPickMetrics } from "../../utils/crypto-risk";
+import {
+	calculateCryptoPickMetrics,
+	evaluateCryptoPortfolioGuardrails,
+} from "../../utils/crypto-risk";
 import {
 	fmtCryptoUnits,
 	fmtSignedPct,
@@ -92,8 +95,13 @@ export default function CryptoSimulatorView({
 			closedPicks.length > 0
 				? Number(((wins / closedPicks.length) * 100).toFixed(1))
 				: null;
-		return { openNotional, unrealizedUsd, realizedUsd, winRate };
-	}, [activePicks, closedPicks]);
+		const guardrails = evaluateCryptoPortfolioGuardrails({
+			picks,
+			liveAssets: assets,
+			accountEquityUsd,
+		});
+		return { openNotional, unrealizedUsd, realizedUsd, winRate, guardrails };
+	}, [activePicks, closedPicks, picks, assets, accountEquityUsd]);
 
 	const handleConfirmClose = async (id: string) => {
 		const px = Number(exitPriceInput);
@@ -149,7 +157,7 @@ export default function CryptoSimulatorView({
 						onChange={(e) =>
 							onChangeEquityUsd(Math.max(100, Number(e.target.value) || 1000))
 						}
-						className="mt-1 w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-mono font-bold text-slate-900"
+						className="mt-1 w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 px-3 text-base font-bold text-slate-900"
 					/>
 				</div>
 
@@ -157,11 +165,12 @@ export default function CryptoSimulatorView({
 					<span className="text-xs font-semibold text-slate-600 block">
 						Active spot exposure
 					</span>
-					<p className="mt-2 text-xl font-mono font-bold text-slate-900">
+					<p className="mt-2 text-xl font-bold text-slate-900">
 						{fmtUsdPrice(summary.openNotional)}
 					</p>
 					<p className="text-xs text-slate-500 mt-0.5">
-						{activePicks.length} open positions
+						{activePicks.length} open | Heat {summary.guardrails.openHeatPct}% /
+						6.0%
 					</p>
 				</div>
 
@@ -170,7 +179,7 @@ export default function CryptoSimulatorView({
 						Open unrealized P&amp;L
 					</span>
 					<p
-						className={`mt-2 text-xl font-mono font-bold ${
+						className={`mt-2 text-xl font-bold ${
 							summary.unrealizedUsd > 0
 								? "text-emerald-700"
 								: summary.unrealizedUsd < 0
@@ -191,7 +200,7 @@ export default function CryptoSimulatorView({
 						Closed realized P&amp;L
 					</span>
 					<p
-						className={`mt-2 text-xl font-mono font-bold ${
+						className={`mt-2 text-xl font-bold ${
 							summary.realizedUsd > 0
 								? "text-emerald-700"
 								: summary.realizedUsd < 0
@@ -204,16 +213,29 @@ export default function CryptoSimulatorView({
 					</p>
 					<p className="text-xs text-slate-500 mt-0.5">
 						{summary.winRate != null
-							? `${summary.winRate}% win rate (${closedPicks.length} closed)`
+							? `${summary.winRate}% win (${closedPicks.length} closed)`
 							: "No closed trades yet"}
+						{summary.guardrails.circuitBreaker.tier !== "normal"
+							? ` | ${summary.guardrails.circuitBreaker.riskMultiplier}x breaker`
+							: ""}
 					</p>
 				</div>
 			</div>
 
+			{summary.guardrails.circuitBreaker.reason && (
+				<div
+					role="status"
+					className="rounded-2xl border border-amber-200/80 bg-amber-50/45 p-4 text-xs text-amber-950 shadow-xs"
+				>
+					<strong>Drawdown circuit breaker:</strong>{" "}
+					{summary.guardrails.circuitBreaker.reason}
+				</div>
+			)}
+
 			{!isAdmin && (
 				<div
 					role="status"
-					className="rounded-2xl border border-slate-200 border-l-4 border-l-amber-500 bg-white p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-800 shadow-xs"
+					className="rounded-2xl border border-amber-200/80 bg-amber-50/45 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-800 shadow-xs"
 				>
 					<span>
 						Admin authentication is required to view or record cloud spot
@@ -231,7 +253,7 @@ export default function CryptoSimulatorView({
 			{(cloudError || actionError) && (
 				<div
 					role="alert"
-					className="rounded-2xl border border-amber-200/80 border-l-4 border-l-amber-500 bg-white p-4 text-xs text-slate-800 shadow-xs"
+					className="rounded-2xl border border-amber-200/80 bg-amber-50/45 p-4 text-xs text-amber-950 shadow-xs"
 				>
 					{actionError ?? cloudError}
 				</div>
@@ -347,6 +369,11 @@ export default function CryptoSimulatorView({
 															Target Hit
 														</span>
 													)}
+													{pick.alertStatus === "trailing_protect" && (
+														<span className="rounded-lg bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-bold text-amber-800">
+															Trailing Protect
+														</span>
+													)}
 												</div>
 												<p className="text-xs text-slate-600 mt-0.5">
 													{fmtCryptoUnits(pick.quantityUnits)} {pick.symbol} @{" "}
@@ -356,7 +383,7 @@ export default function CryptoSimulatorView({
 
 											<div className="text-right">
 												<p
-													className={`text-sm font-mono font-bold ${
+													className={`text-sm font-bold ${
 														pick.unrealizedPnlUsd >= 0
 															? "text-emerald-700"
 															: "text-rose-700"
@@ -366,7 +393,7 @@ export default function CryptoSimulatorView({
 													{fmtUsdPrice(pick.unrealizedPnlUsd)} (
 													{fmtSignedPct(pick.unrealizedPnlPct)})
 												</p>
-												<p className="text-xs font-mono text-slate-600">
+												<p className="text-xs text-slate-600">
 													Mark {fmtUsdPrice(pick.currentPrice)}
 												</p>
 											</div>
@@ -375,13 +402,13 @@ export default function CryptoSimulatorView({
 										<div className="grid grid-cols-2 gap-2 text-xs">
 											<div className="rounded-xl bg-white border border-slate-200/70 p-2">
 												<span className="text-slate-500 block">Stop</span>
-												<span className="font-mono font-semibold text-rose-800">
+												<span className="font-semibold text-rose-800">
 													{fmtUsdPrice(pick.stopLossPrice)}
 												</span>
 											</div>
 											<div className="rounded-xl bg-white border border-slate-200/70 p-2">
 												<span className="text-slate-500 block">Target</span>
-												<span className="font-mono font-semibold text-emerald-800">
+												<span className="font-semibold text-emerald-800">
 													{fmtUsdPrice(pick.targetPrice)}
 												</span>
 											</div>
@@ -396,7 +423,7 @@ export default function CryptoSimulatorView({
 														value={exitPriceInput}
 														onChange={(e) => setExitPriceInput(e.target.value)}
 														aria-label="Exit price USD"
-														className="min-h-11 rounded-xl border border-slate-200 px-2.5 text-base sm:text-xs font-mono"
+														className="min-h-11 rounded-xl border border-slate-200 px-2.5 text-base sm:text-xs"
 													/>
 													<select
 														value={exitReasonInput}
@@ -495,7 +522,7 @@ export default function CryptoSimulatorView({
 									</div>
 									<div className="flex items-center gap-3">
 										<span
-											className={`font-mono font-bold text-sm ${
+											className={`font-bold text-sm ${
 												(pick.realizedPnlUsd ?? 0) >= 0
 													? "text-emerald-700"
 													: "text-rose-700"

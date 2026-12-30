@@ -18,6 +18,7 @@ import {
 	calculatePickMetrics,
 	calculatePortfolioSummary,
 } from "../../stockpicks";
+import { evaluateIdxPortfolioGuardrails } from "../../utils/paper-risk";
 import { useScreener } from "../../context/ScreenerContext";
 import SimulatorTelemetryStrip from "./SimulatorTelemetryStrip";
 import StockpickCard from "./StockpickCard";
@@ -82,6 +83,13 @@ export default function StockpickSimulator({
 	const portfolioSummary = useMemo(() => {
 		return calculatePortfolioSummary(picksWithMetrics, accountEquityIdr);
 	}, [picksWithMetrics, accountEquityIdr]);
+
+	const guardrails = useMemo(() => {
+		return evaluateIdxPortfolioGuardrails({
+			picks: stockPicks,
+			equityIdr: accountEquityIdr,
+		});
+	}, [stockPicks, accountEquityIdr]);
 
 	const activeAlertCount = useMemo(() => {
 		return picksWithMetrics.filter(
@@ -212,7 +220,7 @@ export default function StockpickSimulator({
 						<TrendingUp className="w-3.5 h-3.5" />
 						<span>Active Positions</span>
 						<span
-							className={`text-xs px-1.5 py-0.5 rounded-md font-mono font-bold ${
+							className={`text-xs px-1.5 py-0.5 rounded-md tabular-nums font-bold ${
 								simulatorSubTab === "active"
 									? "bg-slate-800 text-slate-200"
 									: "bg-slate-100 text-slate-700"
@@ -235,7 +243,7 @@ export default function StockpickSimulator({
 						<History className="w-3.5 h-3.5" />
 						<span>Trade Journal &amp; Analytics</span>
 						<span
-							className={`text-xs px-1.5 py-0.5 rounded-md font-mono font-bold ${
+							className={`text-xs px-1.5 py-0.5 rounded-md tabular-nums font-bold ${
 								simulatorSubTab === "journal"
 									? "bg-slate-800 text-slate-200"
 									: "bg-slate-100 text-slate-700"
@@ -262,7 +270,7 @@ export default function StockpickSimulator({
 								type="button"
 								aria-pressed={accountEquityIdr === eq.value}
 								onClick={() => setAccountEquityIdr(eq.value)}
-								className={`min-h-11 px-3 py-1.5 rounded-xl text-xs font-mono font-bold transition-colors cursor-pointer border ${
+								className={`min-h-11 px-3 py-1.5 rounded-xl text-xs font-bold tabular-nums transition-colors cursor-pointer border ${
 									accountEquityIdr === eq.value
 										? "bg-indigo-600 text-white border-indigo-600"
 										: "bg-white text-slate-700 border-slate-200/80 hover:bg-slate-50"
@@ -287,7 +295,28 @@ export default function StockpickSimulator({
 				/* Sub-View 2: Active Positions Blotter */
 				<>
 					{/* Stage 1: Portfolio Telemetry Strip */}
-					<SimulatorTelemetryStrip summary={portfolioSummary} />
+					<SimulatorTelemetryStrip
+						summary={portfolioSummary}
+						guardrails={guardrails}
+					/>
+
+					{guardrails.warnings.length > 0 && (
+						<div
+							role="status"
+							className={`rounded-2xl border p-4 text-xs font-medium space-y-1 ${
+								guardrails.drawdown.tier === "paused" || guardrails.heatExceeded
+									? "border-rose-200/80 bg-rose-50/45 text-rose-900"
+									: "border-amber-200/80 bg-amber-50/45 text-amber-900"
+							}`}
+						>
+							<p className="font-bold">Portfolio Risk Guardrails</p>
+							<ul className="list-disc pl-4 space-y-0.5">
+								{guardrails.warnings.map((warning) => (
+									<li key={warning}>{warning}</li>
+								))}
+							</ul>
+						</div>
+					)}
 
 					{/* Stage 2: Controls & Actions Bar */}
 					<div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-5 sm:p-6 space-y-4">
@@ -341,7 +370,7 @@ export default function StockpickSimulator({
 											>
 												<span>{tab.label}</span>
 												<span
-													className={`text-xs px-1.5 py-0.5 rounded-md font-mono font-bold ${
+													className={`text-xs px-1.5 py-0.5 rounded-md tabular-nums font-bold ${
 														tab.id === "alerts" && tab.count > 0
 															? "bg-rose-100 text-rose-800"
 															: "bg-slate-100 text-slate-700"
@@ -443,7 +472,7 @@ export default function StockpickSimulator({
 						</div>
 
 						{cloudSyncError && (
-							<div className="flex items-center justify-between bg-white border border-slate-200/80 border-l-4 border-l-amber-500 text-slate-800 text-xs px-4 py-3 rounded-2xl shadow-xs">
+							<div className="flex items-center justify-between bg-amber-50/45 border border-amber-200/80 text-slate-800 text-xs px-4 py-3 rounded-2xl shadow-xs">
 								<span>Supabase notice: {cloudSyncError}</span>
 								<button
 									type="button"
@@ -456,7 +485,7 @@ export default function StockpickSimulator({
 						)}
 
 						{importError && (
-							<p className="text-xs text-rose-700 font-bold bg-white border border-slate-200/80 border-l-4 border-l-rose-500 p-3 rounded-2xl shadow-xs">
+							<p className="text-xs text-rose-800 font-bold bg-rose-50/45 border border-rose-200/80 p-3 rounded-2xl shadow-xs">
 								{importError}
 							</p>
 						)}

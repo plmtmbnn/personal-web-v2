@@ -45,7 +45,7 @@ export default function StockpickCard({
 			<div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
 				<div>
 					<div className="flex flex-wrap items-center gap-2">
-						<h4 className="text-xl font-bold font-mono text-slate-900 tracking-tight">
+						<h4 className="text-xl font-bold text-slate-900 tracking-tight">
 							{pick.stockCode}
 						</h4>
 						<span className="text-xs font-semibold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700">
@@ -182,7 +182,7 @@ export default function StockpickCard({
 						<Layers className="w-3.5 h-3.5 text-slate-500" />
 						<span>Entry Price</span>
 					</div>
-					<div className="text-base sm:text-lg font-bold font-mono text-slate-900 mt-0.5 tabular-nums">
+					<div className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 tabular-nums">
 						{fmtIDRPrice(pick.buyPrice)}
 					</div>
 					<div className="flex items-center gap-1.5 text-xs text-slate-600 font-medium mt-0.5 tabular-nums">
@@ -197,10 +197,10 @@ export default function StockpickCard({
 					<span className="text-xs font-bold text-slate-600 block">
 						Live Quote
 					</span>
-					<div className="text-base sm:text-lg font-bold font-mono text-slate-900 mt-0.5 tabular-nums">
+					<div className="text-base sm:text-lg font-bold text-slate-900 mt-0.5 tabular-nums">
 						{fmtIDRPrice(pick.currentPrice)}
 					</div>
-					<div className="flex items-center gap-1 text-xs font-mono font-semibold mt-0.5 tabular-nums">
+					<div className="flex items-center gap-1 text-xs font-semibold mt-0.5 tabular-nums">
 						<span
 							className={
 								pick.dayChange >= 0 ? "text-emerald-700" : "text-rose-700"
@@ -219,20 +219,27 @@ export default function StockpickCard({
 						Running Paper P/L
 					</span>
 					<div
-						className={`text-base sm:text-lg font-bold font-mono mt-0.5 tabular-nums ${
+						className={`text-base sm:text-lg font-bold mt-0.5 tabular-nums ${
 							isProfit ? "text-emerald-700" : "text-rose-700"
 						}`}
 					>
 						{fmtSignedPct(pick.unrealizedPlPct)}
 					</div>
 					<div
-						className={`text-xs font-mono font-semibold mt-0.5 tabular-nums ${
+						className={`text-xs font-semibold mt-0.5 tabular-nums ${
 							isProfit ? "text-emerald-700" : "text-rose-700"
 						}`}
 					>
 						{isProfit ? "+" : ""}
 						{fmtIDRPrice(pick.unrealizedPlNominal)} ({pick.quantityLots} lots)
 					</div>
+					{pick.netUnrealizedPlNominal != null && pick.status === "active" && (
+						<div className="text-[11px] font-medium text-slate-600 mt-0.5 tabular-nums">
+							Net (0.40% BEI): {pick.netUnrealizedPlNominal >= 0 ? "+" : ""}
+							{fmtIDRPrice(pick.netUnrealizedPlNominal)} (
+							{fmtSignedPct(pick.netUnrealizedPlPct ?? 0)})
+						</div>
+					)}
 				</div>
 			</div>
 
@@ -251,19 +258,19 @@ export default function StockpickCard({
 				<div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
 					<div className="flex flex-wrap items-center gap-2">
 						{pick.targetPrice && (
-							<span className="inline-flex items-center gap-1 text-xs font-mono text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-lg">
+							<span className="inline-flex items-center gap-1 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-lg tabular-nums">
 								<Target className="w-3 h-3 text-emerald-700" />
 								<span>TP: {fmtIDRPrice(pick.targetPrice)}</span>
 							</span>
 						)}
 						{pick.stopLossPrice && (
-							<span className="inline-flex items-center gap-1 text-xs font-mono text-rose-700 bg-rose-50 border border-rose-200/80 px-2 py-0.5 rounded-lg">
+							<span className="inline-flex items-center gap-1 text-xs text-rose-700 bg-rose-50 border border-rose-200/80 px-2 py-0.5 rounded-lg tabular-nums">
 								<ShieldAlert className="w-3 h-3 text-rose-700" />
 								<span>SL: {fmtIDRPrice(pick.stopLossPrice)}</span>
 							</span>
 						)}
 						{pick.riskRewardRatio && (
-							<span className="text-xs font-mono font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-lg">
+							<span className="text-xs font-bold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-lg tabular-nums">
 								RRR {pick.riskRewardRatio}:1
 							</span>
 						)}

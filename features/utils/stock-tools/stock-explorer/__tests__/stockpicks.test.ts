@@ -387,5 +387,20 @@ describe("Stockpick Simulator Calculations & Watermark Engine", () => {
 				tone: "blue",
 			});
 		});
+
+		it("computes fee-adjusted BEI net paper P/L alongside backwards-compatible gross nominal", () => {
+			const metrics = calculatePickMetrics({ ...samplePick, buyPrice: 9_800 }, {
+				StockCode: "BBCA",
+				Close: 10_000,
+				High: 10_000,
+				Low: 9_800,
+				Change: 200,
+				ChangePct: 2.04,
+			} as Parameters<typeof calculatePickMetrics>[1]);
+			// Buy 9800 * 1000 shares = 9.8M, Live 10000 * 1000 = 10M -> gross +200,000
+			// Net BEI = 10M * (1 - 0.0025) - 9.8M * (1 + 0.0015) = 9,975,000 - 9,814,700 = 160,300
+			expect(metrics.unrealizedPlNominal).toBe(200_000);
+			expect(metrics.netUnrealizedPlNominal).toBe(160_300);
+		});
 	});
 });

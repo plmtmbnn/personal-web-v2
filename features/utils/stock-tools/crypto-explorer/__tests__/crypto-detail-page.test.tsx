@@ -174,9 +174,35 @@ describe("Crypto detail normalization and page wrapper", () => {
 
 		view.unmount();
 		vi.mocked(checkAdmin).mockResolvedValue(true);
+		const refreshFetch = vi.fn(async (url: string) => {
+			if (url.includes("/api/utils/crypto-data")) {
+				return {
+					ok: true,
+					status: 200,
+					json: async () => ({
+						candidates: [],
+						developing: [],
+						assets: [initialDetail.asset],
+					}),
+				};
+			}
+			return {
+				ok: true,
+				status: 200,
+				json: async () => initialDetail,
+			};
+		});
+		vi.stubGlobal("fetch", refreshFetch);
 		render(<CryptoDetailPageView symbol="BTC" initialDetail={initialDetail} />);
 		expect(
 			await screen.findByRole("button", { name: /Plan in simulator/i }),
 		).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+		await waitFor(() =>
+			expect(refreshFetch).toHaveBeenCalledWith(
+				"/api/utils/crypto-research?symbol=BTC&refresh=1",
+				{ cache: "no-store" },
+			),
+		);
 	});
 });

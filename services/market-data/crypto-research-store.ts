@@ -36,9 +36,32 @@ import {
 } from "./crypto-universe";
 
 const SCAN_CACHE_KEY = "crypto:research:scan:v1";
+const SCAN_BACKUP_KEY = "crypto:research:scan:backup:v1";
 const REPLAY_SUMMARY_KEY = "crypto:research:replay:v1";
 const MIN_UNIVERSE_24H_VOL_USD = 15_000_000;
 const MAX_UNIVERSE_COINS = 55;
+
+export async function readCachedCryptoScan(
+	allowBackup = true,
+): Promise<CryptoScanResponse | null> {
+	const keys = allowBackup
+		? [SCAN_CACHE_KEY, SCAN_BACKUP_KEY]
+		: [SCAN_CACHE_KEY];
+	for (const key of keys) {
+		try {
+			const cached = await redis.get<CryptoScanResponse | string>(key);
+			if (!cached) continue;
+			const parsed: CryptoScanResponse =
+				typeof cached === "string" ? JSON.parse(cached) : cached;
+			if (parsed && Array.isArray(parsed.assets) && parsed.assets.length > 0) {
+				return parsed;
+			}
+		} catch {
+			// Try next cache tier
+		}
+	}
+	return null;
+}
 
 export interface CryptoReplayStatsSummary {
 	sampleSize: number;
@@ -177,24 +200,8 @@ export async function runCryptoScan(
 	forceRefresh = false,
 ): Promise<CryptoScanResponse> {
 	if (!forceRefresh) {
-		try {
-			const cached = await redis.get<CryptoScanResponse | string>(
-				SCAN_CACHE_KEY,
-			);
-			if (cached) {
-				const parsed: CryptoScanResponse =
-					typeof cached === "string" ? JSON.parse(cached) : cached;
-				if (
-					parsed &&
-					Array.isArray(parsed.assets) &&
-					parsed.assets.length > 0
-				) {
-					return parsed;
-				}
-			}
-		} catch {
-			// Fall through to live computation
-		}
+		const cached = await readCachedCryptoScan(false);
+		if (cached) return cached;
 	}
 
 	const [tickersMap, perpMap, universeMap, compassData] = await Promise.all([
@@ -325,9 +332,9 @@ export async function runCryptoScan(
 		if (built.confirmed) candidates.push(built.confirmed);
 		if (built.developing) developing.push(built.developing);
 
-		if (i < 20) {
+		if (i < 35) {
 			allReplayOutcomes.push(
-				...replayCryptoSignals(sym, category, bars, btcBars, 14),
+				...replayCryptoSignals(sym, category, bars, btcBars, 20),
 			);
 		}
 	}
@@ -361,7 +368,7 @@ export async function runCryptoScan(
 		universeCount: assets.length,
 		compassCondition,
 		breadth,
-		replay: summarizeCryptoReplay(allReplayOutcomes, 14),
+		replay: summarizeCryptoReplay(allReplayOutcomes, 20, btcBars),
 		candidates: candidates.slice(0, 6),
 		developing: developing.slice(0, 6),
 		assets,
@@ -376,6 +383,22 @@ export async function runCryptoScan(
 					.filter(Boolean)
 					.sort()
 					.at(-1) ?? asOf.slice(0, 10);
+			const winRs = allReplayOutcomes
+				.filter((o) => o.netR > 0)
+				.map((o) => o.netR);
+			const lossRs = allReplayOutcomes
+				.filter((o) => o.netR <= 0)
+				.map((o) => Math.abs(o.netR));
+			const avgWinR =
+				winRs.length > 0
+					? Number((winRs.reduce((s, r) => s + r, 0) / winRs.length).toFixed(2))
+					: 0;
+			const avgLossR =
+				lossRs.length > 0
+					? Number(
+							(lossRs.reduce((s, r) => s + r, 0) / lossRs.length).toFixed(2),
+						)
+					: 0;
 			const summaryPayload: CryptoReplayStatsSummary | null =
 				replaySummary.totalSignals > 0 &&
 				replaySummary.winRatePct != null &&
@@ -383,14 +406,15 @@ export async function runCryptoScan(
 					? {
 							sampleSize: replaySummary.totalSignals,
 							winRatePct: replaySummary.winRatePct,
-							avgWinR: Math.max(0, replaySummary.avgNetR),
-							avgLossR: Math.abs(Math.min(0, replaySummary.avgNetR)),
+							avgWinR,
+							avgLossR,
 							expectancyR: replaySummary.avgNetR,
 							asOfSession: resolvedSession,
 						}
 					: null;
 			await Promise.all([
-				redis.set(SCAN_CACHE_KEY, JSON.stringify(response), { ex: 900 }),
+				redis.set(SCAN_CACHE_KEY, JSON.stringify(response), { ex: 1800 }),
+				redis.set(SCAN_BACKUP_KEY, JSON.stringify(response), { ex: 86_400 }),
 				summaryPayload
 					? redis.set(REPLAY_SUMMARY_KEY, JSON.stringify(summaryPayload), {
 							ex: 86_400,
@@ -420,9 +444,9 @@ export async function inspectSingleCryptoSymbol(
 	}
 
 	const [tickersMap, perpMap, universeMap, compassData] = await Promise.all([
-		fetchBinanceVisionTickers(false),
-		fetchCryptoPerpMetrics(false),
-		fetchCryptoUniverseMeta(false),
+		fetchBinanceVisionTickers(forceRefresh),
+		fetchCryptoPerpMetrics(forceRefresh),
+		fetchCryptoUniverseMeta(forceRefresh),
 		getCachedInvestmentCompass().catch(() => null),
 	]);
 
@@ -434,7 +458,7 @@ export async function inspectSingleCryptoSymbol(
 		fetchBinanceVisionKlines(symbol, 365, forceRefresh),
 		symbol === "BTC"
 			? Promise.resolve([] as CryptoDailyBar[])
-			: fetchBinanceVisionKlines("BTC", 365, false),
+			: fetchBinanceVisionKlines("BTC", 365, forceRefresh),
 	]);
 	if (bars.length === 0) return null;
 

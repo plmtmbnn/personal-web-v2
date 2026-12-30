@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { useMarketData } from "../hooks/useMarketData";
+import { resolveStockForeignNetIdr } from "../utils";
 import type { IDXStock, ScoreWeights } from "../types";
 
 const mockWeights: ScoreWeights = {
@@ -327,5 +328,44 @@ describe("useMarketData Hook", () => {
 		expect(adro.High10D).toBe(3720);
 		expect(adro.Low10D).toBe(3380);
 		expect(adro.Return5D).toBeGreaterThan(8.0);
+	});
+
+	it("classifies two-sided foreign share volume exceeding 1.02x Volume as shares rather than IDR", () => {
+		const resolved = resolveStockForeignNetIdr({
+			No: 1,
+			IDStockSummary: 1,
+			Date: "2026-10-07",
+			StockCode: "BBCA",
+			StockName: "Bank Central Asia Tbk",
+			Remarks: "--",
+			Previous: 9100,
+			OpenPrice: 9100,
+			FirstTrade: 9100,
+			High: 9200,
+			Low: 9000,
+			Close: 9100,
+			Change: 0,
+			Volume: 162_700_000,
+			Value: 1_480_570_000_000,
+			Frequency: 50000,
+			IndexIndividual: 100,
+			Offer: 9125,
+			OfferVolume: 1000,
+			Bid: 9100,
+			BidVolume: 1000,
+			ListedShares: 123_275_000_000,
+			TradebleShares: 123_275_000_000,
+			WeightForIndex: 1,
+			ForeignBuy: 93_000_000,
+			ForeignSell: 142_700_000,
+			DelistingDate: "",
+			NonRegularVolume: 0,
+			NonRegularValue: 0,
+			NonRegularFrequency: 0,
+			persen: null,
+			percentage: null,
+		});
+		expect(resolved.unit).toBe("shares");
+		expect(resolved.netIdr).toBeCloseTo((93_000_000 - 142_700_000) * 9100, -5);
 	});
 });

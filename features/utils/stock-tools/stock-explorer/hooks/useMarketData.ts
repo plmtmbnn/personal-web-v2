@@ -13,6 +13,7 @@ import {
 	getTurnoverTier,
 	getIdxAutoRejectionLimits,
 	parseIdxRemarks,
+	resolveStockForeignNetIdr,
 } from "../utils";
 import {
 	resolvePrimaryOpportunity,
@@ -52,25 +53,22 @@ export function processIdxMarketData(
 				? stock.Value / stock.Volume
 				: stock.Close || stock.Previous || 0;
 
-		// Handle live volume shares vs mock nominal value if encountered
-		const isForeignNominalValue = stock.ForeignBuy > stock.Volume * 5;
-		const ForeignNetVol = isForeignNominalValue
+		const resolvedForeign = resolveStockForeignNetIdr(stock);
+		const isIdrUnit = resolvedForeign.unit === "idr";
+		const ForeignNet = resolvedForeign.netIdr ?? 0;
+		const ForeignNetVol = isIdrUnit
 			? vwap > 0
-				? Math.round((stock.ForeignBuy - stock.ForeignSell) / vwap)
+				? Math.round(ForeignNet / vwap)
 				: 0
 			: stock.ForeignBuy - stock.ForeignSell;
 
-		const ForeignNet = isForeignNominalValue
-			? stock.ForeignBuy - stock.ForeignSell
-			: ForeignNetVol * vwap;
-
 		// Basic aggregations
-		const buyVol = isForeignNominalValue
+		const buyVol = isIdrUnit
 			? vwap > 0
 				? Math.round(stock.ForeignBuy / vwap)
 				: 0
 			: stock.ForeignBuy;
-		const sellVol = isForeignNominalValue
+		const sellVol = isIdrUnit
 			? vwap > 0
 				? Math.round(stock.ForeignSell / vwap)
 				: 0

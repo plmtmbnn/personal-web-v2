@@ -17,6 +17,7 @@ import type {
 	ClosePickPayload,
 } from "../../types";
 import { fmtIDRPrice, fmtSignedPct } from "../../stockpicks";
+import { IDX_FEES } from "../../utils/paper-risk";
 
 interface CloseStockpickModalProps {
 	isOpen: boolean;
@@ -121,7 +122,11 @@ export function CloseStockpickModal({
 	const realizedPnlNominal = (exitPrice - pick.buyPrice) * totalShares;
 	const realizedPnlPct =
 		pick.buyPrice > 0 ? ((exitPrice - pick.buyPrice) / pick.buyPrice) * 100 : 0;
-	const isProfitable = realizedPnlNominal >= 0;
+	const netEntryCost = pick.buyPrice * totalShares * (1 + IDX_FEES.buy);
+	const netExitProceeds = exitPrice * totalShares * (1 - IDX_FEES.sell);
+	const netPnlNominal = netExitProceeds - netEntryCost;
+	const netPnlPct = netEntryCost > 0 ? (netPnlNominal / netEntryCost) * 100 : 0;
+	const isProfitable = netPnlNominal >= 0;
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -161,7 +166,7 @@ export function CloseStockpickModal({
 				<div className="flex items-center justify-between px-6 py-5 border-b border-slate-100 bg-slate-50/50">
 					<div>
 						<div className="flex items-center gap-2">
-							<span className="font-mono font-bold text-lg text-slate-900">
+							<span className="font-bold text-lg text-slate-900">
 								{pick.stockCode}
 							</span>
 							<span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200/60">
@@ -203,41 +208,48 @@ export function CloseStockpickModal({
 					>
 						<div className="flex items-center justify-between mb-2">
 							<span className="text-xs font-semibold text-slate-700">
-								Simulated Realized Outcome
+								Simulated Realized Outcome (Net 0.40% BEI)
 							</span>
 							<span
-								className={`text-xs font-bold font-mono px-2 py-0.5 rounded-lg ${
+								className={`text-xs font-bold px-2 py-0.5 rounded-lg tabular-nums ${
 									isProfitable
 										? "bg-emerald-100 text-emerald-800"
 										: "bg-rose-100 text-rose-800"
 								}`}
 							>
-								{fmtSignedPct(realizedPnlPct)}
+								{fmtSignedPct(netPnlPct)}
 							</span>
 						</div>
 
-						<div className="flex items-baseline justify-between">
-							<span
-								className={`text-2xl font-bold font-mono tracking-tight ${
-									isProfitable ? "text-emerald-700" : "text-rose-700"
-								}`}
-							>
-								{realizedPnlNominal >= 0 ? "+" : ""}
-								{fmtIDRPrice(realizedPnlNominal)}
-							</span>
-							<span className="text-xs text-slate-600 font-medium">
+						<div className="flex items-baseline justify-between gap-2">
+							<div>
+								<span
+									className={`text-2xl font-bold tracking-tight tabular-nums ${
+										isProfitable ? "text-emerald-700" : "text-rose-700"
+									}`}
+								>
+									{netPnlNominal >= 0 ? "+" : ""}
+									{fmtIDRPrice(netPnlNominal)}
+								</span>
+								<span className="block text-xs text-slate-600 tabular-nums mt-0.5">
+									Gross: {realizedPnlNominal >= 0 ? "+" : ""}
+									{fmtIDRPrice(realizedPnlNominal)} (
+									{fmtSignedPct(realizedPnlPct)})
+								</span>
+							</div>
+							<span className="text-xs text-slate-600 font-medium tabular-nums">
 								{pick.quantityLots} Lots ({totalShares.toLocaleString("id-ID")}{" "}
 								Shares)
 							</span>
 						</div>
 
 						{/* Watermark Reflection */}
-						<div className="mt-3 pt-3 border-t border-slate-200/50 grid grid-cols-3 gap-2 text-center text-xs">
+						<div className="mt-3 pt-3 border-t border-slate-200/50 grid grid-cols-3 gap-2 text-center text-xs tabular-nums">
 							<div>
 								<span className="text-slate-600 block text-xs font-bold">
 									Entry Price
 								</span>
-								<span className="font-mono font-semibold text-slate-800">
+								<span className="font-semibold text-slate-800">
 									{fmtIDRPrice(pick.buyPrice)}
 								</span>
 							</div>
@@ -245,7 +257,7 @@ export function CloseStockpickModal({
 								<span className="text-slate-600 block text-xs font-bold">
 									Peak Excursion
 								</span>
-								<span className="font-mono font-semibold text-emerald-700">
+								<span className="font-semibold text-emerald-700">
 									{fmtSignedPct(pick.peakGainPct)}
 								</span>
 							</div>
@@ -253,7 +265,7 @@ export function CloseStockpickModal({
 								<span className="text-slate-600 block text-xs font-bold">
 									Max Drawdown
 								</span>
-								<span className="font-mono font-semibold text-rose-700">
+								<span className="font-semibold text-rose-700">
 									{fmtSignedPct(pick.maxDrawdownPct)}
 								</span>
 							</div>
@@ -279,7 +291,7 @@ export function CloseStockpickModal({
 								step="1"
 								value={exitPrice || ""}
 								onChange={(e) => setExitPrice(Number(e.target.value) || 0)}
-								className="w-full min-h-11 pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-sm font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition-all"
+								className="w-full min-h-11 pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold text-slate-900 tabular-nums focus:outline-hidden focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition-all"
 								required
 							/>
 						</div>

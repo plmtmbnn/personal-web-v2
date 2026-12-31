@@ -1,3 +1,10 @@
+# [0.147.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.146.0...v0.147.0) (2026-12-31)
+
+
+### Features
+
+* **swing:** upgrade crypto Top 200 universe, IDX vcp-2, and UI accessibility ([69c75cc](https://github.com/plmtmbnn/personal-web-v2/commit/69c75cc4faca5fc2be2425969973862702471a6e))
+
 # [0.146.0](https://github.com/plmtmbnn/personal-web-v2/compare/v0.145.1...v0.146.0) (2026-12-30)
 
 

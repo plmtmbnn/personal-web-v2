@@ -70,6 +70,7 @@ function buildCompassCondition(
 		headline: posture.headline,
 		riskPerTradePct: posture.riskPerTradePct,
 		maxExposurePct: posture.maxExposurePct,
+		maxConcurrentPositions: posture.maxConcurrentPositions,
 		isTradingLocked: posture.isTradingLocked,
 		message,
 	};
@@ -185,10 +186,30 @@ async function readSwingScan(): Promise<SwingScanResponse> {
 		o.openingReplay?.shortlist ? [o.openingReplay.shortlist] : [],
 	);
 	const ihsgPoints = compass?.markets?.history?.ihsg?.points ?? [];
-	const benchmarkReturnPct =
-		ihsgPoints.length > SWING_REPLAY_SESSIONS &&
-		ihsgPoints[ihsgPoints.length - 1 - SWING_REPLAY_SESSIONS]!.c > 0 &&
-		Number.isFinite(ihsgPoints.at(-1)!.c)
+	const ihsgByDate = new Map(
+		ihsgPoints.map((pt) => [
+			new Date(pt.t * 1000).toISOString().slice(0, 10),
+			pt.c,
+		]),
+	);
+	const matchedReturns = shortlistReplays.flatMap((r) => {
+		if (r.state !== "filled" || !r.entrySession) return [];
+		const start = ihsgByDate.get(r.entrySession);
+		const end = ihsgByDate.get(r.date);
+		if (start != null && end != null && start > 0 && Number.isFinite(end)) {
+			return [((end - start) / start) * 100];
+		}
+		return [];
+	});
+	const benchmarkReturnPct = matchedReturns.length
+		? Number(
+				(
+					matchedReturns.reduce((sum, x) => sum + x, 0) / matchedReturns.length
+				).toFixed(2),
+			)
+		: ihsgPoints.length > SWING_REPLAY_SESSIONS &&
+				ihsgPoints[ihsgPoints.length - 1 - SWING_REPLAY_SESSIONS]!.c > 0 &&
+				Number.isFinite(ihsgPoints.at(-1)!.c)
 			? Number(
 					(
 						((ihsgPoints.at(-1)!.c -
@@ -206,15 +227,17 @@ async function readSwingScan(): Promise<SwingScanResponse> {
 				...baseReplay,
 				benchmarkReturnPct,
 				throttleApplied:
-					baseReplay.evaluated >= 10 &&
+					baseReplay.evaluated >= 15 &&
 					baseReplay.winRate != null &&
-					baseReplay.winRate < 0.5,
+					baseReplay.winRate < 0.45 &&
+					(baseReplay.expectancyR ?? 0) <= 0,
 			}
 		: null;
 	return {
 		closeSession,
 		openingSession,
 		candidates: reason ? [] : (scan?.candidates ?? []),
+		pullbacks: reason ? [] : (scan?.pullbacks ?? []),
 		reason,
 		compassCondition,
 		breadth: research?.breadth

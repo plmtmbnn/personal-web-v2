@@ -90,6 +90,37 @@ export function roundToIdxTick(
 	return Math.ceil(price / tick) * tick;
 }
 
+/**
+ * Steps down exactly one valid BEI tick below the given reference price,
+ * snapping off-tick float values cleanly below tick-tier boundaries.
+ */
+export function stepDownOneIdxTick(price: number): number {
+	if (!Number.isFinite(price) || price <= 1) return 1;
+	const floored = roundToIdxTick(price, "down");
+	if (floored < price - 1e-6) return floored;
+	const step = getIdxPriceTick(Math.max(1, floored - 1));
+	return Math.max(1, Math.floor((floored - step) / step) * step);
+}
+
+const DISTRESSED_IDX_NOTATIONS = new Set(["B", "M", "E", "S", "Q"]);
+const PENALIZED_IDX_NOTATIONS = new Set(["L", "A", "D", "V", "T", "Y", "N"]);
+
+export function getIdxDistressLevel(
+	info?: Pick<IdxRemarksInfo, "isWatchlistFca" | "specialNotations"> | null,
+): "blocked" | "penalized" | "none" {
+	if (!info) return "none";
+	if (
+		info.isWatchlistFca ||
+		info.specialNotations.some((code) => DISTRESSED_IDX_NOTATIONS.has(code))
+	) {
+		return "blocked";
+	}
+	if (info.specialNotations.some((code) => PENALIZED_IDX_NOTATIONS.has(code))) {
+		return "penalized";
+	}
+	return "none";
+}
+
 export const IDX_AUTO_REJECTION_RULES = {
 	effectiveDate: "2026-10-20",
 	decree: "SK Direksi BEI Kep-00158/BEI/10-2026",
@@ -118,11 +149,11 @@ const IDX_SPECIAL_NOTATION_CODES = new Set([
 ]);
 
 /**
- * Parses BEI 30-character Remarks string for board type and trailing special notations.
+ * Parses BEI Remarks string (20-40 chars) for board type and trailing special notations.
  */
 export function parseIdxRemarks(remarks?: string | null): IdxRemarksInfo {
 	const clean = remarks?.trim().toUpperCase() ?? "";
-	if (!/^[A-Z0-9-]{30}$/.test(clean)) {
+	if (!/^[A-Z0-9-]{20,40}$/.test(clean)) {
 		return {
 			boardCode: null,
 			isWatchlistFca: false,
@@ -132,7 +163,7 @@ export function parseIdxRemarks(remarks?: string | null): IdxRemarksInfo {
 	}
 
 	const boardCode = clean[4] === "-" ? null : clean[4];
-	const tail = clean.slice(18);
+	const tail = clean.length >= 20 ? clean.slice(18) : "";
 	const specialNotations: string[] = [];
 	for (const ch of tail) {
 		if (

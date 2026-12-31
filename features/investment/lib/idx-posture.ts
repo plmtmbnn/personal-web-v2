@@ -15,6 +15,7 @@ export function getIdxPosture(
 		riskCapitalBase: mandate?.riskCapitalBase,
 		tradingAllocationPct: mandate?.tradingAllocationPct,
 		coreRiskPerTradePct: permissions.coreRiskPerTradePct,
+		maxConcurrentPositions: mandate?.maxConcurrentPositions,
 		rawState: regime.state,
 		effectiveState: mandate?.state ?? regime.state,
 		score: regime.score,

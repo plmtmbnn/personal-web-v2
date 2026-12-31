@@ -91,12 +91,14 @@ function StructureLevelChart({
 	pivot,
 	stop,
 	target,
+	avwap,
 	symbol,
 }: {
 	points: NonNullable<CryptoResearch["chart"]>;
 	pivot: number | null;
 	stop: number | null;
 	target: number | null;
+	avwap?: number | null;
 	symbol: string;
 }) {
 	if (points.length < 2) return null;
@@ -108,6 +110,7 @@ function StructureLevelChart({
 		...(pivot ? [pivot] : []),
 		...(stop ? [stop] : []),
 		...(target ? [target] : []),
+		...(avwap ? [avwap] : []),
 	];
 	const min = Math.min(...vals);
 	const max = Math.max(...vals);
@@ -133,10 +136,12 @@ function StructureLevelChart({
 				<span className="font-semibold text-slate-800">
 					60-session price &amp; moving averages
 				</span>
-				<div className="flex flex-wrap items-center gap-3 text-slate-500">
+				<div className="flex flex-wrap items-center gap-3 text-slate-600">
 					<span>Close (slate)</span>
 					<span>EMA21 (blue)</span>
 					<span>SMA50 (dashed)</span>
+					<span>AVWAP (indigo)</span>
+					<span>Levels (dashed)</span>
 				</div>
 			</div>
 			<svg
@@ -165,6 +170,17 @@ function StructureLevelChart({
 						className="stroke-slate-400/80"
 						strokeWidth="1"
 						strokeDasharray="2 3"
+					/>
+				)}
+				{avwap != null && (
+					<line
+						x1={0}
+						x2={w}
+						y1={yFor(avwap)}
+						y2={yFor(avwap)}
+						className="stroke-indigo-500/70"
+						strokeWidth="1"
+						strokeDasharray="3 2"
 					/>
 				)}
 				{stop != null && (
@@ -251,7 +267,6 @@ export default function CryptoAnalystView({
 
 	return (
 		<div className="space-y-5">
-			{/* Header Card */}
 			<div className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-3">
 				<div className="flex flex-wrap items-start justify-between gap-3">
 					<div className="min-w-0 space-y-1">
@@ -288,6 +303,11 @@ export default function CryptoAnalystView({
 								<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-semibold border border-amber-300 bg-amber-50 text-amber-900">
 									<AlertTriangle aria-hidden="true" className="size-3" />
 									Low Float / High FDV
+								</span>
+							)}
+							{research?.signalStatus14d && (
+								<span className="px-2 py-0.5 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-700 capitalize">
+									14D Thesis: {research.signalStatus14d.replace("_", " ")}
 								</span>
 							)}
 						</div>
@@ -342,11 +362,8 @@ export default function CryptoAnalystView({
 				)}
 			</div>
 
-			{/* 12-Column Desktop / 1-Column Mobile Grid */}
 			<div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-				{/* Left 7 Columns: Verdict & 365D Structure */}
 				<div className="lg:col-span-7 space-y-5">
-					{/* Chapter 1: Swing Verdict & Action Plan */}
 					<section
 						aria-label="Crypto swing verdict and action plan"
 						className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4"
@@ -434,25 +451,25 @@ export default function CryptoAnalystView({
 								</div>
 								<dl className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs tabular-nums">
 									<div className="rounded-xl bg-slate-50/80 p-3">
-										<dt className="text-slate-500 font-medium">20D pivot</dt>
+										<dt className="text-slate-600 font-medium">20D pivot</dt>
 										<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
 											{fmtUsdPrice(verdict.referenceLevels.pivot)}
 										</dd>
 									</div>
 									<div className="rounded-xl bg-slate-50/80 p-3">
-										<dt className="text-slate-500 font-medium">HTF support</dt>
+										<dt className="text-slate-600 font-medium">HTF support</dt>
 										<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
 											{fmtUsdPrice(verdict.referenceLevels.supportFloor)}
 										</dd>
 									</div>
 									<div className="rounded-xl bg-slate-50/80 p-3">
-										<dt className="text-slate-500 font-medium">24H VWAP</dt>
+										<dt className="text-slate-600 font-medium">24H VWAP</dt>
 										<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
 											{fmtUsdPrice(verdict.referenceLevels.vwap24h)}
 										</dd>
 									</div>
 									<div className="rounded-xl bg-slate-50/80 p-3">
-										<dt className="text-slate-500 font-medium">
+										<dt className="text-slate-600 font-medium">
 											Daily ATR(14)
 										</dt>
 										<dd className="font-semibold text-slate-900 mt-0.5 text-sm">
@@ -473,7 +490,7 @@ export default function CryptoAnalystView({
 												? fmtUsdPrice(verdict.entryHigh)
 												: `${fmtUsdPrice(verdict.entryLow)} to ${fmtUsdPrice(verdict.entryHigh)}`}
 										</span>
-										<span className="text-xs text-slate-500 mt-0.5 block">
+										<span className="text-xs text-slate-600 mt-0.5 block">
 											Spot {fmtUsdPrice(asset.price)}
 										</span>
 									</div>
@@ -498,7 +515,7 @@ export default function CryptoAnalystView({
 											<Target aria-hidden="true" className="size-3.5" />
 											<span>
 												{verdict.isBlueSky
-													? "Target (3.5x ATR Blue-sky)"
+													? "Blue-sky target (2.5R / 3.5x ATR)"
 													: "Structural target"}
 											</span>
 										</div>
@@ -507,7 +524,12 @@ export default function CryptoAnalystView({
 										</span>
 										<span className="text-xs font-medium text-emerald-700 mt-0.5 block">
 											{verdict.targetPct != null
-												? `+${verdict.targetPct.toFixed(1)}% (0.30% fee deducted)`
+												? `+${verdict.targetPct.toFixed(1)}% (spread-aware net)`
+												: ""}
+											{verdict.tp1Price != null &&
+											verdict.targetPrice != null &&
+											verdict.tp1Price < verdict.targetPrice
+												? ` | TP1 ${fmtUsdPrice(verdict.tp1Price)} (BE stop)`
 												: ""}
 										</span>
 									</div>
@@ -525,7 +547,7 @@ export default function CryptoAnalystView({
 									<p className="text-xs font-semibold text-slate-900">
 										5-pillar score breakdown
 									</p>
-									<p className="text-xs text-slate-500">
+									<p className="text-xs text-slate-600">
 										Five checks out of 100 points: higher means stronger trend,
 										cleaner setup, real spot buying, and lower leverage risk.
 									</p>
@@ -578,7 +600,7 @@ export default function CryptoAnalystView({
 									const pct = Math.round((pillar.score / pillar.max) * 100);
 									const barColor =
 										pct >= 75
-											? "bg-emerald-500"
+											? "bg-emerald-600"
 											: pct >= 50
 												? "bg-amber-500"
 												: "bg-rose-500";
@@ -626,7 +648,6 @@ export default function CryptoAnalystView({
 						)}
 					</section>
 
-					{/* Chapter 2: 365D Structure, ALT/BTC RS & 10-Gate Checklist */}
 					<section
 						aria-label="365-day structure and institutional checklist"
 						className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-4"
@@ -721,7 +742,7 @@ export default function CryptoAnalystView({
 												? "Benchmark"
 												: fmtSignedPct(research.rsVsBtc30dPct)}
 										</span>
-										<span className="text-slate-500 block">
+										<span className="text-slate-600 block">
 											{asset.symbol === "BTC"
 												? "Base reference"
 												: research.rsVsBtc30dPct == null
@@ -729,6 +750,12 @@ export default function CryptoAnalystView({
 													: research.rsVsBtc30dPct >= 0
 														? "Leading BTC"
 														: "Lagging BTC"}
+											{research.rsVsEth30dPct != null && asset.symbol !== "ETH"
+												? ` | vs ETH ${fmtSignedPct(research.rsVsEth30dPct)}`
+												: ""}
+											{research.realizedVol30dAnnPct != null
+												? ` | Vol ${research.realizedVol30dAnnPct}%`
+												: ""}
 										</span>
 									</dd>
 								</div>
@@ -741,6 +768,7 @@ export default function CryptoAnalystView({
 								pivot={verdict.entryLow ?? research.pivot}
 								stop={verdict.stopPrice ?? research.stop}
 								target={verdict.targetPrice ?? research.target}
+								avwap={research.avwapFromBase}
 								symbol={asset.symbol}
 							/>
 						)}
@@ -749,20 +777,20 @@ export default function CryptoAnalystView({
 							<div className="border-b border-slate-100 pb-3 space-y-1 text-xs tabular-nums">
 								<div className="flex flex-wrap items-baseline justify-between gap-2">
 									<span className="font-semibold text-slate-800">
-										45D base contraction waves
+										90D base contraction waves
 									</span>
 									<div className="flex flex-wrap items-baseline gap-2">
 										<span className="font-semibold text-slate-900">
 											{research.contractions.map((c) => `${c}%`).join(" → ")}
 										</span>
 										{research.atrContractionRatio != null && (
-											<span className="text-slate-500">
+											<span className="text-slate-600">
 												ATR 14/50: {research.atrContractionRatio}x
 											</span>
 										)}
 									</div>
 								</div>
-								<p className="text-slate-500">
+								<p className="text-slate-600">
 									Smaller pullbacks left-to-right mean selling pressure is
 									fading (tight when ATR 14/50 ≤ 0.90x).
 								</p>
@@ -797,7 +825,9 @@ export default function CryptoAnalystView({
 															: "bg-amber-50 text-amber-900"
 												}`}
 											>
-												{status}
+												{key === "perpFundingHealth" && status === "unavailable"
+													? "Spot only"
+													: status}
 											</span>
 										</li>
 									);
@@ -845,9 +875,7 @@ export default function CryptoAnalystView({
 					</section>
 				</div>
 
-				{/* Right 5 Columns: 10D Spot CVD / Perp Microstructure & Verification */}
 				<div className="lg:col-span-5 space-y-5">
-					{/* Chapter 3: 10-Session Spot Taker CVD & Perp Positioning */}
 					<section
 						aria-label="10-session spot taker CVD and perpetual microstructure"
 						className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs space-y-5"
@@ -932,7 +960,7 @@ export default function CryptoAnalystView({
 														{isPos && (
 															<div
 																style={{ height: `${pct}%` }}
-																className="w-full rounded-t-xs bg-emerald-500"
+																className="w-full rounded-t-xs bg-emerald-600"
 															/>
 														)}
 													</div>
@@ -1016,7 +1044,7 @@ export default function CryptoAnalystView({
 							<div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden flex">
 								<div
 									style={{ width: `${asset.bidAskImbalancePct}%` }}
-									className="bg-emerald-500 h-full"
+									className="bg-emerald-600 h-full"
 								/>
 								<div
 									style={{ width: `${100 - asset.bidAskImbalancePct}%` }}
@@ -1081,7 +1109,12 @@ export default function CryptoAnalystView({
 								<dt className="text-slate-600">Perpetual open interest</dt>
 								<dd className="text-right">
 									<span className="font-semibold text-slate-900">
-										{fmtCompactUsd(asset.openInterestUsd)}
+										{asset.openInterestUsd != null
+											? fmtCompactUsd(asset.openInterestUsd)
+											: asset.fundingRate8hPct == null &&
+													asset.markOracleBasisPct == null
+												? "Spot only"
+												: "Unavailable"}
 									</span>
 									{asset.perpProvider && (
 										<span className="text-slate-500 ml-1.5">
@@ -1095,7 +1128,10 @@ export default function CryptoAnalystView({
 								<dd className="font-semibold text-slate-900 text-right">
 									{asset.markOracleBasisPct != null
 										? fmtSignedPct(asset.markOracleBasisPct, 3)
-										: "Unavailable"}
+										: asset.fundingRate8hPct == null &&
+												asset.openInterestUsd == null
+											? "Spot only"
+											: "Unavailable"}
 								</dd>
 							</div>
 							<div className="flex justify-between items-baseline gap-3 py-2">

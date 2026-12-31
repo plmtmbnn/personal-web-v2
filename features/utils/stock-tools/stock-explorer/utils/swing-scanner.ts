@@ -1,9 +1,16 @@
 import type { IDXStock } from "../types";
-import { getIdxAutoRejectionLimits, roundToIdxTick } from "../utils";
+import {
+	getIdxAutoRejectionLimits,
+	getIdxDistressLevel,
+	parseIdxRemarks,
+	roundToIdxTick,
+	stepDownOneIdxTick,
+} from "../utils";
 import {
 	type DailyBar,
 	type DevelopingCandidate,
 	findNearestSwingResistance,
+	type PullbackCandidate,
 	type ResearchSnapshot,
 	seriesThrough,
 	type SwingCandidate,
@@ -13,6 +20,8 @@ import { MIN_NET_RR, netTradeRisk } from "./paper-risk";
 export const SWING_TURNOVER_SESSIONS = 20;
 const MIN_TURNOVER_SESSIONS = 15;
 const MIN_MEDIAN_TURNOVER = 5_000_000_000;
+const MIN_OFFER_SHARES = 1_000;
+const MAX_BID_OFFER_SPREAD_PCT = 0.025;
 const MIN_PRICE_IDR = 100;
 const MAX_STOP_LOSS_PCT = 0.1;
 const RESISTANCE_SESSIONS = 252;
@@ -20,8 +29,8 @@ const RESISTANCE_SESSIONS = 252;
 export function swingTradability(row: IDXStock | undefined) {
 	const remarks = row?.Remarks?.trim();
 	if (!row || !remarks || !/^[A-Z0-9-]{20,40}$/.test(remarks)) return "unknown";
-	// The IDX summary ends its special-notation flags with X for the Watchlist Board.
-	if (remarks.endsWith("X")) return "blocked";
+	const parsedRemarks = parseIdxRemarks(remarks);
+	if (getIdxDistressLevel(parsedRemarks) === "blocked") return "blocked";
 	const quantities = [
 		row.Volume,
 		row.Frequency,
@@ -31,9 +40,12 @@ export function swingTradability(row: IDXStock | undefined) {
 		row.OfferVolume,
 	];
 	if (!quantities.every(Number.isFinite)) return "unknown";
-	return quantities.every((quantity) => quantity > 0) && row.OfferVolume >= 100
-		? "tradable"
-		: "blocked";
+	if (!quantities.every((quantity) => quantity > 0)) return "blocked";
+	if (row.OfferVolume < MIN_OFFER_SHARES) return "blocked";
+	if (row.Offer <= row.Bid) return "blocked";
+	if ((row.Offer - row.Bid) / row.Bid > MAX_BID_OFFER_SPREAD_PCT)
+		return "blocked";
+	return "tradable";
 }
 
 export function regularTurnoverBySession(bars: DailyBar[]) {
@@ -58,14 +70,17 @@ function computeQualityScore(input: {
 	sectorBreadthPct: number | null;
 	negoRatio?: number;
 	sma50ExtensionPct?: number | null;
+	rsAcceleration?: number | null;
+	contractionCount?: number;
+	distressLevel?: "blocked" | "penalized" | "none";
 }) {
 	const rsPts =
 		input.percentile != null
-			? Math.min(30, Math.max(0, ((input.percentile - 60) / 40) * 30))
-			: 15;
+			? Math.min(28, Math.max(0, ((input.percentile - 60) / 40) * 28))
+			: 14;
 	const volPts = Math.min(
-		15,
-		Math.max(0, ((input.breakoutVolume - 1.5) / 2.0) * 15),
+		14,
+		Math.max(0, ((input.breakoutVolume - 1.5) / 2.0) * 14),
 	);
 	const rangePts =
 		input.closeRangePct != null
@@ -75,9 +90,9 @@ function computeQualityScore(input: {
 		input.volumeDryUp == null
 			? 10
 			: input.volumeDryUp <= 0.7
-				? 20
+				? 18
 				: input.volumeDryUp <= 1.05
-					? Math.max(0, ((1.05 - input.volumeDryUp) / 0.35) * 20)
+					? Math.max(0, ((1.05 - input.volumeDryUp) / 0.35) * 18)
 					: 0;
 	const f1 = input.foreignNet1d;
 	const f5 = input.foreignNet5d;
@@ -93,20 +108,37 @@ function computeQualityScore(input: {
 		input.sectorBreadthPct != null
 			? Math.min(10, Math.max(0, (input.sectorBreadthPct / 100) * 10))
 			: 5;
+	const accelPts =
+		input.rsAcceleration != null && input.rsAcceleration > 0 ? 5 : 0;
+	const wavePts =
+		input.contractionCount != null
+			? input.contractionCount >= 2 && input.contractionCount <= 4
+				? 0
+				: input.contractionCount >= 5
+					? -5
+					: 0
+			: 0;
 	const negoPenalty = (input.negoRatio ?? 0) >= 25 ? 10 : 0;
 	const extensionPenalty =
 		input.sma50ExtensionPct != null && input.sma50ExtensionPct > 20 ? 8 : 0;
-	return Math.max(
-		0,
-		Math.round(
-			rsPts +
-				volPts +
-				rangePts +
-				dryUpPts +
-				foreignPts +
-				sectorPts -
-				negoPenalty -
-				extensionPenalty,
+	const notationPenalty = input.distressLevel === "penalized" ? 10 : 0;
+	return Math.min(
+		100,
+		Math.max(
+			0,
+			Math.round(
+				rsPts +
+					volPts +
+					rangePts +
+					dryUpPts +
+					foreignPts +
+					sectorPts +
+					accelPts +
+					wavePts -
+					negoPenalty -
+					extensionPenalty -
+					notationPenalty,
+			),
 		),
 	);
 }
@@ -124,13 +156,15 @@ export function buildSwingScan(
 		.slice(-SWING_TURNOVER_SESSIONS);
 	const candidates: SwingCandidate[] = [];
 	const developing: DevelopingCandidate[] = [];
+	const pullbacks: PullbackCandidate[] = [];
 	let missingEvidence = 0;
 	for (const signal of Object.values(research.results)) {
 		const { symbol, pivot, stop, close, breakoutVolume } = signal;
 		const isConfirmed = signal.state === "confirmed";
 		const isDeveloping = signal.state === "developing";
+		const isPullback = signal.state === "pullback_ready";
 		if (
-			(!isConfirmed && !isDeveloping) ||
+			(!isConfirmed && !isDeveloping && !isPullback) ||
 			!signal.trendLeader ||
 			!pivot ||
 			!stop ||
@@ -148,9 +182,11 @@ export function buildSwingScan(
 		if (isConfirmed) {
 			if ((close - stop) / close > maxStopWidth || (breakoutVolume ?? 0) < 1.5)
 				continue;
-		} else {
+		} else if (isDeveloping) {
 			const distanceToPivotPct = ((pivot - close) / close) * 100;
 			if (distanceToPivotPct < 0 || distanceToPivotPct > 6) continue;
+		} else if ((close - stop) / close > maxStopWidth) {
+			continue;
 		}
 		const row = stocks.get(symbol);
 		const tradability = swingTradability(row);
@@ -206,7 +242,7 @@ export function buildSwingScan(
 		const resistance = findNearestSwingResistance(series, close);
 		const isBlueSky = !resistance;
 		const target = resistance
-			? roundToIdxTick(Math.ceil(resistance.high) - 1)
+			? stepDownOneIdxTick(resistance.high)
 			: roundToIdxTick(
 					Math.max(
 						close + 4 * (close - stop),
@@ -220,13 +256,61 @@ export function buildSwingScan(
 		const resistanceSession = resistance
 			? resistance.session
 			: research.session;
+
+		if (isPullback) {
+			const entryLow = roundToIdxTick(close, "down");
+			let entryHigh = roundToIdxTick(
+				Math.min(close * 1.02, stepDownOneIdxTick(target)),
+				"down",
+			);
+			let pbNetR: number | null = null;
+			while (entryHigh >= entryLow) {
+				const candidateR = netTradeRisk(entryHigh, stop, target)?.ratio;
+				if (candidateR != null && candidateR >= MIN_NET_RR) {
+					pbNetR = candidateR;
+					break;
+				}
+				const nextHigh = stepDownOneIdxTick(entryHigh);
+				if (nextHigh >= entryHigh) break;
+				entryHigh = nextHigh;
+			}
+			if (entryHigh >= entryLow && pbNetR != null && pbNetR >= MIN_NET_RR) {
+				const maLabel =
+					signal.baseAvwap != null &&
+					signal.ema21 != null &&
+					signal.baseAvwap >= signal.ema21
+						? "Base AVWAP"
+						: "EMA(21)";
+				pullbacks.push({
+					symbol,
+					sector: signal.sector,
+					close,
+					entryLow,
+					entryHigh,
+					stop,
+					target,
+					resistance: resistancePrice,
+					resistanceSession,
+					pullbackMaLabel: maLabel,
+					percentile: signal.percentile ?? null,
+					volumeDryUp: signal.volumeDryUp ?? null,
+					foreignNet5d: signal.foreignNet5d ?? null,
+					medianTurnover,
+					netRAtCap: pbNetR,
+				});
+			}
+			continue;
+		}
+
 		const entryLow = roundToIdxTick(pivot, "down");
 		const netRAtClose = netTradeRisk(close, stop, target)?.ratio;
 		if (close < entryLow || netRAtClose == null || netRAtClose < MIN_NET_RR)
 			continue;
 
 		const atrCap = signal.atr14 != null ? pivot + signal.atr14 : pivot * 1.05;
-		let entryHigh = roundToIdxTick(Math.min(pivot * 1.05, atrCap, target - 1));
+		let entryHigh = roundToIdxTick(
+			Math.min(pivot * 1.05, atrCap, stepDownOneIdxTick(target)),
+		);
 		const sectorBreadth =
 			signal.sector && research.breadth?.sectors?.[signal.sector];
 		const sectorBreadthPct =
@@ -242,6 +326,11 @@ export function buildSwingScan(
 			signal.sma50 != null && signal.sma50 > 0
 				? ((close - signal.sma50) / signal.sma50) * 100
 				: null;
+		const spreadPct =
+			row && row.Bid > 0 && row.Offer > row.Bid
+				? Number((((row.Offer - row.Bid) / row.Bid) * 100).toFixed(2))
+				: null;
+		const distressLevel = getIdxDistressLevel(parseIdxRemarks(row?.Remarks));
 		const qualityScore = computeQualityScore({
 			percentile: signal.percentile ?? null,
 			breakoutVolume: breakoutVolume!,
@@ -252,7 +341,14 @@ export function buildSwingScan(
 			sectorBreadthPct,
 			negoRatio,
 			sma50ExtensionPct,
+			rsAcceleration: signal.rsAcceleration ?? null,
+			contractionCount: signal.contractionCount,
+			distressLevel,
 		});
+		const tp1Target = Math.min(
+			target,
+			roundToIdxTick(close + 1.75 * Math.max(close - stop, 1), "up"),
+		);
 		const chartStart = Math.max(0, series.length - 60);
 		const chart = series.slice(chartStart).map((point, offset) => {
 			const end = chartStart + offset + 1;
@@ -301,11 +397,17 @@ export function buildSwingScan(
 					isBlueSky,
 					nearAraWarning,
 					sectorBreadthPct,
+					tp1Target,
+					stopTrailAtr: 2.2,
+					timeStopSessions: 10,
+					spreadPct,
+					rsAcceleration: signal.rsAcceleration ?? null,
+					contractionCount: signal.contractionCount,
 					chart,
 				});
 				break;
 			}
-			const nextEntryHigh = roundToIdxTick(entryHigh - 1);
+			const nextEntryHigh = stepDownOneIdxTick(entryHigh);
 			if (nextEntryHigh >= entryHigh) break;
 			entryHigh = nextEntryHigh;
 		}
@@ -327,6 +429,14 @@ export function buildSwingScan(
 					(b.foreignNet5d ?? 0) - (a.foreignNet5d ?? 0) ||
 					a.distanceToPivotPct - b.distanceToPivotPct ||
 					(a.volumeDryUp ?? 9) - (b.volumeDryUp ?? 9) ||
+					a.symbol.localeCompare(b.symbol),
+			)
+			.slice(0, 5),
+		pullbacks: pullbacks
+			.sort(
+				(a, b) =>
+					(b.percentile ?? 0) - (a.percentile ?? 0) ||
+					b.netRAtCap - a.netRAtCap ||
 					a.symbol.localeCompare(b.symbol),
 			)
 			.slice(0, 5),

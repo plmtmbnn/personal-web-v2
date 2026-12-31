@@ -85,6 +85,11 @@ export default function StockpickCard({
 								<span>Trailing Protect</span>
 							</span>
 						)}
+						{pick.alertStatus === "time_stop" && (
+							<span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-200">
+								<span>Time Stop (10D+)</span>
+							</span>
+						)}
 						{pick.status === "closed" && (
 							<span className="text-xs font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700">
 								Closed

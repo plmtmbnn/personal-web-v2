@@ -94,7 +94,7 @@ const sampleResearch: CryptoResearch = {
 	pivot: 210,
 	supportFloor: 188,
 	stop: 198,
-	target: 245,
+	target: 255,
 	isBlueSky: true,
 	contractions: [18.5, 12.2, 7.4],
 	criteria: {
@@ -209,6 +209,15 @@ describe("CryptoAnalystView & CryptoSwitcher", () => {
 			screen.getByText(/Defensive protection \(0% new live swing risk\)/i),
 		).toBeTruthy();
 
+		// Verify live price above fitted 2.0R buy cap flags Pullback Only (Extended)
+		render(
+			<CryptoAnalystView
+				asset={makeAsset({ price: 219 })}
+				research={{ ...sampleResearch, target: 245 }}
+			/>,
+		);
+		expect(screen.getByText("Pullback Only (Extended)")).toBeTruthy();
+
 		render(
 			<CryptoPickModal
 				isOpen={true}
@@ -229,5 +238,31 @@ describe("CryptoAnalystView & CryptoSwitcher", () => {
 		const assetSelect = screen.getByLabelText("Asset") as HTMLSelectElement;
 		fireEvent.change(assetSelect, { target: { value: "SOL" } });
 		expect(Number(stopInput.value)).toBeGreaterThan(100);
+	});
+
+	it("labels spot-only assets as Spot only instead of Unavailable for perp fields", () => {
+		const spotOnlyAsset = makeAsset({
+			symbol: "MNT",
+			pair: "MNTUSDT",
+			fundingRate8hPct: null,
+			openInterestUsd: null,
+			markOracleBasisPct: null,
+			perpProvider: null,
+		});
+		const spotOnlyResearch: CryptoResearch = {
+			...sampleResearch,
+			symbol: "MNT",
+			pair: "MNTUSDT",
+			criteria: {
+				...sampleResearch.criteria,
+				perpFundingHealth: "unavailable",
+			},
+		};
+
+		render(
+			<CryptoAnalystView asset={spotOnlyAsset} research={spotOnlyResearch} />,
+		);
+
+		expect(screen.getAllByText("Spot only").length).toBeGreaterThanOrEqual(4);
 	});
 });

@@ -2,8 +2,9 @@ import { redis } from "@/lib/core/redis";
 import { BROWSER_USER_AGENT } from "./http";
 import type { CryptoTokenomicsMeta } from "@/features/utils/stock-tools/crypto-explorer/types";
 
-const UNIVERSE_CACHE_KEY = "crypto:universe:meta:v1";
-const UNIVERSE_BACKUP_KEY = "crypto:universe:meta:backup:v1";
+const UNIVERSE_CACHE_KEY = "crypto:universe:meta:v2";
+const UNIVERSE_BACKUP_KEY = "crypto:universe:meta:backup:v2";
+const UNIVERSE_EXTRA_CACHE_KEY = "crypto:universe:extra:v1";
 
 export const EXCLUDED_CRYPTO_SYMBOLS = new Set([
 	// Stablecoins & synthetic dollars
@@ -22,6 +23,11 @@ export const EXCLUDED_CRYPTO_SYMBOLS = new Set([
 	"CRVUSD",
 	"GHO",
 	"LUSD",
+	"RLUSD",
+	"USD1",
+	"USDP",
+	"GUSD",
+	"BUSD",
 	"EURC",
 	"AEUR",
 	"EURI",
@@ -193,6 +199,130 @@ interface CoinGeckoMarketItem {
 	market_cap_rank?: number | null;
 }
 
+function normalizeCoinGeckoMarketRows(
+	items: CoinGeckoMarketItem[],
+): CryptoTokenomicsMeta[] {
+	const list: CryptoTokenomicsMeta[] = [];
+	const seen = new Set<string>();
+	for (const row of items) {
+		const sym = row.symbol?.trim().toUpperCase() ?? "";
+		if (!isEligibleCryptoSymbol(sym) || seen.has(sym)) continue;
+		seen.add(sym);
+
+		const mcap =
+			typeof row.market_cap === "number" && row.market_cap > 0
+				? row.market_cap
+				: null;
+		const fdv =
+			typeof row.fully_diluted_valuation === "number" &&
+			row.fully_diluted_valuation > 0
+				? row.fully_diluted_valuation
+				: null;
+		const ratio =
+			mcap != null && fdv != null && fdv > 0
+				? Number(Math.min(1, mcap / fdv).toFixed(3))
+				: null;
+
+		list.push({
+			symbol: sym,
+			name: row.name?.trim() || sym,
+			category: resolveCryptoCategory(sym),
+			marketCapUsd: mcap,
+			fdvUsd: fdv,
+			mcapToFdvRatio: ratio,
+			marketCapRank:
+				typeof row.market_cap_rank === "number" ? row.market_cap_rank : null,
+		});
+	}
+	return list;
+}
+
+export async function fetchMissingCryptoMeta(
+	symbols: string[],
+	forceRefresh = false,
+): Promise<Map<string, CryptoTokenomicsMeta>> {
+	const wanted = [
+		...new Set(
+			symbols
+				.map((s) => s.trim().toUpperCase())
+				.filter((s) => isEligibleCryptoSymbol(s)),
+		),
+	].slice(0, 100);
+	const result = new Map<string, CryptoTokenomicsMeta>();
+	if (wanted.length === 0) return result;
+
+	const cachedMap = new Map<string, CryptoTokenomicsMeta>();
+	if (!forceRefresh) {
+		try {
+			const cached = await redis.get<CryptoTokenomicsMeta[] | string>(
+				UNIVERSE_EXTRA_CACHE_KEY,
+			);
+			if (cached) {
+				const list: CryptoTokenomicsMeta[] =
+					typeof cached === "string" ? JSON.parse(cached) : cached;
+				if (Array.isArray(list)) {
+					for (const item of list) {
+						cachedMap.set(item.symbol, item);
+					}
+				}
+			}
+		} catch {
+			// Fall through
+		}
+	}
+
+	const toFetch: string[] = [];
+	for (const sym of wanted) {
+		const hit = cachedMap.get(sym);
+		if (hit && hit.mcapToFdvRatio != null) {
+			result.set(sym, hit);
+		} else {
+			toFetch.push(sym);
+		}
+	}
+
+	if (toFetch.length === 0) return result;
+
+	try {
+		const query = encodeURIComponent(
+			toFetch.map((s) => s.toLowerCase()).join(","),
+		);
+		const res = await fetch(
+			`https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&symbols=${query}&order=market_cap_desc&per_page=250&page=1&sparkline=false`,
+			{
+				headers: {
+					Accept: "application/json",
+					"User-Agent": BROWSER_USER_AGENT,
+				},
+				cache: "no-store",
+				signal: AbortSignal.timeout(8000),
+			},
+		);
+		if (res.ok) {
+			const items = (await res.json()) as CoinGeckoMarketItem[];
+			if (Array.isArray(items) && items.length > 0) {
+				for (const item of normalizeCoinGeckoMarketRows(items)) {
+					result.set(item.symbol, item);
+					cachedMap.set(item.symbol, item);
+				}
+				try {
+					await redis.set(
+						UNIVERSE_EXTRA_CACHE_KEY,
+						JSON.stringify([...cachedMap.values()]),
+						{ ex: 3600 },
+					);
+				} catch {
+					// Non-fatal
+				}
+			}
+		}
+	} catch (e) {
+		console.warn("[CryptoUniverse] Extra CoinGecko symbol fetch failed:", e);
+	}
+
+	return result;
+}
+
 export async function fetchCryptoUniverseMeta(
 	forceRefresh = false,
 ): Promise<Map<string, CryptoTokenomicsMeta>> {
@@ -215,7 +345,7 @@ export async function fetchCryptoUniverseMeta(
 
 	try {
 		const res = await fetch(
-			"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false",
+			"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=200&page=1&sparkline=false",
 			{
 				headers: {
 					Accept: "application/json",
@@ -229,40 +359,7 @@ export async function fetchCryptoUniverseMeta(
 		if (res.ok) {
 			const items = (await res.json()) as CoinGeckoMarketItem[];
 			if (Array.isArray(items) && items.length > 0) {
-				const list: CryptoTokenomicsMeta[] = [];
-				const seen = new Set<string>();
-				for (const row of items) {
-					const sym = row.symbol?.trim().toUpperCase() ?? "";
-					if (!isEligibleCryptoSymbol(sym) || seen.has(sym)) continue;
-					seen.add(sym);
-
-					const mcap =
-						typeof row.market_cap === "number" && row.market_cap > 0
-							? row.market_cap
-							: null;
-					const fdv =
-						typeof row.fully_diluted_valuation === "number" &&
-						row.fully_diluted_valuation > 0
-							? row.fully_diluted_valuation
-							: mcap;
-					const ratio =
-						mcap != null && fdv != null && fdv > 0
-							? Number(Math.min(1, mcap / fdv).toFixed(3))
-							: null;
-
-					list.push({
-						symbol: sym,
-						name: row.name?.trim() || sym,
-						category: resolveCryptoCategory(sym),
-						marketCapUsd: mcap,
-						fdvUsd: fdv,
-						mcapToFdvRatio: ratio,
-						marketCapRank:
-							typeof row.market_cap_rank === "number"
-								? row.market_cap_rank
-								: null,
-					});
-				}
+				const list = normalizeCoinGeckoMarketRows(items);
 
 				if (list.length > 0) {
 					try {

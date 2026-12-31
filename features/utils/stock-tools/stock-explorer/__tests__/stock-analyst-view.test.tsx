@@ -344,4 +344,56 @@ describe("StockAnalystView", () => {
 
 		expect(onSelectStock).toHaveBeenCalledWith(bbca);
 	});
+
+	it("renders Playbook B pullback reclaim verdict and aligned <= 1.05x dry-up trigger", () => {
+		render(
+			<StockAnalystView
+				stock={makeStock({ StockCode: "PBRK", Close: 6100 })}
+				layout="page"
+				stockSession="2026-12-11"
+				initialResearch={{
+					session: "2026-12-11",
+					version: "idx-vcp-2",
+					evidence: {
+						symbol: "PBRK",
+						sector: "Banking",
+						state: "pullback_ready",
+						reason:
+							"Stage-2 leader pulled back on dry-up volume to EMA21 / Base AVWAP and reversed green.",
+						trendLeader: true,
+						sessions: 260,
+						provider: "idx",
+						adjustment: "observed",
+						verifiedOverlap: true,
+						retrievedAt: "2026-12-11T10:00:00.000Z",
+						close: 6100,
+						sma50: 5700,
+						sma150: 5300,
+						sma200: 5000,
+						ema21: 6050,
+						baseAvwap: 6075,
+						slope200Pct: 1.5,
+						rangePositionPct: 92,
+						relativeStrength: 18,
+						percentile: 88,
+						criteria: { volumeDryUp: "pass", history: "pass" },
+						contractions: [10.5, 5.2],
+						pivot: 6200,
+						stop: 5900,
+						volumeDryUp: 0.78,
+						breakoutVolume: 1.1,
+						atr14: 150,
+						closeRangePct: 82,
+						resistance: 6900,
+					},
+					outcomes: [],
+				}}
+				onSimulateTrade={simulateTradeMock}
+				titleId="page-stock-title"
+			/>,
+		);
+
+		expect(screen.getByText("Pullback reclaim (Base AVWAP)")).toBeTruthy();
+		expect(screen.getByText(/Target ≤ 1.05x/)).toBeTruthy();
+	});
 });

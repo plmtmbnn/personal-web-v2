@@ -174,24 +174,32 @@ describe("Crypto detail normalization and page wrapper", () => {
 
 		view.unmount();
 		vi.mocked(checkAdmin).mockResolvedValue(true);
-		const refreshFetch = vi.fn(async (url: string) => {
-			if (url.includes("/api/utils/crypto-data")) {
+		const refreshFetch = vi.fn(
+			async (
+				url: string,
+			): Promise<{
+				ok: boolean;
+				status: number;
+				json: () => Promise<unknown>;
+			}> => {
+				if (url.includes("/api/utils/crypto-data")) {
+					return {
+						ok: true,
+						status: 200,
+						json: async () => ({
+							candidates: [],
+							developing: [],
+							assets: [initialDetail.asset],
+						}),
+					};
+				}
 				return {
 					ok: true,
 					status: 200,
-					json: async () => ({
-						candidates: [],
-						developing: [],
-						assets: [initialDetail.asset],
-					}),
+					json: async () => initialDetail,
 				};
-			}
-			return {
-				ok: true,
-				status: 200,
-				json: async () => initialDetail,
-			};
-		});
+			},
+		);
 		vi.stubGlobal("fetch", refreshFetch);
 		render(<CryptoDetailPageView symbol="BTC" initialDetail={initialDetail} />);
 		expect(
@@ -203,6 +211,28 @@ describe("Crypto detail normalization and page wrapper", () => {
 				"/api/utils/crypto-research?symbol=BTC&refresh=1",
 				{ cache: "no-store" },
 			),
+		);
+
+		refreshFetch.mockImplementationOnce(async () => ({
+			ok: false,
+			status: 503,
+			json: async () => ({ error: "Upstream unavailable" }),
+		}));
+		fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+		expect(
+			await screen.findByText(
+				/Could not refresh live crypto research\. Showing last loaded snapshot\./i,
+			),
+		).toBeTruthy();
+		expect(screen.getByText("Sessions: 2026-12-24 to 2026-12-25")).toBeTruthy();
+
+		fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+		await waitFor(() =>
+			expect(
+				screen.queryByText(
+					/Could not refresh live crypto research\. Showing last loaded snapshot\./i,
+				),
+			).toBeNull(),
 		);
 	});
 });

@@ -74,11 +74,13 @@ export default function CryptoDetailPageView({
 	const [loading, setLoading] = useState(!initialDetail);
 	const [notFoundError, setNotFoundError] = useState(false);
 	const [loadError, setLoadError] = useState(false);
+	const [refreshError, setRefreshError] = useState<string | null>(null);
 	const [retryToken, setRetryToken] = useState(0);
 	const [refreshToken, setRefreshToken] = useState(0);
 	const [refreshing, setRefreshing] = useState(false);
 	const [accountEquityUsd, setAccountEquityUsd] = useState(5000);
 	const [existingPicks, setExistingPicks] = useState<CryptoPick[]>([]);
+	const [picksError, setPicksError] = useState<string | null>(null);
 	const [modalOpen, setModalOpen] = useState(false);
 	const [planToSimulate, setPlanToSimulate] = useState<CryptoTradePlan | null>(
 		null,
@@ -100,11 +102,17 @@ export default function CryptoDetailPageView({
 
 	useEffect(() => {
 		if (!isAdmin || !modalOpen) return;
+		setPicksError(null);
 		listCryptoPicksAction()
 			.then((res) => {
 				if (Array.isArray(res.picks)) setExistingPicks(res.picks);
+				if (res.error) setPicksError(res.error);
 			})
-			.catch(() => null);
+			.catch(() => {
+				setPicksError(
+					"Could not load existing positions for portfolio heat check.",
+				);
+			});
 	}, [isAdmin, modalOpen]);
 
 	useEffect(() => {
@@ -166,6 +174,7 @@ export default function CryptoDetailPageView({
 		if (refreshToken === 0) setLoading(true);
 		setNotFoundError(false);
 		setLoadError(false);
+		setRefreshError(null);
 
 		const refreshQuery = refreshToken > 0 ? "&refresh=1" : "";
 		Promise.all([
@@ -201,6 +210,10 @@ export default function CryptoDetailPageView({
 					if (refreshToken === 0) {
 						setLoadError(true);
 						setDetail(null);
+					} else {
+						setRefreshError(
+							"Could not refresh live crypto research. Showing last loaded snapshot.",
+						);
 					}
 				} else {
 					setDetail(detailResult.data);
@@ -208,7 +221,13 @@ export default function CryptoDetailPageView({
 				if (scanRes && Array.isArray(scanRes.assets)) setScan(scanRes);
 			})
 			.catch(() => {
-				if (!cancelled && refreshToken === 0) setLoadError(true);
+				if (cancelled) return;
+				if (refreshToken === 0) setLoadError(true);
+				else {
+					setRefreshError(
+						"Could not refresh live crypto research. Showing last loaded snapshot.",
+					);
+				}
 			})
 			.finally(() => {
 				if (!cancelled) {
@@ -243,7 +262,7 @@ export default function CryptoDetailPageView({
 						</Link>
 						<ChevronRight
 							aria-hidden="true"
-							className="size-3.5 text-slate-400"
+							className="size-3.5 text-slate-500"
 						/>
 						<Link
 							href="/utils"
@@ -253,7 +272,7 @@ export default function CryptoDetailPageView({
 						</Link>
 						<ChevronRight
 							aria-hidden="true"
-							className="hidden size-3.5 text-slate-400 sm:block"
+							className="hidden size-3.5 text-slate-500 sm:block"
 						/>
 						<Link
 							href="/utils/crypto-explorer"
@@ -263,7 +282,7 @@ export default function CryptoDetailPageView({
 						</Link>
 						<ChevronRight
 							aria-hidden="true"
-							className="size-3.5 text-slate-400"
+							className="size-3.5 text-slate-500"
 						/>
 						<span aria-current="page" className="font-semibold text-slate-900">
 							{normalizedSymbol || "Symbol"}
@@ -276,7 +295,7 @@ export default function CryptoDetailPageView({
 								type="button"
 								disabled={refreshing}
 								onClick={triggerRefresh}
-								className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 shadow-xs hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+								className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 shadow-xs hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
 							>
 								<RefreshCw
 									aria-hidden="true"
@@ -294,6 +313,22 @@ export default function CryptoDetailPageView({
 						</Link>
 					</div>
 				</div>
+
+				{refreshError && (
+					<div
+						role="alert"
+						className="rounded-2xl border border-rose-200/80 bg-rose-50/45 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-950 shadow-xs"
+					>
+						<span>{refreshError}</span>
+						<button
+							type="button"
+							onClick={triggerRefresh}
+							className="inline-flex min-h-11 items-center rounded-xl border border-rose-200 bg-white px-3 text-xs font-semibold text-slate-900 hover:bg-slate-50 cursor-pointer"
+						>
+							Retry
+						</button>
+					</div>
+				)}
 
 				{savedNotice && (
 					<div
@@ -406,6 +441,7 @@ export default function CryptoDetailPageView({
 					planToSimulate={planToSimulate}
 					availableAssets={scan?.assets ?? [detail.asset]}
 					existingPicks={existingPicks}
+					picksError={picksError}
 					compassCondition={detail.compassCondition}
 					accountEquityUsd={accountEquityUsd}
 					onSaved={(pick) =>

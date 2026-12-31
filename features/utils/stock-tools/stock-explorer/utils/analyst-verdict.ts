@@ -1,5 +1,9 @@
 import type { ProcessedStock, StockTradePlan } from "../types";
-import { roundToIdxTick } from "../utils";
+import {
+	getIdxDistressLevel,
+	roundToIdxTick,
+	stepDownOneIdxTick,
+} from "../utils";
 import type {
 	DevelopingCandidate,
 	StockResearch,
@@ -8,7 +12,8 @@ import type {
 import { calculateStockTradePlan } from "./opportunityPredicates";
 import { MIN_NET_RR, netTradeRisk } from "./paper-risk";
 
-export type AnalystSetupPosture = "confirmed" | "developing" | "no_entry";
+export type AnalystSetupPosture =
+	"confirmed" | "pullback_ready" | "developing" | "no_entry";
 
 export interface AnalystVerdict {
 	posture: AnalystSetupPosture;
@@ -68,6 +73,12 @@ function buildWarnings(
 			`BEI notation: ${stock.RemarksInfo.specialNotations.join(", ")}`,
 		);
 	}
+	if (stock.Offer > 0 && stock.Bid > 0 && stock.Offer > stock.Bid) {
+		const spreadPct = ((stock.Offer - stock.Bid) / stock.Bid) * 100;
+		if (spreadPct > 1.5) {
+			warnings.push(`Wide closing spread (${spreadPct.toFixed(1)}%)`);
+		}
+	}
 	if (research?.volumeDryUp != null && research.volumeDryUp > 1.05) {
 		warnings.push(
 			`Heavy base volume (dry-up ${research.volumeDryUp.toFixed(2)}x)`,
@@ -92,6 +103,15 @@ function buildTradableSimulatorPlan(
 	netRr: number | null,
 	netLoss: number | null,
 	setupNote: string,
+	extra?: Partial<
+		Pick<
+			StockTradePlan,
+			| "target1TrimPct"
+			| "trailingAtrMultiple"
+			| "timeStopSessions"
+			| "pullbackMaLabel"
+		>
+	>,
 ): StockTradePlan {
 	const target1Pct = pctDelta(entryHigh, target1);
 	const riskPerShare = Math.max(1, entryHigh - stopLoss);
@@ -105,6 +125,10 @@ function buildTradableSimulatorPlan(
 		target1Pct,
 		target2: target1,
 		target2Pct: target1Pct,
+		target1TrimPct: extra?.target1TrimPct,
+		trailingAtrMultiple: extra?.trailingAtrMultiple,
+		timeStopSessions: extra?.timeStopSessions,
+		pullbackMaLabel: extra?.pullbackMaLabel,
 		riskRewardRatio: Number(((target1 - entryHigh) / riskPerShare).toFixed(2)),
 		netRiskRewardRatio: netRr,
 		netLossPerShare: netLoss,
@@ -138,15 +162,18 @@ export function resolveAnalystVerdict(input: {
 		atr14: research?.atr14 ?? null,
 	};
 
+	const distressLevel = getIdxDistressLevel(stock.RemarksInfo);
 	const hardBlockReason = stock.RemarksInfo?.isWatchlistFca
 		? "Watchlist Board (Notasi X, Full Call Auction) is excluded from standard swing execution."
-		: stock.ARARisk === "ARA"
-			? "Locked at ARA ceiling with zero offer liquidity. Do not chase."
-			: stock.ARARisk === "ARB"
-				? "Locked at ARB floor with zero bid liquidity. Wait for absorption."
-				: stock.Close > 0 && stock.Close < 100
-					? "Price is below the Rp 100 minimum swing liquidity floor."
-					: null;
+		: distressLevel === "blocked"
+			? "High-risk BEI special notation (B/M/E/S/Q) is excluded from swing execution."
+			: stock.ARARisk === "ARA"
+				? "Locked at ARA ceiling with zero offer liquidity. Do not chase."
+				: stock.ARARisk === "ARB"
+					? "Locked at ARB floor with zero bid liquidity. Wait for absorption."
+					: stock.Close > 0 && stock.Close < 100
+						? "Price is below the Rp 100 minimum swing liquidity floor."
+						: null;
 
 	if (hardBlockReason) {
 		return {
@@ -213,6 +240,11 @@ export function resolveAnalystVerdict(input: {
 				netRr,
 				net?.loss ?? basePlan.netLossPerShare ?? null,
 				"IDX Swing Scanner confirmed VCP breakout levels.",
+				{
+					target1TrimPct: 50,
+					trailingAtrMultiple: swingCandidate.stopTrailAtr ?? 2.2,
+					timeStopSessions: swingCandidate.timeStopSessions ?? 10,
+				},
 			),
 		};
 	}
@@ -236,10 +268,7 @@ export function resolveAnalystVerdict(input: {
 		const riskSpan = Math.max(research.close - stopPrice, research.atr14 ?? 0);
 		const isBlueSky = research.resistance === null;
 		const targetPrice = research.resistance
-			? Math.max(
-					research.close,
-					roundToIdxTick(Math.ceil(research.resistance) - 1, "down"),
-				)
+			? Math.max(research.close, stepDownOneIdxTick(research.resistance))
 			: roundToIdxTick(research.close + 4 * riskSpan, "up");
 		const extendedReason =
 			research.close > maxCap
@@ -274,7 +303,10 @@ export function resolveAnalystVerdict(input: {
 		}
 
 		// Walk down from maxCap to the highest tick preserving >= MIN_NET_RR, matching swing-scanner.
-		let entryHigh = roundToIdxTick(Math.min(maxCap, targetPrice - 1), "down");
+		let entryHigh = roundToIdxTick(
+			Math.min(maxCap, stepDownOneIdxTick(targetPrice)),
+			"down",
+		);
 		let matchedNet: ReturnType<typeof netTradeRisk> = null;
 		while (entryHigh >= research.close) {
 			const candidateNet = netTradeRisk(entryHigh, stopPrice, targetPrice);
@@ -282,7 +314,7 @@ export function resolveAnalystVerdict(input: {
 				matchedNet = candidateNet;
 				break;
 			}
-			const nextHigh = roundToIdxTick(entryHigh - 1, "down");
+			const nextHigh = stepDownOneIdxTick(entryHigh);
 			if (nextHigh >= entryHigh) break;
 			entryHigh = nextHigh;
 		}
@@ -347,8 +379,87 @@ export function resolveAnalystVerdict(input: {
 				netRr,
 				matchedNet.loss ?? basePlan.netLossPerShare ?? null,
 				"260-session VCP confirmed breakout levels.",
+				{
+					target1TrimPct: 50,
+					trailingAtrMultiple: 2.2,
+					timeStopSessions: 10,
+				},
 			),
 		};
+	}
+
+	// 1b. Playbook B: Dry-up pullback reclaim to EMA21 / Base AVWAP
+	if (
+		research?.state === "pullback_ready" &&
+		research.close != null &&
+		research.stop != null
+	) {
+		const entryLow = roundToIdxTick(research.close, "down");
+		const stopPrice = roundToIdxTick(research.stop, "down");
+		const isBlueSky = research.resistance === null;
+		const riskSpan = Math.max(research.close - stopPrice, research.atr14 ?? 0);
+		const targetPrice = research.resistance
+			? Math.max(research.close, stepDownOneIdxTick(research.resistance))
+			: roundToIdxTick(research.close + 4 * riskSpan, "up");
+		let entryHigh = roundToIdxTick(
+			Math.min(research.close * 1.02, stepDownOneIdxTick(targetPrice)),
+			"down",
+		);
+		let net: ReturnType<typeof netTradeRisk> = null;
+		while (entryHigh >= entryLow) {
+			const candidateNet = netTradeRisk(entryHigh, stopPrice, targetPrice);
+			if (candidateNet?.ratio != null && candidateNet.ratio >= MIN_NET_RR) {
+				net = candidateNet;
+				break;
+			}
+			const nextHigh = stepDownOneIdxTick(entryHigh);
+			if (nextHigh >= entryHigh) break;
+			entryHigh = nextHigh;
+		}
+		const netRr = net?.ratio ?? null;
+		const stopPct = pctDelta(entryHigh, stopPrice);
+		const maLabel =
+			research.baseAvwap != null &&
+			research.ema21 != null &&
+			research.baseAvwap >= research.ema21
+				? "Base AVWAP"
+				: "EMA(21)";
+		if (netRr != null && netRr >= MIN_NET_RR && Math.abs(stopPct) <= 10) {
+			return {
+				posture: "pullback_ready",
+				badgeLabel: `Pullback reclaim (${maLabel})`,
+				headline: `Stage-2 dry-up pullback holding ${maLabel}`,
+				reason: research.reason,
+				qualityScore: null,
+				entryLabel: "Pullback buy range",
+				entryLow,
+				entryHigh,
+				stopPrice,
+				stopPct,
+				targetPrice,
+				targetPct: pctDelta(entryHigh, targetPrice),
+				netRr,
+				isBlueSky,
+				warnings,
+				referenceLevels,
+				simulatorPlan: buildTradableSimulatorPlan(
+					basePlan,
+					entryLow,
+					entryHigh,
+					stopPrice,
+					targetPrice,
+					netRr,
+					net?.loss ?? basePlan.netLossPerShare ?? null,
+					`Playbook B: ${maLabel} dry-up pullback reclaim.`,
+					{
+						target1TrimPct: 50,
+						trailingAtrMultiple: 2.2,
+						timeStopSessions: 10,
+						pullbackMaLabel: maLabel,
+					},
+				),
+			};
+		}
 	}
 
 	// 2. Developing VCP base (watchlist candidate or full-universe research)
@@ -372,10 +483,17 @@ export function resolveAnalystVerdict(input: {
 	) {
 		const entryPrice = roundToIdxTick(developingPivot, "up");
 		const stopPrice = roundToIdxTick(developingStop, "down");
-		const targetPrice = roundToIdxTick(
+		const projectedTarget = roundToIdxTick(
 			entryPrice + 3 * (entryPrice - stopPrice),
 			"up",
 		);
+		const resistanceCap = research?.resistance
+			? stepDownOneIdxTick(research.resistance)
+			: null;
+		const targetPrice =
+			resistanceCap != null && resistanceCap > entryPrice
+				? Math.min(projectedTarget, resistanceCap)
+				: projectedTarget;
 		const net = netTradeRisk(entryPrice, stopPrice, targetPrice);
 		const netRr = net?.ratio ?? null;
 		const stopPct = pctDelta(entryPrice, stopPrice);

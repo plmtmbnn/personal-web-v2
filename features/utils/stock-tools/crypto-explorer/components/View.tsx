@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -98,6 +104,33 @@ export function CryptoExplorerSkeleton() {
 				<div className="h-96 rounded-3xl border border-slate-200/80 bg-white" />
 			</div>
 		</main>
+	);
+}
+
+function TableHeaderHint({
+	id,
+	hint,
+	align = "right",
+	children,
+}: {
+	id: string;
+	hint: string;
+	align?: "left" | "right";
+	children: ReactNode;
+}) {
+	return (
+		<div className="relative inline-flex items-center group">
+			{children}
+			<span
+				id={id}
+				role="tooltip"
+				className={`pointer-events-none invisible opacity-0 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 transition-opacity duration-150 absolute top-full z-30 mt-1 w-60 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-[11px] font-normal leading-snug text-slate-700 shadow-lg whitespace-normal ${
+					align === "left" ? "left-0" : "right-0"
+				}`}
+			>
+				{hint}
+			</span>
+		</div>
 	);
 }
 
@@ -316,7 +349,7 @@ export default function CryptoExplorerView({
 								type="button"
 								disabled={refreshing}
 								onClick={() => loadScan(true)}
-								className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+								className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
 							>
 								<RefreshCw
 									aria-hidden="true"
@@ -328,7 +361,6 @@ export default function CryptoExplorerView({
 					}
 				/>
 
-				{/* Workstation Switcher */}
 				<div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-2 shadow-xs">
 					<div
 						role="tablist"
@@ -394,7 +426,7 @@ export default function CryptoExplorerView({
 						<div className="relative flex-1 sm:w-56">
 							<Search
 								aria-hidden="true"
-								className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-400 z-10"
+								className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-3.5 text-slate-500 z-10"
 							/>
 							<input
 								type="text"
@@ -402,7 +434,7 @@ export default function CryptoExplorerView({
 								onChange={(e) => setDirectLookupTicker(e.target.value)}
 								placeholder="Inspect any USDT symbol..."
 								aria-label="Inspect any Binance USDT symbol"
-								className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-base sm:text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+								className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-base sm:text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:border-slate-500"
 							/>
 						</div>
 						<button
@@ -435,6 +467,12 @@ export default function CryptoExplorerView({
 							isAdmin={isAdmin}
 							cloudError={cloudError}
 							accountEquityUsd={accountEquityUsd}
+							compassState={compass?.state ?? null}
+							breadthAboveSma50Pct={
+								breadth && breadth.total > 0
+									? (breadth.aboveSma50 / breadth.total) * 100
+									: null
+							}
 							onChangeEquityUsd={handleChangeEquityUsd}
 							onOpenNewPick={() => {
 								setAssetToSimulate(scan?.assets[0] ?? null);
@@ -451,106 +489,191 @@ export default function CryptoExplorerView({
 						aria-labelledby="crypto-tab-scanner"
 						className="space-y-6"
 					>
-						{/* Chapter 1: Crypto Regime, Breadth & 14D Edge */}
 						<section
 							aria-label="Crypto regime posture and market breadth"
-							className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4"
+							className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-5"
 						>
 							<div className="flex flex-wrap items-center justify-between gap-3">
-								<div className="flex items-center gap-2.5">
+								<div className="flex items-center gap-3 min-w-0">
 									<div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/70 text-amber-700 flex items-center justify-center shrink-0">
 										<Compass aria-hidden="true" className="size-4" />
 									</div>
-									<div>
-										<h2 className="text-base font-bold text-slate-900">
+									<div className="min-w-0">
+										<h2 className="text-base! font-bold text-slate-900 leading-snug break-words">
 											Crypto regime posture &amp; BTC beta edge
 										</h2>
-										<p className="text-xs text-slate-600">
+										<p className="text-xs text-slate-600 mt-0.5 break-words">
 											{compass
 												? compass.headline
-												: "Live spot breadth and 14-day Dual-Playbook forward replay"}
+												: "Live spot breadth and 20-day Dual-Playbook forward replay"}
 										</p>
 									</div>
 								</div>
 
 								<Link
 									href="/investment"
-									className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 !no-underline"
+									className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 !no-underline shrink-0"
 								>
 									Open Investment Compass
 								</Link>
 							</div>
 
-							<div className="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
-								<div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5">
-									<span className="text-xs font-semibold text-slate-600 block">
+							<dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 pt-4 border-t border-slate-100 tabular-nums">
+								<div className="min-w-0 space-y-1 lg:pr-4 lg:border-r lg:border-slate-100">
+									<dt className="text-xs font-medium text-slate-600">
 										Compass Crypto mandate
-									</span>
-									<p className="mt-1 text-base font-bold text-slate-900">
+									</dt>
+									<dd className="text-lg font-bold text-slate-900 leading-tight">
 										{compass
 											? `${compass.stateLabel} (${compass.score}/100)`
 											: "Unavailable"}
-									</p>
-									<p className="text-xs text-slate-600 mt-0.5">
-										{compass?.isTradingLocked
-											? "0% new swing risk (locked)"
-											: compass
-												? `${compass.riskPerTradePct.toFixed(2)}% max risk / trade`
-												: "Standard 1x spot"}
-									</p>
+									</dd>
+									<dd className="text-xs text-slate-600">
+										{compass?.isTradingLocked ? (
+											<span className="font-semibold text-rose-700">
+												0% new swing risk (locked)
+											</span>
+										) : compass ? (
+											`${compass.riskPerTradePct.toFixed(2)}% max risk per trade`
+										) : (
+											"Standard 1x spot"
+										)}
+									</dd>
 								</div>
 
-								<div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5">
-									<span className="text-xs font-semibold text-slate-600 block">
+								<div className="min-w-0 space-y-1 lg:pr-4 lg:border-r lg:border-slate-100">
+									<dt className="text-xs font-medium text-slate-600">
 										BTC dominance gate
-									</span>
-									<p className="mt-1 text-base font-bold text-slate-900">
-										{compass?.btcDominancePct != null
-											? `${compass.btcDominancePct.toFixed(1)}%`
-											: "Unavailable"}
-									</p>
-									<p className="text-xs text-slate-600 mt-0.5">
-										{compass?.isAltcoinGateClosed
-											? `Above ${compass.altcoinBtcDominanceMax.toFixed(1)}% ceiling (top-RS alts only)`
-											: `Open (<= ${(compass?.altcoinBtcDominanceMax ?? 59).toFixed(1)}% ceiling)`}
-									</p>
+									</dt>
+									<dd className="flex items-baseline gap-2 flex-wrap">
+										<span className="text-lg font-bold text-slate-900 leading-tight">
+											{compass?.btcDominancePct != null
+												? `${compass.btcDominancePct.toFixed(1)}%`
+												: "Unavailable"}
+										</span>
+										{compass && (
+											<span
+												className={`text-xs font-semibold ${
+													compass.isAltcoinGateClosed
+														? "text-amber-800"
+														: "text-emerald-700"
+												}`}
+											>
+												{compass.isAltcoinGateClosed
+													? "Top-RS alts only"
+													: "Open"}
+											</span>
+										)}
+									</dd>
+									<dd className="text-xs text-slate-600">
+										Ceiling {(compass?.altcoinBtcDominanceMax ?? 59).toFixed(1)}
+										%
+										{compass?.mvrvRatio != null
+											? `, MVRV ${compass.mvrvRatio.toFixed(2)}`
+											: ""}
+									</dd>
 								</div>
 
-								<div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5">
-									<span className="text-xs font-semibold text-slate-600 block">
+								<div className="min-w-0 space-y-1.5 lg:pr-4 lg:border-r lg:border-slate-100">
+									<dt className="text-xs font-medium text-slate-600">
 										Universe trend breadth
-									</span>
-									<p className="mt-1 text-base font-bold text-slate-900">
+									</dt>
+									<dd className="text-lg font-bold text-slate-900 leading-tight">
 										{breadth
 											? `${breadth.aboveSma50}/${breadth.total} > SMA50`
 											: "0/0"}
-									</p>
-									<p className="text-xs text-slate-600 mt-0.5">
-										{breadth && breadth.total > 0
-											? `${breadth.aboveSma200}/${breadth.total} > SMA200 | ${breadth.outperformingBtc30d} beat BTC`
-											: ""}
-									</p>
+									</dd>
+									{breadth && breadth.total > 0 && (
+										<>
+											<dd
+												aria-hidden="true"
+												className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden"
+											>
+												<div
+													style={{
+														width: `${Math.round((breadth.aboveSma50 / breadth.total) * 100)}%`,
+													}}
+													className={`h-full rounded-full ${
+														breadth.aboveSma50 / breadth.total >= 0.5
+															? "bg-emerald-600"
+															: breadth.aboveSma50 / breadth.total >= 0.25
+																? "bg-amber-600"
+																: "bg-rose-600"
+													}`}
+												/>
+											</dd>
+											<dd className="text-xs text-slate-600 space-y-0.5">
+												<div>
+													{breadth.aboveSma200}/{breadth.total} &gt; SMA200,{" "}
+													{breadth.outperformingBtc30d} beat BTC
+												</div>
+												{(breadth.breadthThrustPp != null ||
+													breadth.positive30dPct != null) && (
+													<div>
+														{breadth.breadthThrustPp != null
+															? `Thrust ${breadth.breadthThrustPp > 0 ? "+" : ""}${breadth.breadthThrustPp}pp`
+															: ""}
+														{breadth.breadthThrustPp != null &&
+														breadth.positive30dPct != null
+															? ", "
+															: ""}
+														{breadth.positive30dPct != null
+															? `${breadth.positive30dPct}% +30D`
+															: ""}
+													</div>
+												)}
+											</dd>
+										</>
+									)}
 								</div>
 
-								<div className="rounded-2xl border border-slate-200/70 bg-slate-50/70 p-3.5">
-									<span className="text-xs font-semibold text-slate-600 block">
+								<div className="min-w-0 space-y-1">
+									<dt className="text-xs font-medium text-slate-600">
 										20D paper replay edge
-									</span>
-									<p className="mt-1 text-base font-bold text-slate-900">
+									</dt>
+									<dd className="text-lg font-bold text-slate-900 leading-tight">
 										{replay && replay.winRatePct != null
-											? `${replay.winRatePct}% win (${replay.avgNetR && replay.avgNetR > 0 ? "+" : ""}${replay.avgNetR}R)`
+											? `${replay.winRatePct}% win (${replay.avgNetR != null && replay.avgNetR > 0 ? "+" : ""}${replay.avgNetR}R)`
 											: "No triggers in 20D"}
-									</p>
-									<p className="text-xs text-slate-600 mt-0.5">
-										{replay
-											? `${replay.totalSignals} signals${replay.btcBenchmarkReturnPct != null ? ` | BTC ${fmtSignedPct(replay.btcBenchmarkReturnPct)}` : ""}${replay.throttleMultiplier === 0.5 ? " (0.5x edge throttle)" : ""}`
-											: ""}
-									</p>
+									</dd>
+									{replay && (
+										<dd className="text-xs text-slate-600 space-y-0.5">
+											<div>
+												{replay.totalSignals} signals
+												{replay.insufficientSample && replay.totalSignals > 0
+													? " (<15 sample)"
+													: ""}
+												{replay.profitFactor != null
+													? `, PF ${replay.profitFactor}`
+													: ""}
+												{replay.btcBenchmarkReturnPct != null
+													? `, BTC ${fmtSignedPct(replay.btcBenchmarkReturnPct)}`
+													: ""}
+												{replay.throttleMultiplier === 0.5
+													? " (0.5x throttle)"
+													: ""}
+											</div>
+											{replay.byPlaybook &&
+												(replay.byPlaybook.vcp_breakout.count > 0 ||
+													replay.byPlaybook.support_reclaim.count > 0) && (
+													<div>
+														VCP{" "}
+														{replay.byPlaybook.vcp_breakout.winRatePct != null
+															? `${replay.byPlaybook.vcp_breakout.winRatePct}% (${replay.byPlaybook.vcp_breakout.count})`
+															: "---"}
+														, Reclaim{" "}
+														{replay.byPlaybook.support_reclaim.winRatePct !=
+														null
+															? `${replay.byPlaybook.support_reclaim.winRatePct}% (${replay.byPlaybook.support_reclaim.count})`
+															: "---"}
+													</div>
+												)}
+										</dd>
+									)}
 								</div>
-							</div>
+							</dl>
 						</section>
 
-						{/* Chapter 2: Confirmed Swing Shortlist */}
 						<section
 							aria-label="Confirmed 1x spot swing shortlist"
 							className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4"
@@ -582,9 +705,9 @@ export default function CryptoExplorerView({
 										No confirmed 2R+ setups on the current UTC bar
 									</p>
 									<p className="text-xs text-slate-600">
-										Disciplined crypto swing traders sit in spot cash/BTC when
-										breakouts are extended or funding is overcrowded. Check the
-										developing watchlist below.
+										No scanned spot pairs currently pass the 2.0R breakout,
+										funding, and volume gates. Check the developing watchlist
+										below.
 									</p>
 								</div>
 							) : (
@@ -611,7 +734,7 @@ export default function CryptoExplorerView({
 																{cand.playbookLabel}
 															</span>
 														</div>
-														<p className="text-xs text-slate-500">
+														<p className="text-xs text-slate-600">
 															{cand.name} ({cand.category})
 														</p>
 													</div>
@@ -622,13 +745,15 @@ export default function CryptoExplorerView({
 
 												<CandidateSparkline points={cand.chart} />
 
-												<div className="grid grid-cols-3 gap-2 text-xs">
-													<div className="rounded-xl bg-slate-50 p-2">
-														<span className="text-slate-500 block">
+												<div className="grid grid-cols-1 min-[390px]:grid-cols-3 gap-2 text-xs">
+													<div className="rounded-xl bg-slate-50 p-2 break-words">
+														<span className="text-slate-600 block">
 															Buy zone
 														</span>
 														<span className="font-bold text-slate-900">
-															{fmtUsdPrice(cand.entryHigh)}
+															{cand.entryLow === cand.entryHigh
+																? fmtUsdPrice(cand.entryHigh)
+																: `${fmtUsdPrice(cand.entryLow)} - ${fmtUsdPrice(cand.entryHigh)}`}
 														</span>
 													</div>
 													<div className="rounded-xl bg-rose-50/60 p-2">
@@ -659,6 +784,9 @@ export default function CryptoExplorerView({
 														<span>
 															8h Fund {cand.fundingRate8hPct > 0 ? "+" : ""}
 															{cand.fundingRate8hPct.toFixed(3)}%
+															{cand.fundingAprPct != null
+																? ` (${cand.fundingAprPct > 0 ? "+" : ""}${cand.fundingAprPct.toFixed(1)}% APR)`
+																: ""}
 														</span>
 													)}
 												</div>
@@ -689,7 +817,6 @@ export default function CryptoExplorerView({
 							)}
 						</section>
 
-						{/* Chapter 3: Developing Watchlist */}
 						{scan && scan.developing.length > 0 && (
 							<section
 								aria-label="Developing crypto watchlist"
@@ -713,7 +840,13 @@ export default function CryptoExplorerView({
 											<div className="flex items-center justify-between gap-2">
 												<span className="text-sm font-bold text-slate-900">
 													{dev.symbol}{" "}
-													<span className="text-xs font-medium text-blue-700">
+													<span
+														className={`text-xs font-medium ${
+															dev.isIntradayTrigger
+																? "text-amber-700"
+																: "text-blue-700"
+														}`}
+													>
 														({dev.playbookLabel})
 													</span>
 												</span>
@@ -732,7 +865,6 @@ export default function CryptoExplorerView({
 							</section>
 						)}
 
-						{/* Chapter 4: Full Liquid Universe Screening Ledger */}
 						<section
 							aria-label="Liquid crypto universe screening table"
 							className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-4"
@@ -741,7 +873,7 @@ export default function CryptoExplorerView({
 								<div className="relative flex-1 min-w-[220px] max-w-sm">
 									<Search
 										aria-hidden="true"
-										className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400 z-10"
+										className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-500 z-10"
 									/>
 									<input
 										type="text"
@@ -749,7 +881,7 @@ export default function CryptoExplorerView({
 										onChange={(e) => setSearchQuery(e.target.value)}
 										placeholder="Filter symbol, name, or sector..."
 										aria-label="Filter universe table"
-										className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-base sm:text-xs font-medium text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+										className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-base sm:text-xs font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:border-slate-500"
 									/>
 								</div>
 
@@ -779,321 +911,436 @@ export default function CryptoExplorerView({
 								</div>
 							</div>
 
-							{/* Mobile Card Ledger (< lg) */}
-							<div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
-								{filteredAssets.map((item) => (
-									<button
-										key={item.symbol}
-										type="button"
-										onClick={() =>
-											router.push(
-												`/utils/crypto-explorer/${encodeURIComponent(item.symbol)}`,
-											)
-										}
-										className="w-full text-left rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-2 hover:bg-slate-100/70 cursor-pointer tabular-nums"
-									>
-										<div className="flex items-start justify-between gap-2">
-											<div>
-												<span className="text-sm font-bold text-slate-900">
-													{item.symbol}
-												</span>
-												<span className="ml-2 text-xs text-slate-500">
-													{item.name}
-												</span>
-											</div>
-											<span className="text-xs font-bold text-slate-900">
-												{fmtUsdPrice(item.price)} (
-												{fmtSignedPct(item.change24hPct)})
-											</span>
-										</div>
-										<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-											<span>Vol {fmtCompactUsd(item.quoteVolume24hUsd)}</span>
-											<span>
-												Taker {item.spotTakerBuy24hPct?.toFixed(1) ?? "50.0"}%
-											</span>
-											<span className="font-bold text-slate-900">
-												{item.setupState === "confirmed"
-													? "Confirmed"
-													: item.setupState === "developing"
-														? "Watch"
-														: item.setupState === "vetoed"
-															? "Vetoed"
-															: item.setupState === "extended"
-																? "Extended"
-																: "No setup"}{" "}
-												{item.qualityScore}/100
-											</span>
-										</div>
-									</button>
-								))}
-							</div>
-
-							{/* Desktop 9-Column Table (lg+) */}
-							<div className="hidden lg:block overflow-x-auto">
-								<table className="w-full text-left border-collapse tabular-nums">
-									<thead>
-										<tr className="border-b border-slate-200 text-xs font-semibold text-slate-600">
-											<th className="py-1.5 pr-3">Asset</th>
-											<th className="py-1.5 px-3 text-right">Spot USD</th>
-											<th
-												aria-sort={
-													sortCol === "change"
-														? sortDesc
-															? "descending"
-															: "ascending"
-														: "none"
-												}
-												className="py-1.5 px-3 text-right"
-											>
-												<button
-													type="button"
-													onClick={() => toggleSort("change")}
-													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
-												>
-													<span>24h %</span>
-													<ArrowUpDown aria-hidden="true" className="size-3" />
-												</button>
-											</th>
-											<th
-												aria-sort={
-													sortCol === "rs"
-														? sortDesc
-															? "descending"
-															: "ascending"
-														: "none"
-												}
-												className="py-1.5 px-3 text-right"
-											>
-												<button
-													type="button"
-													onClick={() => toggleSort("rs")}
-													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
-												>
-													<span>30D RS vs BTC</span>
-													<ArrowUpDown aria-hidden="true" className="size-3" />
-												</button>
-											</th>
-											<th
-												aria-sort={
-													sortCol === "volume"
-														? sortDesc
-															? "descending"
-															: "ascending"
-														: "none"
-												}
-												className="py-1.5 px-3 text-right"
-											>
-												<button
-													type="button"
-													onClick={() => toggleSort("volume")}
-													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
-												>
-													<span>24h Spot Vol</span>
-													<ArrowUpDown aria-hidden="true" className="size-3" />
-												</button>
-											</th>
-											<th
-												aria-sort={
-													sortCol === "taker"
-														? sortDesc
-															? "descending"
-															: "ascending"
-														: "none"
-												}
-												className="py-1.5 px-3 text-right"
-											>
-												<button
-													type="button"
-													onClick={() => toggleSort("taker")}
-													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
-												>
-													<span>Spot Taker Buy</span>
-													<ArrowUpDown aria-hidden="true" className="size-3" />
-												</button>
-											</th>
-											<th
-												aria-sort={
-													sortCol === "funding"
-														? sortDesc
-															? "descending"
-															: "ascending"
-														: "none"
-												}
-												className="py-1.5 px-3 text-right"
-											>
-												<button
-													type="button"
-													onClick={() => toggleSort("funding")}
-													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
-												>
-													<span>8h Funding</span>
-													<ArrowUpDown aria-hidden="true" className="size-3" />
-												</button>
-											</th>
-											<th
-												aria-sort={
-													sortCol === "float"
-														? sortDesc
-															? "descending"
-															: "ascending"
-														: "none"
-												}
-												className="py-1.5 px-3 text-right"
-											>
-												<button
-													type="button"
-													onClick={() => toggleSort("float")}
-													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
-												>
-													<span>MCap/FDV</span>
-													<ArrowUpDown aria-hidden="true" className="size-3" />
-												</button>
-											</th>
-											<th
-												aria-sort={
-													sortCol === "quality"
-														? sortDesc
-															? "descending"
-															: "ascending"
-														: "none"
-												}
-												className="py-1.5 pl-3 text-right"
-											>
-												<button
-													type="button"
-													onClick={() => toggleSort("quality")}
-													className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
-												>
-													<span>Posture &amp; Score</span>
-													<ArrowUpDown aria-hidden="true" className="size-3" />
-												</button>
-											</th>
-										</tr>
-									</thead>
-									<tbody className="divide-y divide-slate-100 text-xs">
+							{filteredAssets.length === 0 ? (
+								<div className="rounded-2xl border border-slate-200/70 bg-slate-50/60 p-6 text-center space-y-2.5">
+									<p className="text-sm font-semibold text-slate-800">
+										No assets match the current filter
+									</p>
+									<p className="text-xs text-slate-600">
+										Adjust your search query or reset setup state filters to
+										view scanned pairs.
+									</p>
+									<div>
+										<button
+											type="button"
+											onClick={() => {
+												setSearchQuery("");
+												setPlaybookFilter("all");
+											}}
+											className="inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+										>
+											Reset filters
+										</button>
+									</div>
+								</div>
+							) : (
+								<>
+									<div className="grid grid-cols-1 md:grid-cols-2 gap-3 lg:hidden">
 										{filteredAssets.map((item) => (
-											<tr
+											<button
 												key={item.symbol}
-												className="hover:bg-slate-50/90 transition-colors"
+												type="button"
+												onClick={() =>
+													router.push(
+														`/utils/crypto-explorer/${encodeURIComponent(item.symbol)}`,
+													)
+												}
+												className="w-full text-left rounded-2xl border border-slate-200/80 bg-slate-50/50 p-4 space-y-2 hover:bg-slate-100/70 cursor-pointer tabular-nums"
 											>
-												<td className="py-2 pr-3">
-													<div className="flex items-center gap-2">
-														<Link
-															href={`/utils/crypto-explorer/${encodeURIComponent(item.symbol)}`}
-															className="inline-flex min-h-11 items-center font-bold text-slate-900 hover:underline !no-underline"
-														>
+												<div className="flex items-start justify-between gap-2">
+													<div>
+														<span className="text-sm font-bold text-slate-900">
 															{item.symbol}
-														</Link>
-														<span className="text-slate-500 truncate max-w-[140px]">
+														</span>
+														<span className="ml-2 text-xs text-slate-600">
 															{item.name}
 														</span>
-														{(item.hasLeverageTrap ||
-															item.hasDilutionOverhang) && (
-															<AlertTriangle
-																aria-label="Risk warning"
-																className="size-3.5 text-amber-600 shrink-0"
-															/>
-														)}
 													</div>
-												</td>
-												<td className="py-3 px-3 text-right font-semibold text-slate-900">
-													{fmtUsdPrice(item.price)}
-												</td>
-												<td
-													className={`py-3 px-3 text-right font-semibold ${
-														item.change24hPct > 0
-															? "text-emerald-700"
-															: item.change24hPct < 0
-																? "text-rose-700"
-																: "text-slate-600"
-													}`}
-												>
-													{fmtSignedPct(item.change24hPct)}
-												</td>
-												<td
-													className={`py-3 px-3 text-right ${
-														(item.rsVsBtc30dPct ?? 0) >= 0
-															? "text-emerald-700 font-semibold"
-															: "text-rose-700"
-													}`}
-												>
-													{item.symbol === "BTC"
-														? "Benchmark"
-														: fmtSignedPct(item.rsVsBtc30dPct)}
-												</td>
-												<td className="py-3 px-3 text-right text-slate-700">
-													{fmtCompactUsd(item.quoteVolume24hUsd)}
-												</td>
-												<td
-													className={`py-3 px-3 text-right ${
-														(item.spotTakerBuy24hPct ?? 50) >= 51.5
-															? "text-emerald-700 font-semibold"
-															: (item.spotTakerBuy24hPct ?? 50) < 49
-																? "text-rose-700"
-																: "text-slate-700"
-													}`}
-												>
-													{item.spotTakerBuy24hPct != null
-														? `${item.spotTakerBuy24hPct.toFixed(1)}%`
-														: "Unavailable"}
-												</td>
-												<td
-													className={`py-3 px-3 text-right ${
-														(item.fundingRate8hPct ?? 0) > 0.04
-															? "text-rose-700 font-semibold"
-															: (item.fundingRate8hPct ?? 0) <= 0
-																? "text-emerald-700 font-semibold"
-																: "text-slate-700"
-													}`}
-												>
-													{item.fundingRate8hPct != null
-														? `${item.fundingRate8hPct > 0 ? "+" : ""}${item.fundingRate8hPct.toFixed(3)}%`
-														: "Spot"}
-												</td>
-												<td
-													className={`py-3 px-3 text-right ${
-														item.hasDilutionOverhang
-															? "text-amber-700 font-semibold"
-															: "text-slate-700"
-													}`}
-												>
-													{item.mcapToFdvRatio != null
-														? `${Math.round(item.mcapToFdvRatio * 100)}%`
-														: "Unavailable"}
-												</td>
-												<td className="py-3 pl-3 text-right">
-													<span
-														className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 font-bold border ${
-															item.setupState === "confirmed"
-																? "bg-emerald-50 text-emerald-800 border-emerald-200"
-																: item.setupState === "developing"
-																	? "bg-blue-50 text-blue-800 border-blue-200"
-																	: item.setupState === "vetoed"
-																		? "bg-rose-50 text-rose-800 border-rose-200"
-																		: item.setupState === "extended"
-																			? "bg-amber-50 text-amber-800 border-amber-200"
-																			: "bg-slate-100 text-slate-800 border-slate-200"
-														}`}
-													>
-														<span>
-															{item.setupState === "confirmed"
-																? "Confirmed"
-																: item.setupState === "developing"
-																	? "Watch"
-																	: item.setupState === "vetoed"
-																		? "Vetoed"
-																		: item.setupState === "extended"
-																			? "Extended"
-																			: "No setup"}
-														</span>
-														<span>{item.qualityScore}</span>
+													<span className="text-xs font-bold text-slate-900">
+														{fmtUsdPrice(item.price)} (
+														{fmtSignedPct(item.change24hPct)})
 													</span>
-												</td>
-											</tr>
+												</div>
+												<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+													<span>
+														Vol {fmtCompactUsd(item.quoteVolume24hUsd)}
+													</span>
+													<span>
+														Taker{" "}
+														{item.spotTakerBuy24hPct?.toFixed(1) ?? "50.0"}%
+													</span>
+													<span className="font-bold text-slate-900">
+														{item.setupState === "confirmed"
+															? "Confirmed"
+															: item.setupState === "developing"
+																? "Watch"
+																: item.setupState === "vetoed"
+																	? "Vetoed"
+																	: item.setupState === "extended"
+																		? "Extended"
+																		: "No setup"}{" "}
+														{item.qualityScore}/100
+													</span>
+												</div>
+											</button>
 										))}
-									</tbody>
-								</table>
-							</div>
+									</div>
+
+									<div className="hidden lg:block overflow-x-auto">
+										<table className="w-full text-left border-collapse tabular-nums">
+											<thead>
+												<tr className="border-b border-slate-200 text-xs font-semibold text-slate-600">
+													<th className="py-1.5 pr-3">
+														<TableHeaderHint
+															id="th-hint-asset"
+															align="left"
+															hint="Coin symbol and name. Click any row to open full chart and setup levels."
+														>
+															<span
+																aria-describedby="th-hint-asset"
+																className="inline-flex min-h-11 items-center cursor-help"
+															>
+																Asset
+															</span>
+														</TableHeaderHint>
+													</th>
+													<th className="py-1.5 px-3 text-right">
+														<TableHeaderHint
+															id="th-hint-spot"
+															hint="Latest Binance spot price in USD."
+														>
+															<span
+																aria-describedby="th-hint-spot"
+																className="inline-flex min-h-11 items-center cursor-help"
+															>
+																Spot USD
+															</span>
+														</TableHeaderHint>
+													</th>
+													<th
+														aria-sort={
+															sortCol === "change"
+																? sortDesc
+																	? "descending"
+																	: "ascending"
+																: "none"
+														}
+														className="py-1.5 px-3 text-right"
+													>
+														<TableHeaderHint
+															id="th-hint-change"
+															hint="Spot price change over the last 24 hours."
+														>
+															<button
+																type="button"
+																aria-describedby="th-hint-change"
+																onClick={() => toggleSort("change")}
+																className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
+															>
+																<span>24h %</span>
+																<ArrowUpDown
+																	aria-hidden="true"
+																	className="size-3"
+																/>
+															</button>
+														</TableHeaderHint>
+													</th>
+													<th
+														aria-sort={
+															sortCol === "rs"
+																? sortDesc
+																	? "descending"
+																	: "ascending"
+																: "none"
+														}
+														className="py-1.5 px-3 text-right"
+													>
+														<TableHeaderHint
+															id="th-hint-rs"
+															hint="30-day return minus Bitcoin's 30-day return. Positive means outperforming BTC."
+														>
+															<button
+																type="button"
+																aria-describedby="th-hint-rs"
+																onClick={() => toggleSort("rs")}
+																className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
+															>
+																<span>30D RS vs BTC</span>
+																<ArrowUpDown
+																	aria-hidden="true"
+																	className="size-3"
+																/>
+															</button>
+														</TableHeaderHint>
+													</th>
+													<th
+														aria-sort={
+															sortCol === "volume"
+																? sortDesc
+																	? "descending"
+																	: "ascending"
+																: "none"
+														}
+														className="py-1.5 px-3 text-right"
+													>
+														<TableHeaderHint
+															id="th-hint-vol"
+															hint="Total spot dollar turnover in the last 24 hours."
+														>
+															<button
+																type="button"
+																aria-describedby="th-hint-vol"
+																onClick={() => toggleSort("volume")}
+																className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
+															>
+																<span>24h Spot Vol</span>
+																<ArrowUpDown
+																	aria-hidden="true"
+																	className="size-3"
+																/>
+															</button>
+														</TableHeaderHint>
+													</th>
+													<th
+														aria-sort={
+															sortCol === "taker"
+																? sortDesc
+																	? "descending"
+																	: "ascending"
+																: "none"
+														}
+														className="py-1.5 px-3 text-right"
+													>
+														<TableHeaderHint
+															id="th-hint-taker"
+															hint="Share of spot volume from market buy orders. Above 51% shows active spot buying."
+														>
+															<button
+																type="button"
+																aria-describedby="th-hint-taker"
+																onClick={() => toggleSort("taker")}
+																className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
+															>
+																<span>Spot Taker Buy</span>
+																<ArrowUpDown
+																	aria-hidden="true"
+																	className="size-3"
+																/>
+															</button>
+														</TableHeaderHint>
+													</th>
+													<th
+														aria-sort={
+															sortCol === "funding"
+																? sortDesc
+																	? "descending"
+																	: "ascending"
+																: "none"
+														}
+														className="py-1.5 px-3 text-right"
+													>
+														<TableHeaderHint
+															id="th-hint-funding"
+															hint="Perpetual futures funding rate normalized to 8 hours. High positive rates signal crowded longs."
+														>
+															<button
+																type="button"
+																aria-describedby="th-hint-funding"
+																onClick={() => toggleSort("funding")}
+																className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
+															>
+																<span>8h Funding</span>
+																<ArrowUpDown
+																	aria-hidden="true"
+																	className="size-3"
+																/>
+															</button>
+														</TableHeaderHint>
+													</th>
+													<th
+														aria-sort={
+															sortCol === "float"
+																? sortDesc
+																	? "descending"
+																	: "ascending"
+																: "none"
+														}
+														className="py-1.5 px-3 text-right"
+													>
+														<TableHeaderHint
+															id="th-hint-float"
+															hint="Circulating market cap divided by fully diluted value. Below 35% flags unlock dilution risk."
+														>
+															<button
+																type="button"
+																aria-describedby="th-hint-float"
+																onClick={() => toggleSort("float")}
+																className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
+															>
+																<span>MCap/FDV</span>
+																<ArrowUpDown
+																	aria-hidden="true"
+																	className="size-3"
+																/>
+															</button>
+														</TableHeaderHint>
+													</th>
+													<th
+														aria-sort={
+															sortCol === "quality"
+																? sortDesc
+																	? "descending"
+																	: "ascending"
+																: "none"
+														}
+														className="py-1.5 pl-3 text-right"
+													>
+														<TableHeaderHint
+															id="th-hint-posture"
+															hint="Setup state and 0-100 quality score. Confirmed: ready 2R+ setup. Watch: near entry. Extended: above buy cap. Vetoed: blocked by trap or gate. No setup: wait."
+														>
+															<button
+																type="button"
+																aria-describedby="th-hint-posture"
+																onClick={() => toggleSort("quality")}
+																className="inline-flex min-h-11 items-center gap-1 hover:text-slate-900 cursor-pointer"
+															>
+																<span>Posture &amp; Score</span>
+																<ArrowUpDown
+																	aria-hidden="true"
+																	className="size-3"
+																/>
+															</button>
+														</TableHeaderHint>
+													</th>
+												</tr>
+											</thead>
+											<tbody className="divide-y divide-slate-100 text-xs">
+												{filteredAssets.map((item) => (
+													<tr
+														key={item.symbol}
+														className="hover:bg-slate-50/90 transition-colors"
+													>
+														<td className="py-2 pr-3">
+															<div className="flex items-center gap-2">
+																<Link
+																	href={`/utils/crypto-explorer/${encodeURIComponent(item.symbol)}`}
+																	className="inline-flex min-h-11 items-center font-bold text-slate-900 hover:underline !no-underline"
+																>
+																	{item.symbol}
+																</Link>
+																<span className="text-slate-600 truncate max-w-[140px]">
+																	{item.name}
+																</span>
+																{(item.hasLeverageTrap ||
+																	item.hasDilutionOverhang) && (
+																	<AlertTriangle
+																		aria-label="Risk warning"
+																		className="size-3.5 text-amber-600 shrink-0"
+																	/>
+																)}
+															</div>
+														</td>
+														<td className="py-3 px-3 text-right font-semibold text-slate-900">
+															{fmtUsdPrice(item.price)}
+														</td>
+														<td
+															className={`py-3 px-3 text-right font-semibold ${
+																item.change24hPct > 0
+																	? "text-emerald-700"
+																	: item.change24hPct < 0
+																		? "text-rose-700"
+																		: "text-slate-600"
+															}`}
+														>
+															{fmtSignedPct(item.change24hPct)}
+														</td>
+														<td
+															className={`py-3 px-3 text-right ${
+																(item.rsVsBtc30dPct ?? 0) >= 0
+																	? "text-emerald-700 font-semibold"
+																	: "text-rose-700"
+															}`}
+														>
+															{item.symbol === "BTC"
+																? "Benchmark"
+																: fmtSignedPct(item.rsVsBtc30dPct)}
+														</td>
+														<td className="py-3 px-3 text-right text-slate-700">
+															{fmtCompactUsd(item.quoteVolume24hUsd)}
+														</td>
+														<td
+															className={`py-3 px-3 text-right ${
+																(item.spotTakerBuy24hPct ?? 50) >= 51.5
+																	? "text-emerald-700 font-semibold"
+																	: (item.spotTakerBuy24hPct ?? 50) < 49
+																		? "text-rose-700"
+																		: "text-slate-700"
+															}`}
+														>
+															{item.spotTakerBuy24hPct != null
+																? `${item.spotTakerBuy24hPct.toFixed(1)}%`
+																: "Unavailable"}
+														</td>
+														<td
+															className={`py-3 px-3 text-right ${
+																(item.fundingRate8hPct ?? 0) > 0.04
+																	? "text-rose-700 font-semibold"
+																	: (item.fundingRate8hPct ?? 0) <= 0
+																		? "text-emerald-700 font-semibold"
+																		: "text-slate-700"
+															}`}
+														>
+															{item.fundingRate8hPct != null
+																? `${item.fundingRate8hPct > 0 ? "+" : ""}${item.fundingRate8hPct.toFixed(3)}%`
+																: "Spot"}
+														</td>
+														<td
+															className={`py-3 px-3 text-right ${
+																item.hasDilutionOverhang
+																	? "text-amber-700 font-semibold"
+																	: "text-slate-700"
+															}`}
+														>
+															{item.mcapToFdvRatio != null
+																? `${Math.round(item.mcapToFdvRatio * 100)}%`
+																: "Unavailable"}
+														</td>
+														<td className="py-3 pl-3 text-right">
+															<span
+																className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-0.5 font-bold border ${
+																	item.setupState === "confirmed"
+																		? "bg-emerald-50 text-emerald-800 border-emerald-200"
+																		: item.setupState === "developing"
+																			? "bg-blue-50 text-blue-800 border-blue-200"
+																			: item.setupState === "vetoed"
+																				? "bg-rose-50 text-rose-800 border-rose-200"
+																				: item.setupState === "extended"
+																					? "bg-amber-50 text-amber-800 border-amber-200"
+																					: "bg-slate-100 text-slate-800 border-slate-200"
+																}`}
+															>
+																<span>
+																	{item.setupState === "confirmed"
+																		? "Confirmed"
+																		: item.setupState === "developing"
+																			? "Watch"
+																			: item.setupState === "vetoed"
+																				? "Vetoed"
+																				: item.setupState === "extended"
+																					? "Extended"
+																					: "No setup"}
+																</span>
+																<span>{item.qualityScore}</span>
+															</span>
+														</td>
+													</tr>
+												))}
+											</tbody>
+										</table>
+									</div>
+								</>
+							)}
 						</section>
 					</div>
 				)}

@@ -417,6 +417,11 @@ export async function saveCloudStockPickAction(
 					thesis: parsed.data.thesis as StockPick["thesis"],
 					equityIdr: entryRequest.data.equityIdr,
 					turnover: stock?.Value,
+					bid: stock?.Bid,
+					offer: stock?.Offer,
+					stockCode: payload.ticker,
+					sector: parsed.data.sector,
+					nowIso: now,
 					posture,
 					current:
 						!!stock &&
@@ -460,7 +465,7 @@ export async function saveCloudStockPickAction(
 					overrideReason: result.failed.length
 						? entryRequest.data.overrideReason
 						: undefined,
-					costs: IDX_FEES,
+					costs: result.costs,
 				});
 				if (!candidate.success)
 					return {

@@ -192,7 +192,7 @@ function StockDetailPageContent({
 					.then((r) => (r.ok ? (r.json() as Promise<SwingScanResponse>) : null))
 					.catch(() => null),
 				fetch(
-					`/api/utils/stock-research?ticker=${encodeURIComponent(normalizedTicker)}`,
+					`/api/utils/stock-research?symbol=${encodeURIComponent(normalizedTicker)}`,
 					{ cache: "no-store" },
 				)
 					.then((r) =>

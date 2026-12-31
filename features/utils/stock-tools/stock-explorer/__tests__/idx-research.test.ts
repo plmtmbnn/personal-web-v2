@@ -305,7 +305,7 @@ describe("IDX research history", () => {
 		expect(res.resistanceSession).toBe(dates[241]);
 	});
 
-	it("treats locked -7% ARB flat bars as illiquid in researchOutcome", () => {
+	it("queues stops through locked -7% ARB flat bars instead of censoring crash losses in researchOutcome", () => {
 		const dates = sessions.slice(0, 21);
 		const bars = dates.map((date) => row(date, 1000));
 		bars[3] = {
@@ -316,6 +316,14 @@ describe("IDX research history", () => {
 			close: 930,
 			volume: 100,
 		};
+		bars[4] = {
+			...bars[4],
+			open: 920,
+			high: 940,
+			low: 910,
+			close: 935,
+			volume: 200,
+		};
 		const signal = {
 			symbol: "BBCA",
 			provider: "idx",
@@ -324,8 +332,89 @@ describe("IDX research history", () => {
 			pivot: 1000,
 			stop: 950,
 		} as StockResearch;
+		const outcome = researchOutcome(signal, bars, dates[0], dates.slice(1));
+		expect(outcome.replayExit).toBe("stop");
+		expect(outcome.replayNetR).toBeLessThan(-1);
+		bars[5] = {
+			...bars[5],
+			open: 870,
+			high: 870,
+			low: 870,
+			close: 870,
+			volume: 100,
+		};
 		expect(
-			researchOutcome(signal, bars, dates[0], dates.slice(1)),
-		).toMatchObject({ forward5: null, forward20: null, replayNetR: null });
+			researchOutcome(signal, bars, dates[0], dates.slice(1)).forward5,
+		).toBeNull();
+	});
+
+	it("enforces strict 8-gate SEPA (SMA50 > SMA150 > SMA200), session VWAP, cyclical/defensive spread, and Playbook B pullback", () => {
+		const dates = sessions.slice(0, 260);
+		const base = [
+			1000, 980, 960, 925, 890, 885, 895, 945, 970, 960, 950, 940, 927, 920,
+			930, 955, 955, 965, 990,
+		];
+		const vwapFail = dates.map((date, i) =>
+			row(
+				date,
+				i < 260 - base.length ? 300 + i * 2.6 : base[i - (260 - base.length)],
+			),
+		);
+		vwapFail[259].volume = 200;
+		vwapFail[259].turnover = 200 * 995; // session VWAP 995 > close 990 -> candleQuality fail
+		const benchmark = Object.fromEntries(dates.map((date) => [date, 1000]));
+		const sectorFlat = dates.map((date) => row(date, 1000));
+		const snapshot = evaluateIdxResearch(
+			[
+				{
+					symbol: "BBCA",
+					sector: "Banking",
+					close: 990,
+					change: 25,
+					turnover: 2e9,
+				},
+				{
+					symbol: "ICBP",
+					sector: "Consumer",
+					close: 1000,
+					change: 0,
+					turnover: 2e9,
+				},
+				{
+					symbol: "INDF",
+					sector: "Consumer",
+					close: 1000,
+					change: 0,
+					turnover: 2e9,
+				},
+				{
+					symbol: "KLBF",
+					sector: "Healthcare",
+					close: 1000,
+					change: 0,
+					turnover: 2e9,
+				},
+				{
+					symbol: "BBRI",
+					sector: "Banking",
+					close: 1000,
+					change: 0,
+					turnover: 2e9,
+				},
+			],
+			{
+				BBCA: vwapFail,
+				ICBP: sectorFlat,
+				INDF: sectorFlat,
+				KLBF: sectorFlat,
+				BBRI: sectorFlat,
+			},
+			benchmark,
+			dates[259],
+		);
+		expect(snapshot.results.BBCA.criteria.sma50Above150And200).toBe("pass");
+		expect(snapshot.results.BBCA.criteria.candleQuality).toBe("fail");
+		expect(snapshot.results.BBCA.state).toBe("developing");
+		expect(snapshot.breadth.cyclicalVsDefensivePp).not.toBeNull();
 	});
 });

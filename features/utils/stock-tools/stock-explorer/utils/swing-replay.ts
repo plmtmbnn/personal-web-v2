@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { roundToIdxTick } from "../utils";
 import type { DailyBar, StockResearch, SwingCandidate } from "./idx-research";
-import { modeledFill, netTradeRisk } from "./paper-risk";
+import { IDX_FEES, modeledFill, netTradeRisk } from "./paper-risk";
 
 export const SWING_REPLAY_SESSIONS = 10;
 
@@ -11,6 +11,7 @@ export const openingReplaySchema = z.discriminatedUnion("state", [
 	z.object({
 		state: z.literal("filled"),
 		date: z.iso.date(),
+		entrySession: z.iso.date().optional(),
 		exit: z.enum(["stop", "target", "mark"]),
 		netR: z.number(),
 		mfeR: z.number().optional(),
@@ -25,6 +26,7 @@ export function replaySwingOpening(
 	bars: DailyBar[],
 	session: string,
 	followUp: string[],
+	slippageTicks = IDX_FEES.slippageTicks,
 ): OpeningReplay {
 	const unverified = { state: "unverified" } as const;
 	const observed = new Map(
@@ -55,9 +57,13 @@ export function replaySwingOpening(
 	) {
 		return { state: "passed" };
 	}
+	const costs = {
+		...IDX_FEES,
+		slippageTicks: Math.max(1, slippageTicks),
+	};
 	const target =
 		pick?.target ?? roundToIdxTick(entry + 3 * (entry - stop), "up");
-	const risk = netTradeRisk(entry, stop, target);
+	const risk = netTradeRisk(entry, stop, target, costs);
 	if (!risk || risk.loss <= 0 || risk.reward == null) return unverified;
 	let maxHigh = entry;
 	let minLow = entry;
@@ -68,12 +74,15 @@ export function replaySwingOpening(
 	): OpeningReplay => ({
 		state: "filled",
 		date: bar.session,
+		entrySession: days[0],
 		exit,
-		netR: (modeledFill(price, "sell") - risk.outlay) / risk.loss,
+		netR: (modeledFill(price, "sell", costs) - risk.outlay) / risk.loss,
 		mfeR:
-			(modeledFill(Math.max(maxHigh, price), "sell") - risk.outlay) / risk.loss,
+			(modeledFill(Math.max(maxHigh, price), "sell", costs) - risk.outlay) /
+			risk.loss,
 		maeR:
-			(modeledFill(Math.min(minLow, price), "sell") - risk.outlay) / risk.loss,
+			(modeledFill(Math.min(minLow, price), "sell", costs) - risk.outlay) /
+			risk.loss,
 	});
 	let queuedStop = false;
 	let last = origin;
@@ -117,7 +126,25 @@ export function summarizeOpeningReplay(results: OpeningReplay[]) {
 		(result) => result.state === "unverified",
 	).length;
 	const evaluated = results.length - unverified;
-	const wins = fills.filter((result) => result.netR > 0).length;
+	const winFills = fills.filter((result) => result.netR > 0);
+	const lossFills = fills.filter((result) => result.netR <= 0);
+	const grossWinsR = winFills.reduce((sum, r) => sum + r.netR, 0);
+	const grossLossesR = Math.abs(lossFills.reduce((sum, r) => sum + r.netR, 0));
+	const winRate = fills.length ? winFills.length / fills.length : null;
+	const avgWinR = winFills.length ? grossWinsR / winFills.length : null;
+	const avgLossR = lossFills.length ? grossLossesR / lossFills.length : null;
+	const payoffRatio =
+		avgWinR != null && avgLossR != null && avgLossR > 0
+			? Number((avgWinR / avgLossR).toFixed(2))
+			: null;
+	const profitFactor =
+		grossLossesR > 0
+			? Number((grossWinsR / grossLossesR).toFixed(2))
+			: grossWinsR > 0
+				? 99.99
+				: null;
+	const expectancyR =
+		fills.length > 0 ? Number((cumulativeR / fills.length).toFixed(2)) : null;
 	const mfeValues = fills
 		.map((result) => result.mfeR)
 		.filter(
@@ -128,8 +155,11 @@ export function summarizeOpeningReplay(results: OpeningReplay[]) {
 		unverified,
 		fills: fills.length,
 		fillRate: evaluated ? fills.length / evaluated : null,
-		winRate: fills.length ? wins / fills.length : null,
+		winRate,
 		meanNetR: fills.length ? cumulativeR / fills.length : null,
+		expectancyR,
+		payoffRatio,
+		profitFactor,
 		avgMfeR: mfeValues.length
 			? mfeValues.reduce((sum, v) => sum + v, 0) / mfeValues.length
 			: null,

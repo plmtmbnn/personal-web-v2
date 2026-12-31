@@ -129,7 +129,7 @@ export default function CryptoSwitcher({
 			<div className="relative flex-1 min-w-0">
 				<Search
 					aria-hidden="true"
-					className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400 z-10"
+					className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-500 z-10"
 				/>
 				<input
 					type="text"
@@ -147,7 +147,7 @@ export default function CryptoSwitcher({
 					aria-activedescendant={activeOptionId}
 					aria-autocomplete="list"
 					role="combobox"
-					className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-base sm:text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-900/20"
+					className="w-full min-h-11 rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-base sm:text-sm font-medium text-slate-900 placeholder:text-slate-600 focus:bg-white focus:border-slate-500"
 				/>
 
 				{open && (matches.length > 0 || canDirectLookup) && (

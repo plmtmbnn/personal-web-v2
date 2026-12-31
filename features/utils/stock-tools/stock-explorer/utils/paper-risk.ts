@@ -12,6 +12,27 @@ export const IDX_FEES = { buy: 0.0015, sell: 0.0025, slippageTicks: 1 };
 export const SHARES_PER_LOT = 100;
 export const MAX_IDX_PORTFOLIO_HEAT_PCT = 6.0;
 export const MAX_IDX_SECTOR_PCT = 30.0;
+export const IDX_TURNOVER_PARTICIPATION_PCT = 0.015;
+export const IDX_STOP_COOLDOWN_DAYS = 5;
+
+export function idxCostsWithSpread(bid?: number, offer?: number) {
+	if (
+		bid != null &&
+		offer != null &&
+		Number.isFinite(bid) &&
+		Number.isFinite(offer) &&
+		bid > 0 &&
+		offer > bid
+	) {
+		const tick = getIdxPriceTick(bid);
+		const spreadTicks = Math.min(
+			6,
+			Math.max(1, Math.round((offer - bid) / tick)),
+		);
+		return { ...IDX_FEES, slippageTicks: spreadTicks };
+	}
+	return IDX_FEES;
+}
 
 export function modeledFill(
 	price: number,
@@ -167,20 +188,26 @@ export function evaluateDrawdownCircuitBreaker(
 	closedPicks: ReadonlyArray<{
 		status: string;
 		realizedPnlIdr?: number;
+		realizedPlNominal?: number;
+		review?: { netPnlIdr?: number };
 		exitDate?: string;
 		sellDate?: string;
+		closedDate?: string;
 	}>,
 	equityIdr: number,
 	nowIso = new Date().toISOString(),
 ): DrawdownCircuitBreakerResult {
 	const safeEquity = Math.max(equityIdr, 0);
 	const closed = closedPicks
-		.filter(
-			(p) => p.status === "closed" && typeof p.realizedPnlIdr === "number",
-		)
+		.filter((p) => {
+			if (p.status !== "closed") return false;
+			const pnl =
+				p.review?.netPnlIdr ?? p.realizedPnlIdr ?? p.realizedPlNominal;
+			return typeof pnl === "number" && Number.isFinite(pnl);
+		})
 		.map((p) => ({
-			pnl: p.realizedPnlIdr ?? 0,
-			dateMs: Date.parse(p.exitDate ?? p.sellDate ?? ""),
+			pnl: p.review?.netPnlIdr ?? p.realizedPnlIdr ?? p.realizedPlNominal ?? 0,
+			dateMs: Date.parse(p.exitDate ?? p.sellDate ?? p.closedDate ?? ""),
 		}))
 		.filter((p) => Number.isFinite(p.dateMs))
 		.sort((a, b) => b.dateMs - a.dateMs);
@@ -241,6 +268,28 @@ export function evaluateDrawdownCircuitBreaker(
 	};
 }
 
+export function hasActiveStopCooldown(
+	picks: readonly StockPick[],
+	stockCode?: string,
+	nowIso = new Date().toISOString(),
+): boolean {
+	if (!stockCode) return false;
+	const target = stockCode.trim().toUpperCase();
+	const nowMs = Date.parse(nowIso);
+	return picks.some((pick) => {
+		if (
+			pick.status !== "closed" ||
+			pick.stockCode.toUpperCase() !== target ||
+			pick.exitReason !== "stop_loss_hit"
+		)
+			return false;
+		const exitMs = Date.parse(pick.closedDate ?? "");
+		if (!Number.isFinite(exitMs)) return false;
+		const diffDays = (nowMs - exitMs) / 86_400_000;
+		return diffDays >= 0 && diffDays <= IDX_STOP_COOLDOWN_DAYS;
+	});
+}
+
 export function evaluatePaperEntry(input: {
 	entry: number;
 	stop: number;
@@ -249,6 +298,12 @@ export function evaluatePaperEntry(input: {
 	thesis?: StockPickThesis;
 	equityIdr: number;
 	turnover?: number;
+	medianTurnover?: number;
+	bid?: number;
+	offer?: number;
+	stockCode?: string;
+	sector?: string;
+	nowIso?: string;
 	current: boolean;
 	posture?: CompassBridgeSummary | null;
 	picks: readonly StockPick[];
@@ -262,12 +317,28 @@ export function evaluatePaperEntry(input: {
 	const circuitBreaker =
 		bucket === "core"
 			? { tier: "normal" as const, riskMultiplier: 1 }
-			: evaluateDrawdownCircuitBreaker(input.picks, equityIdr);
+			: evaluateDrawdownCircuitBreaker(input.picks, equityIdr, input.nowIso);
+	const cooldownActive =
+		bucket !== "core" &&
+		hasActiveStopCooldown(input.picks, input.stockCode, input.nowIso);
+	const maxOpen = posture?.maxConcurrentPositions;
+	const openBucketCount = input.picks.filter(
+		(p) => p.status === "active" && stockPickBucket(p.thesis) === bucket,
+	).length;
+	const maxOpenExceeded =
+		bucket !== "core" &&
+		maxOpen != null &&
+		maxOpen > 0 &&
+		openBucketCount >= maxOpen;
 	const eligible =
 		(permission === "allowed" || permission === "selective") &&
 		(bucket === "core" ||
-			(posture?.isTradingLocked === false && circuitBreaker.tier !== "paused"));
-	const risk = netTradeRisk(entry, stop, target);
+			(posture?.isTradingLocked === false &&
+				circuitBreaker.tier !== "paused" &&
+				!cooldownActive &&
+				!maxOpenExceeded));
+	const costs = idxCostsWithSpread(input.bid, input.offer);
+	const risk = netTradeRisk(entry, stop, target, costs);
 	const allocation = posture?.tradingAllocationPct ?? 0;
 	const riskCapitalIdr =
 		bucket === "core" ? equityIdr : (equityIdr * allocation) / 100;
@@ -294,7 +365,7 @@ export function evaluatePaperEntry(input: {
 	);
 	const validTick = (price: number) =>
 		price > 0 && price === roundToIdxTick(price);
-	const outlay = modeledFill(entry, "buy") * SHARES_PER_LOT;
+	const outlay = modeledFill(entry, "buy", costs) * SHARES_PER_LOT;
 	const lossPerLot = risk ? risk.loss * SHARES_PER_LOT : null;
 	const current =
 		input.current &&
@@ -328,21 +399,57 @@ export function evaluatePaperEntry(input: {
 		validPlan &&
 		lossPerLot != null &&
 		outlay > 0;
+	const liquidityBasis =
+		input.medianTurnover && input.medianTurnover > 0
+			? input.medianTurnover
+			: input.turnover;
+	const turnoverCapLots =
+		liquidityBasis != null && liquidityBasis > 0 && outlay > 0
+			? Math.floor((liquidityBasis * IDX_TURNOVER_PARTICIPATION_PCT) / outlay)
+			: Infinity;
 	const recommendedLots =
 		canSize && lossPerLot != null
-			? Math.floor(Math.min(budget / lossPerLot, available / outlay))
+			? Math.max(
+					0,
+					Math.floor(
+						Math.min(budget / lossPerLot, available / outlay, turnoverCapLots),
+					),
+				)
 			: 0;
+	const guardrails =
+		lots > 0 && entry > 0
+			? evaluateIdxPortfolioGuardrails({
+					picks: input.picks,
+					equityIdr,
+					candidate: {
+						sector: input.sector,
+						buyPrice: entry,
+						stopLossPrice: stop > 0 ? stop : undefined,
+						quantityLots: lots,
+					},
+					nowIso: input.nowIso,
+				})
+			: null;
 	const failed: EntryCheck[] = [];
 	if (!current) failed.push("data");
 	if (!eligible) failed.push("regime");
 	if (!liquid) failed.push("liquidity");
 	if (!validPlan) failed.push("invalidation");
-	if (lossPerLot == null || lots * lossPerLot > budget) failed.push("size");
-	if (outlay * lots > available) failed.push("capacity");
+	if (
+		lossPerLot == null ||
+		lots * lossPerLot > budget ||
+		guardrails?.heatExceeded
+	)
+		failed.push("size");
+	if (outlay * lots > available || guardrails?.sectorExceeded)
+		failed.push("capacity");
 	if (risk?.ratio == null || risk.ratio < MIN_NET_RR)
 		failed.push("net_risk_reward");
 	return {
 		failed,
+		costs,
+		cooldownActive,
+		guardrails,
 		riskCapitalBase:
 			bucket === "core"
 				? ("total_investable_equity" as const)

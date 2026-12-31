@@ -9,6 +9,7 @@ import type {
 } from "../types";
 import {
 	DILUTION_OVERHANG_RATIO,
+	fitEntryHighForMinRr,
 	resolveCryptoEntryZone,
 } from "./crypto-research";
 import { MIN_CRYPTO_NET_RR, netCryptoTradeRisk } from "./crypto-risk";
@@ -74,6 +75,7 @@ export function resolveCryptoAnalystVerdict(input: {
 		entry: asset.price,
 		stop: defaultStop,
 		target: defaultTarget,
+		spreadBps: asset.spreadBps,
 	});
 
 	const fallbackSimulatorPlan: CryptoTradePlan = {
@@ -102,34 +104,47 @@ export function resolveCryptoAnalystVerdict(input: {
 		pivot: research?.pivot ?? null,
 		supportFloor: research?.supportFloor ?? null,
 		vwap24h: asset.vwap24h,
+		avwapFromBase: research?.avwapFromBase ?? null,
 		atr14: research?.atr14 ?? null,
 	};
 
-	// Confirmed candidate or confirmed research
 	if (candidate && "entryLow" in candidate) {
-		let entryHigh = candidate.entryHigh;
-		let riskCheck = netCryptoTradeRisk({
-			entry: entryHigh,
-			stop: candidate.stop,
-			target: candidate.target,
-		});
-		if (
-			(riskCheck.netRr == null || riskCheck.netRr < MIN_CRYPTO_NET_RR) &&
-			candidate.entryLow < entryHigh
-		) {
-			const lowCheck = netCryptoTradeRisk({
-				entry: candidate.entryLow,
-				stop: candidate.stop,
-				target: candidate.target,
-			});
-			if (lowCheck.netRr != null && lowCheck.netRr >= MIN_CRYPTO_NET_RR) {
-				entryHigh = candidate.entryLow;
-				riskCheck = lowCheck;
-			}
+		if (asset.price <= candidate.stop) {
+			const reason = `Live spot price (${roundCryptoPrice(asset.price)}) fell below the ${candidate.stop} invalidation stop.`;
+			return {
+				posture: "no_entry",
+				playbook: candidate.playbook,
+				badgeLabel: "Stop Floor Breached",
+				headline: "Invalidated below structural stop",
+				reason,
+				qualityScore: candidate.qualityScore,
+				pillars,
+				entryLabel: null,
+				entryLow: null,
+				entryHigh: null,
+				stopPrice: candidate.stop,
+				stopPct: null,
+				tp1Price: candidate.tp1Target ?? null,
+				targetPrice: candidate.target,
+				targetPct: null,
+				netRr: null,
+				isBlueSky: candidate.isBlueSky,
+				warnings: [...new Set([...warnings, ...candidate.warnings])],
+				referenceLevels,
+				simulatorPlan: { ...fallbackSimulatorPlan, note: reason },
+			};
 		}
 
+		const { entryHigh, riskCheck } = fitEntryHighForMinRr({
+			entryLow: candidate.entryLow,
+			entryHigh: candidate.entryHigh,
+			stop: candidate.stop,
+			target: candidate.target,
+			spreadBps: asset.spreadBps,
+		});
+
 		if (riskCheck.netRr == null || riskCheck.netRr < MIN_CRYPTO_NET_RR) {
-			const reason = `Fee-adjusted Net R:R (${riskCheck.netRr ?? 0}R) is below ${MIN_CRYPTO_NET_RR}R after 0.30% spot friction.`;
+			const reason = `Fee-adjusted Net R:R (${riskCheck.netRr ?? 0}R) is below ${MIN_CRYPTO_NET_RR}R after spot friction.`;
 			return {
 				posture: "no_entry",
 				playbook: candidate.playbook,
@@ -143,6 +158,7 @@ export function resolveCryptoAnalystVerdict(input: {
 				entryHigh: null,
 				stopPrice: null,
 				stopPct: null,
+				tp1Price: null,
 				targetPrice: null,
 				targetPct: null,
 				netRr: riskCheck.netRr,
@@ -153,31 +169,37 @@ export function resolveCryptoAnalystVerdict(input: {
 			};
 		}
 
+		const isAboveBuyZone = asset.price > entryHigh * 1.005;
 		const netRr = riskCheck.netRr;
 		const sessionTag = research?.isIntradaySession
 			? "Intraday UTC forming"
 			: "Closed daily confirm";
 		return {
-			posture: "confirmed",
+			posture: isAboveBuyZone ? "developing" : "confirmed",
 			playbook: candidate.playbook,
-			badgeLabel:
-				candidate.playbook === "vcp_breakout"
+			badgeLabel: isAboveBuyZone
+				? "Pullback Only (Extended)"
+				: candidate.playbook === "vcp_breakout"
 					? "Confirmed VCP Breakout"
 					: "Confirmed Support Reclaim",
-			headline: `${candidate.playbookLabel} (${sessionTag}) with ${netRr}R net reward-to-risk`,
+			headline: isAboveBuyZone
+				? `Spot moved above ${entryHigh} buy cap; wait for pullback`
+				: `${candidate.playbookLabel} (${sessionTag}) with ${netRr}R net reward-to-risk`,
 			reason:
 				research?.reason ??
 				`Confirmed ${candidate.playbookLabel.toLowerCase()} backed by ${candidate.rvol30d}x 30D volume.`,
 			qualityScore: candidate.qualityScore,
 			pillars,
-			entryLabel:
-				candidate.playbook === "vcp_breakout"
+			entryLabel: isAboveBuyZone
+				? "Pullback buy zone"
+				: candidate.playbook === "vcp_breakout"
 					? "Pivot buy zone"
 					: "Reclaim buy zone",
 			entryLow: candidate.entryLow,
 			entryHigh,
 			stopPrice: candidate.stop,
 			stopPct: riskCheck.stopPct,
+			tp1Price: candidate.tp1Target ?? null,
 			targetPrice: candidate.target,
 			targetPct: riskCheck.targetPct,
 			netRr,
@@ -193,8 +215,8 @@ export function resolveCryptoAnalystVerdict(input: {
 				target1: candidate.target,
 				target1Pct: riskCheck.targetPct,
 				netRr,
-				isTradable: true,
-				note: `${candidate.playbookLabel} (${netRr}R net after 0.30% spot friction)`,
+				isTradable: !isAboveBuyZone,
+				note: `${candidate.playbookLabel} (${netRr}R net after spot friction)`,
 			},
 		};
 	}
@@ -206,6 +228,32 @@ export function resolveCryptoAnalystVerdict(input: {
 		research.stop &&
 		research.target
 	) {
+		if (asset.price <= research.stop) {
+			const reason = `Live spot price (${roundCryptoPrice(asset.price)}) fell below the ${research.stop} invalidation stop.`;
+			return {
+				posture: "no_entry",
+				playbook: research.playbook,
+				badgeLabel: "Stop Floor Breached",
+				headline: "Invalidated below structural stop",
+				reason,
+				qualityScore: research.pillars.total,
+				pillars: research.pillars,
+				entryLabel: null,
+				entryLow: null,
+				entryHigh: null,
+				stopPrice: research.stop,
+				stopPct: null,
+				tp1Price: research.tp1Target ?? null,
+				targetPrice: research.target,
+				targetPct: null,
+				netRr: null,
+				isBlueSky: research.isBlueSky,
+				warnings,
+				referenceLevels,
+				simulatorPlan: { ...fallbackSimulatorPlan, note: reason },
+			};
+		}
+
 		const atr = research.atr14 ?? asset.price * 0.03;
 		const zone = resolveCryptoEntryZone({
 			playbook: research.playbook,
@@ -214,46 +262,39 @@ export function resolveCryptoAnalystVerdict(input: {
 			atr14: atr,
 		});
 		const entryLow = zone.entryLow;
-		let entryHigh = zone.entryHigh;
-		let risk = netCryptoTradeRisk({
-			entry: entryHigh,
+		const { entryHigh, riskCheck: risk } = fitEntryHighForMinRr({
+			entryLow,
+			entryHigh: zone.entryHigh,
 			stop: research.stop,
 			target: research.target,
+			spreadBps: asset.spreadBps,
 		});
 		if (risk.netRr == null || risk.netRr < MIN_CRYPTO_NET_RR) {
-			const lowRisk = netCryptoTradeRisk({
-				entry: entryLow,
-				stop: research.stop,
-				target: research.target,
-			});
-			if (lowRisk.netRr != null && lowRisk.netRr >= MIN_CRYPTO_NET_RR) {
-				entryHigh = entryLow;
-				risk = lowRisk;
-			} else {
-				const reason = `Fee-adjusted Net R:R (${risk.netRr ?? 0}R) is below ${MIN_CRYPTO_NET_RR}R after 0.30% spot friction.`;
-				return {
-					posture: "no_entry",
-					playbook: research.playbook,
-					badgeLabel: "Insufficient Net R:R",
-					headline: "Reward-to-risk below 2.0R threshold",
-					reason,
-					qualityScore: research.pillars.total,
-					pillars: research.pillars,
-					entryLabel: null,
-					entryLow: null,
-					entryHigh: null,
-					stopPrice: null,
-					stopPct: null,
-					targetPrice: null,
-					targetPct: null,
-					netRr: risk.netRr,
-					isBlueSky: research.isBlueSky,
-					warnings,
-					referenceLevels,
-					simulatorPlan: { ...fallbackSimulatorPlan, note: reason },
-				};
-			}
+			const reason = `Fee-adjusted Net R:R (${risk.netRr ?? 0}R) is below ${MIN_CRYPTO_NET_RR}R after spot friction.`;
+			return {
+				posture: "no_entry",
+				playbook: research.playbook,
+				badgeLabel: "Insufficient Net R:R",
+				headline: "Reward-to-risk below 2.0R threshold",
+				reason,
+				qualityScore: research.pillars.total,
+				pillars: research.pillars,
+				entryLabel: null,
+				entryLow: null,
+				entryHigh: null,
+				stopPrice: null,
+				stopPct: null,
+				tp1Price: null,
+				targetPrice: null,
+				targetPct: null,
+				netRr: risk.netRr,
+				isBlueSky: research.isBlueSky,
+				warnings,
+				referenceLevels,
+				simulatorPlan: { ...fallbackSimulatorPlan, note: reason },
+			};
 		}
+		const isAboveBuyZone = asset.price > entryHigh * 1.005;
 		const label =
 			research.playbook === "vcp_breakout" ? "VCP Breakout" : "Support Reclaim";
 		const sessionTag = research.isIntradaySession
@@ -261,21 +302,27 @@ export function resolveCryptoAnalystVerdict(input: {
 			: "Closed daily confirm";
 
 		return {
-			posture: "confirmed",
+			posture: isAboveBuyZone ? "developing" : "confirmed",
 			playbook: research.playbook,
-			badgeLabel: `Confirmed ${label}`,
-			headline: `${label} (${sessionTag}) offering ${risk.netRr ?? 2}R net reward-to-risk`,
+			badgeLabel: isAboveBuyZone
+				? "Pullback Only (Extended)"
+				: `Confirmed ${label}`,
+			headline: isAboveBuyZone
+				? `Spot moved above ${entryHigh} buy cap; wait for pullback`
+				: `${label} (${sessionTag}) offering ${risk.netRr ?? 2}R net reward-to-risk`,
 			reason: research.reason,
 			qualityScore: research.pillars.total,
 			pillars: research.pillars,
-			entryLabel:
-				research.playbook === "vcp_breakout"
+			entryLabel: isAboveBuyZone
+				? "Pullback buy zone"
+				: research.playbook === "vcp_breakout"
 					? "Pivot buy zone"
 					: "Reclaim buy zone",
 			entryLow,
 			entryHigh,
 			stopPrice: research.stop,
 			stopPct: risk.stopPct,
+			tp1Price: research.tp1Target ?? null,
 			targetPrice: research.target,
 			targetPct: risk.targetPct,
 			netRr: risk.netRr,
@@ -291,8 +338,8 @@ export function resolveCryptoAnalystVerdict(input: {
 				target1: research.target,
 				target1Pct: risk.targetPct,
 				netRr: risk.netRr,
-				isTradable: true,
-				note: `${label} (${risk.netRr ?? 2}R net after 0.30% spot friction)`,
+				isTradable: !isAboveBuyZone,
+				note: `${label} (${risk.netRr ?? 2}R net after spot friction)`,
 			},
 		};
 	}

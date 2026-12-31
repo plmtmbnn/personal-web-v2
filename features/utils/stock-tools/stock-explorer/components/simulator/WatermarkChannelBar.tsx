@@ -57,16 +57,14 @@ export default function WatermarkChannelBar({
 	return (
 		<div className="bg-slate-50/80 border border-slate-200/70 rounded-2xl p-3.5 sm:p-4 space-y-3">
 			{/* Header Strip with Label and Current Range Status */}
-			<div className="flex items-center justify-between text-[11px] font-bold">
-				<span className="text-slate-500 uppercase tracking-wider">
-					Tracing Channel
-				</span>
-				<div className="flex items-center gap-2">
-					<span className="text-rose-600 font-mono">
+			<div className="flex items-center justify-between text-xs font-bold">
+				<span className="text-slate-600 font-semibold">Tracing Channel</span>
+				<div className="flex items-center gap-2 tabular-nums">
+					<span className="text-rose-700">
 						Min {fmtSignedPct(maxDrawdownPct)}
 					</span>
 					<span className="text-slate-300">/</span>
-					<span className="text-emerald-600 font-mono">
+					<span className="text-emerald-700">
 						Max {fmtSignedPct(peakGainPct)}
 					</span>
 				</div>
@@ -118,41 +116,29 @@ export default function WatermarkChannelBar({
 			</div>
 
 			{/* Numeric Watermark Footers */}
-			<div className="grid grid-cols-3 text-[10px] sm:text-[11px] pt-1 border-t border-slate-200/50">
+			<div className="grid grid-cols-3 text-xs pt-1 border-t border-slate-200/50 tabular-nums">
 				{/* Low Watermark */}
 				<div className="text-left">
-					<p className="text-slate-400 font-semibold uppercase tracking-wider">
-						Trough
-					</p>
-					<p className="font-mono font-bold text-slate-800">
-						{fmtIDRPrice(safeLow)}
-					</p>
+					<p className="text-slate-600 font-medium">Trough</p>
+					<p className="font-bold text-slate-800">{fmtIDRPrice(safeLow)}</p>
 					{lowestDate && (
-						<p className="text-[9px] text-slate-400 truncate">{lowestDate}</p>
+						<p className="text-[11px] text-slate-500 truncate">{lowestDate}</p>
 					)}
 				</div>
 
 				{/* Entry Price Baseline */}
 				<div className="text-center">
-					<p className="text-slate-400 font-semibold uppercase tracking-wider">
-						Entry Baseline
-					</p>
-					<p className="font-mono font-bold text-slate-900">
-						{fmtIDRPrice(safeBuy)}
-					</p>
-					<p className="text-[9px] text-slate-400">Baseline (0%)</p>
+					<p className="text-slate-600 font-medium">Entry Baseline</p>
+					<p className="font-bold text-slate-900">{fmtIDRPrice(safeBuy)}</p>
+					<p className="text-[11px] text-slate-500">Baseline (0%)</p>
 				</div>
 
 				{/* High Watermark */}
 				<div className="text-right">
-					<p className="text-slate-400 font-semibold uppercase tracking-wider">
-						Peak
-					</p>
-					<p className="font-mono font-bold text-slate-800">
-						{fmtIDRPrice(safeHigh)}
-					</p>
+					<p className="text-slate-600 font-medium">Peak</p>
+					<p className="font-bold text-slate-800">{fmtIDRPrice(safeHigh)}</p>
 					{highestDate && (
-						<p className="text-[9px] text-slate-400 truncate">{highestDate}</p>
+						<p className="text-[11px] text-slate-500 truncate">{highestDate}</p>
 					)}
 				</div>
 			</div>

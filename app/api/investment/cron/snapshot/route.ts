@@ -49,7 +49,6 @@ async function refreshHostedMacro() {
  */
 async function runSnapshotPipeline() {
 	const macroSync = refreshHostedMacro();
-	const cryptoSync = syncCryptoResearch();
 	try {
 		// 2. Refresh IDX stock summary & 10-day ring buffer from peoel-screener-py
 		const stockSync = await syncIdxStockSummary(true);
@@ -121,6 +120,9 @@ async function runSnapshotPipeline() {
 			}
 		}
 
+		// Run crypto swing research after Compass snapshot settles so cached shortlist gets fresh posture
+		const cryptoSync = await syncCryptoResearch();
+
 		return {
 			ok: true as const,
 			payload: {
@@ -129,7 +131,7 @@ async function runSnapshotPipeline() {
 				regime: data.engineOutput?.regimes.ihsg.state,
 				stockSync,
 				research,
-				cryptoSync: await cryptoSync,
+				cryptoSync,
 				macroSync: macroResult,
 			},
 		};

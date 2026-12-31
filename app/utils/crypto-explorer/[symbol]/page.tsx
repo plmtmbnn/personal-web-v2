@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { createMetadata, serializeJsonLd } from "@/lib/shared/metadata";
 import { SITE } from "@/lib/shared/constants";
-import { redis } from "@/lib/core/redis";
-import type { CryptoScanResponse } from "@/features/utils/stock-tools/crypto-explorer/types";
 import { normalizeCryptoSymbol } from "@/features/utils/stock-tools/crypto-explorer/utils/formatters";
-import { inspectSingleCryptoSymbol } from "@/services/market-data/crypto-research-store";
+import {
+	inspectSingleCryptoSymbol,
+	readCachedCryptoScan,
+} from "@/services/market-data/crypto-research-store";
 import CryptoDetailPageView from "@/features/utils/stock-tools/crypto-explorer/components/analyst/CryptoDetailPageView";
 
 const VALID_SYMBOL = /^[A-Z0-9]{1,15}$/;
@@ -42,15 +43,7 @@ export default async function CryptoSymbolDetailPage({
 
 	const [initialDetail, initialScan] = await Promise.all([
 		loadCryptoDetail(clean),
-		redis
-			.get<CryptoScanResponse | string>("crypto:research:scan:v1")
-			.then((cached) => {
-				if (!cached) return null;
-				const parsed: CryptoScanResponse =
-					typeof cached === "string" ? JSON.parse(cached) : cached;
-				return parsed && Array.isArray(parsed.assets) ? parsed : null;
-			})
-			.catch(() => null),
+		readCachedCryptoScan(true).catch(() => null),
 	]);
 
 	const jsonLd = initialDetail

@@ -45,7 +45,7 @@ export function ClosedTradesTelemetryStrip({
 
 				<div className="mt-3">
 					<div
-						className={`text-2xl font-bold font-mono tracking-tight ${
+						className={`text-2xl font-bold tracking-tight tabular-nums ${
 							isProfit ? "text-emerald-700" : "text-rose-700"
 						}`}
 					>
@@ -54,7 +54,7 @@ export function ClosedTradesTelemetryStrip({
 					</div>
 					<div className="flex items-center gap-1.5 mt-1">
 						<span
-							className={`text-xs font-semibold font-mono ${
+							className={`text-xs font-semibold tabular-nums ${
 								isProfit ? "text-emerald-700" : "text-rose-700"
 							}`}
 						>
@@ -68,7 +68,7 @@ export function ClosedTradesTelemetryStrip({
 
 				<div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
 					<span>Closed Trades</span>
-					<span className="font-mono font-semibold text-slate-800">
+					<span className="font-semibold text-slate-800 tabular-nums">
 						{summary.totalClosed} Total
 					</span>
 				</div>
@@ -86,15 +86,15 @@ export function ClosedTradesTelemetryStrip({
 				</div>
 
 				<div className="mt-3">
-					<div className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
+					<div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
 						{summary.winRatePct}%
 					</div>
 					<div className="flex items-center gap-2 mt-1">
-						<span className="text-xs font-semibold text-emerald-700">
+						<span className="text-xs font-semibold text-emerald-700 tabular-nums">
 							{summary.winningTrades} Wins
 						</span>
 						<span className="text-xs text-slate-400">/</span>
-						<span className="text-xs font-semibold text-rose-700">
+						<span className="text-xs font-semibold text-rose-700 tabular-nums">
 							{summary.losingTrades} Losses
 						</span>
 					</div>
@@ -102,7 +102,7 @@ export function ClosedTradesTelemetryStrip({
 
 				<div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
 					<span>Target Edge</span>
-					<span className="font-mono font-semibold text-slate-800">
+					<span className="font-semibold text-slate-800">
 						{summary.winRatePct >= 50 ? "Positive Expectancy" : "Refining Edge"}
 					</span>
 				</div>
@@ -120,15 +120,15 @@ export function ClosedTradesTelemetryStrip({
 				</div>
 
 				<div className="mt-3">
-					<div className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
+					<div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
 						{summary.profitFactor.toFixed(2)}x
 					</div>
-					<div className="flex items-center gap-2 mt-1">
-						<span className="text-xs font-semibold text-emerald-700 font-mono">
+					<div className="flex items-center gap-2 mt-1 tabular-nums">
+						<span className="text-xs font-semibold text-emerald-700">
 							Avg Win {fmtSignedPct(summary.avgWinPct)}
 						</span>
 						<span className="text-xs text-slate-400">/</span>
-						<span className="text-xs font-semibold text-rose-700 font-mono">
+						<span className="text-xs font-semibold text-rose-700">
 							Avg Loss {fmtSignedPct(summary.avgLossPct)}
 						</span>
 					</div>
@@ -136,8 +136,8 @@ export function ClosedTradesTelemetryStrip({
 
 				<div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
 					<span>Benchmark Target</span>
-					<span className="font-mono font-semibold text-slate-800">
-						&gt; 1.50x Golden Standard
+					<span className="font-semibold text-slate-800 tabular-nums">
+						&gt; 1.50x Target
 					</span>
 				</div>
 			</div>
@@ -154,15 +154,13 @@ export function ClosedTradesTelemetryStrip({
 				</div>
 
 				<div className="mt-3">
-					<div className="text-2xl font-bold font-mono text-slate-900 tracking-tight">
+					<div className="text-2xl font-bold text-slate-900 tracking-tight tabular-nums">
 						{summary.avgHoldingDays}{" "}
-						<span className="text-sm font-sans font-medium text-slate-600">
-							Days
-						</span>
+						<span className="text-sm font-medium text-slate-600">Days</span>
 					</div>
 					<div className="flex items-center gap-2 mt-1 text-xs">
 						{summary.bestTrade && (
-							<div className="flex items-center gap-1 text-emerald-700 font-medium">
+							<div className="flex items-center gap-1 text-emerald-700 font-medium tabular-nums">
 								<Award className="w-3.5 h-3.5" />
 								<span>
 									{summary.bestTrade.stockCode} (
@@ -175,7 +173,7 @@ export function ClosedTradesTelemetryStrip({
 
 				<div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
 					<span>Deepest Drawdown</span>
-					<span className="font-mono font-semibold text-rose-700">
+					<span className="font-semibold text-rose-700 tabular-nums">
 						{summary.worstTrade
 							? `${summary.worstTrade.stockCode} (${fmtSignedPct(summary.worstTrade.plPct)})`
 							: "None"}

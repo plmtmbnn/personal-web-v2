@@ -402,5 +402,46 @@ describe("Stockpick Simulator Calculations & Watermark Engine", () => {
 			expect(metrics.unrealizedPlNominal).toBe(200_000);
 			expect(metrics.netUnrealizedPlNominal).toBe(160_300);
 		});
+
+		it("backfills missed intermediate sessions from History10D in traceAndUpdateWatermarks", () => {
+			const live = {
+				StockCode: "BBCA",
+				Date: "2026-10-08",
+				Close: 10300,
+				High: 10400,
+				Low: 10200,
+				History10D: [
+					{
+						d: "2026-09-29",
+						c: 9900,
+						h: 12000,
+						l: 8000,
+						v: 100,
+						val: 1e6,
+						f: 1,
+						fn: 0,
+					},
+					{
+						d: "2026-10-06",
+						c: 10700,
+						h: 10900,
+						l: 9700,
+						v: 100,
+						val: 1e6,
+						f: 1,
+						fn: 0,
+					},
+				],
+			} as unknown as ProcessedStock;
+			const { updatedPicks, hasChanges } = traceAndUpdateWatermarks(
+				[samplePick],
+				[live],
+			);
+			expect(hasChanges).toBe(true);
+			expect(updatedPicks[0].highestPriceTraced).toBe(10900);
+			expect(updatedPicks[0].highestPriceDate).toBe("2026-10-06");
+			expect(updatedPicks[0].lowestPriceTraced).toBe(9700);
+			expect(updatedPicks[0].lowestPriceDate).toBe("2026-10-06");
+		});
 	});
 });

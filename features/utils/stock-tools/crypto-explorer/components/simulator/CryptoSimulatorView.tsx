@@ -10,6 +10,7 @@ import {
 } from "../../actions/server-actions";
 import {
 	calculateCryptoPickMetrics,
+	evaluateCryptoExitAlerts,
 	evaluateCryptoPortfolioGuardrails,
 } from "../../utils/crypto-risk";
 import {
@@ -24,6 +25,8 @@ interface CryptoSimulatorViewProps {
 	isAdmin?: boolean;
 	cloudError: string | null;
 	accountEquityUsd: number;
+	compassState?: string | null;
+	breadthAboveSma50Pct?: number | null;
 	onChangeEquityUsd: (val: number) => void;
 	onOpenNewPick: () => void;
 	onPicksUpdated: () => void;
@@ -43,6 +46,8 @@ export default function CryptoSimulatorView({
 	isAdmin = true,
 	cloudError,
 	accountEquityUsd,
+	compassState = null,
+	breadthAboveSma50Pct = null,
 	onChangeEquityUsd,
 	onOpenNewPick,
 	onPicksUpdated,
@@ -139,7 +144,6 @@ export default function CryptoSimulatorView({
 
 	return (
 		<div className="space-y-5">
-			{/* Portfolio Telemetry Strip */}
 			<div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 tabular-nums">
 				<div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
 					<label
@@ -168,9 +172,12 @@ export default function CryptoSimulatorView({
 					<p className="mt-2 text-xl font-bold text-slate-900">
 						{fmtUsdPrice(summary.openNotional)}
 					</p>
-					<p className="text-xs text-slate-500 mt-0.5">
+					<p className="text-xs text-slate-600 mt-0.5">
 						{activePicks.length} open | Heat {summary.guardrails.openHeatPct}% /
 						6.0%
+						{summary.guardrails.peakCategory
+							? ` | ${summary.guardrails.peakCategory} ${summary.guardrails.categoryExposurePct}%`
+							: ""}
 					</p>
 				</div>
 
@@ -190,7 +197,7 @@ export default function CryptoSimulatorView({
 						{summary.unrealizedUsd > 0 ? "+" : ""}
 						{fmtUsdPrice(summary.unrealizedUsd)}
 					</p>
-					<p className="text-xs text-slate-500 mt-0.5">
+					<p className="text-xs text-slate-600 mt-0.5">
 						Net of 0.30% spot friction
 					</p>
 				</div>
@@ -211,7 +218,7 @@ export default function CryptoSimulatorView({
 						{summary.realizedUsd > 0 ? "+" : ""}
 						{fmtUsdPrice(summary.realizedUsd)}
 					</p>
-					<p className="text-xs text-slate-500 mt-0.5">
+					<p className="text-xs text-slate-600 mt-0.5">
 						{summary.winRate != null
 							? `${summary.winRate}% win (${closedPicks.length} closed)`
 							: "No closed trades yet"}
@@ -222,13 +229,41 @@ export default function CryptoSimulatorView({
 				</div>
 			</div>
 
-			{summary.guardrails.circuitBreaker.reason && (
+			{(summary.guardrails.circuitBreaker.reason ||
+				summary.guardrails.heatExceeded ||
+				summary.guardrails.categoryExceeded ||
+				summary.guardrails.correlationWarning) && (
 				<div
 					role="status"
-					className="rounded-2xl border border-amber-200/80 bg-amber-50/45 p-4 text-xs text-amber-950 shadow-xs"
+					className="rounded-2xl border border-amber-200/80 bg-amber-50/45 p-4 text-xs text-amber-950 shadow-xs space-y-1 tabular-nums"
 				>
-					<strong>Drawdown circuit breaker:</strong>{" "}
-					{summary.guardrails.circuitBreaker.reason}
+					{summary.guardrails.circuitBreaker.reason && (
+						<p>
+							<strong>Drawdown circuit breaker:</strong>{" "}
+							{summary.guardrails.circuitBreaker.reason}
+						</p>
+					)}
+					{summary.guardrails.heatExceeded && (
+						<p>
+							<strong>Portfolio heat cap:</strong> Open risk at{" "}
+							{summary.guardrails.openHeatPct}% (exceeds 6.0% cap).
+						</p>
+					)}
+					{summary.guardrails.categoryExceeded &&
+						summary.guardrails.peakCategory && (
+							<p>
+								<strong>Sector cluster cap:</strong>{" "}
+								{summary.guardrails.peakCategory} at{" "}
+								{summary.guardrails.categoryExposurePct}% (exceeds 30% limit).
+							</p>
+						)}
+					{summary.guardrails.correlationWarning && (
+						<p>
+							<strong>Correlation alert:</strong> Active picks show{" "}
+							{summary.guardrails.avgPairwiseCorr} avg 10D return correlation
+							(&gt; 0.75).
+						</p>
+					)}
 				</div>
 			)}
 
@@ -259,7 +294,6 @@ export default function CryptoSimulatorView({
 				</div>
 			)}
 
-			{/* Sub-Tab Switcher */}
 			<div className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6 shadow-xs space-y-5">
 				<div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
 					<div
@@ -335,7 +369,7 @@ export default function CryptoSimulatorView({
 								<p className="text-sm font-semibold text-slate-800">
 									No active 1x spot paper positions
 								</p>
-								<p className="text-xs text-slate-500">
+								<p className="text-xs text-slate-600">
 									Inspect a setup from the scanner or click New Spot Position to
 									size a risk-capped trade.
 								</p>
@@ -374,6 +408,22 @@ export default function CryptoSimulatorView({
 															Trailing Protect
 														</span>
 													)}
+													{evaluateCryptoExitAlerts({
+														pick,
+														regimeState: compassState,
+														breadthAboveSma50Pct,
+													}).map((alert) => (
+														<span
+															key={alert}
+															className="rounded-lg bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-bold text-amber-900"
+														>
+															{alert === "regime_exit"
+																? "Regime Exit"
+																: alert === "time_stop"
+																	? "Time Stop (12D)"
+																	: "Chandelier Trail"}
+														</span>
+													))}
 												</div>
 												<p className="text-xs text-slate-600 mt-0.5">
 													{fmtCryptoUnits(pick.quantityUnits)} {pick.symbol} @{" "}
@@ -399,54 +449,73 @@ export default function CryptoSimulatorView({
 											</div>
 										</div>
 
-										<div className="grid grid-cols-2 gap-2 text-xs">
-											<div className="rounded-xl bg-white border border-slate-200/70 p-2">
-												<span className="text-slate-500 block">Stop</span>
-												<span className="font-semibold text-rose-800">
+										<dl className="grid grid-cols-2 gap-3 border-t border-slate-200/70 pt-2.5 text-xs">
+											<div>
+												<dt className="text-slate-600 font-medium">Stop</dt>
+												<dd className="font-semibold text-rose-800 mt-0.5">
 													{fmtUsdPrice(pick.stopLossPrice)}
-												</span>
+												</dd>
 											</div>
-											<div className="rounded-xl bg-white border border-slate-200/70 p-2">
-												<span className="text-slate-500 block">Target</span>
-												<span className="font-semibold text-emerald-800">
+											<div>
+												<dt className="text-slate-600 font-medium">Target</dt>
+												<dd className="font-semibold text-emerald-800 mt-0.5">
 													{fmtUsdPrice(pick.targetPrice)}
-												</span>
+												</dd>
 											</div>
-										</div>
+										</dl>
 
 										{closingId === pick.id ? (
-											<div className="rounded-xl bg-white border border-slate-200 p-3 space-y-2.5">
-												<div className="grid grid-cols-2 gap-2">
-													<input
-														type="number"
-														step="any"
-														value={exitPriceInput}
-														onChange={(e) => setExitPriceInput(e.target.value)}
-														aria-label="Exit price USD"
-														className="min-h-11 rounded-xl border border-slate-200 px-2.5 text-base sm:text-xs"
-													/>
-													<select
-														value={exitReasonInput}
-														onChange={(e) =>
-															setExitReasonInput(
-																e.target.value as CryptoExitReason,
-															)
-														}
-														aria-label="Exit reason"
-														className="min-h-11 rounded-xl border border-slate-200 px-2 text-base sm:text-xs"
-													>
-														{EXIT_REASONS.map((r) => (
-															<option key={r} value={r}>
-																{r}
-															</option>
-														))}
-													</select>
+											<div className="border-t border-slate-200/70 pt-3 space-y-2.5">
+												<div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+													<div>
+														<label
+															htmlFor={`crypto-exit-price-${pick.id}`}
+															className="block text-xs font-semibold text-slate-700 mb-1"
+														>
+															Exit price (USD)
+														</label>
+														<input
+															id={`crypto-exit-price-${pick.id}`}
+															type="number"
+															step="any"
+															value={exitPriceInput}
+															onChange={(e) =>
+																setExitPriceInput(e.target.value)
+															}
+															className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-2.5 text-base sm:text-xs text-slate-900"
+														/>
+													</div>
+													<div>
+														<label
+															htmlFor={`crypto-exit-reason-${pick.id}`}
+															className="block text-xs font-semibold text-slate-700 mb-1"
+														>
+															Exit reason
+														</label>
+														<select
+															id={`crypto-exit-reason-${pick.id}`}
+															value={exitReasonInput}
+															onChange={(e) =>
+																setExitReasonInput(
+																	e.target.value as CryptoExitReason,
+																)
+															}
+															className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-2 text-base sm:text-xs text-slate-900"
+														>
+															{EXIT_REASONS.map((r) => (
+																<option key={r} value={r}>
+																	{r}
+																</option>
+															))}
+														</select>
+													</div>
 												</div>
 												<div className="flex justify-end gap-2">
 													<button
 														type="button"
+														disabled={busyId === pick.id}
 														onClick={() => setClosingId(null)}
-														className="min-h-11 px-3 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 cursor-pointer"
+														className="min-h-11 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
 													>
 														Cancel
 													</button>
@@ -454,7 +523,7 @@ export default function CryptoSimulatorView({
 														type="button"
 														disabled={busyId === pick.id}
 														onClick={() => handleConfirmClose(pick.id)}
-														className="min-h-11 px-3.5 rounded-xl bg-slate-900 text-xs font-semibold text-white cursor-pointer"
+														className="min-h-11 px-3.5 rounded-xl bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
 													>
 														Confirm Close
 													</button>
@@ -481,7 +550,7 @@ export default function CryptoSimulatorView({
 													disabled={busyId === pick.id}
 													onClick={() => handleDelete(pick.id)}
 													aria-label={`Delete ${pick.symbol} pick`}
-													className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-slate-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer"
+													className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-slate-600 hover:text-rose-700 hover:bg-rose-50 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
 												>
 													<Trash2 aria-hidden="true" className="size-4" />
 												</button>
@@ -496,7 +565,7 @@ export default function CryptoSimulatorView({
 							<p className="text-sm font-semibold text-slate-800">
 								No closed trades in journal
 							</p>
-							<p className="text-xs text-slate-500">
+							<p className="text-xs text-slate-600">
 								Closed paper positions record realized USD P&amp;L, holding
 								days, and playbook attribution here.
 							</p>
@@ -515,7 +584,7 @@ export default function CryptoSimulatorView({
 										<span className="ml-2 text-slate-600">
 											{pick.playbook} ({pick.exitReason ?? "Closed"})
 										</span>
-										<p className="text-slate-500 mt-0.5">
+										<p className="text-slate-600 mt-0.5">
 											Entry {fmtUsdPrice(pick.buyPrice)} to Exit{" "}
 											{fmtUsdPrice(pick.closedPrice)} ({pick.holdingDays ?? 0}d)
 										</p>
@@ -537,7 +606,7 @@ export default function CryptoSimulatorView({
 											disabled={busyId === pick.id}
 											onClick={() => handleDelete(pick.id)}
 											aria-label={`Delete closed ${pick.symbol} record`}
-											className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-rose-700 cursor-pointer"
+											className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-slate-600 hover:text-rose-700 hover:bg-rose-50 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
 										>
 											<Trash2 aria-hidden="true" className="size-4" />
 										</button>

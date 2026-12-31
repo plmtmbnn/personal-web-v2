@@ -253,12 +253,31 @@ function SwingEvidence({
 						{candidate.isBlueSky ? "Blue-sky target" : "Prior resistance"}
 					</dt>
 					<dd className={cellClass}>{rupiah(candidate.resistance)}</dd>
-					<dd className="text-xs text-slate-600">
-						{candidate.isBlueSky
-							? "No 52W overhead supply (4R / 4x ATR)"
-							: swingSessionLabel(candidate.resistanceSession)}
-					</dd>
+					{candidate.isBlueSky && (
+						<dd className="text-xs text-slate-600">
+							No 52W overhead supply (4R / 4x ATR)
+						</dd>
+					)}
+					{!candidate.isBlueSky && (
+						<dd className="text-xs text-slate-600">
+							{swingSessionLabel(candidate.resistanceSession)}
+						</dd>
+					)}
 				</div>
+				{(candidate.tp1Target != null ||
+					candidate.timeStopSessions != null) && (
+					<div>
+						<dt className="text-slate-600">Exit protocol</dt>
+						<dd className="text-xs font-medium text-slate-800 tabular-nums">
+							TP1{" "}
+							{candidate.tp1Target != null
+								? rupiah(candidate.tp1Target)
+								: "---"}{" "}
+							(50% trim, BE stop), trail {candidate.stopTrailAtr ?? 2.2}x ATR,{" "}
+							{candidate.timeStopSessions ?? 10}D time stop
+						</dd>
+					</div>
+				)}
 				<div>
 					<dt className="text-slate-600">20-session median turnover</dt>
 					<dd className={cellClass}>{rupiah(candidate.medianTurnover)}</dd>
@@ -485,6 +504,11 @@ export default function SwingShortlist({
 										{scan.breadth.cyclicalVsDefensivePp}pp
 									</span>
 								)}
+								{compass.maxConcurrentPositions != null && (
+									<span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700">
+										Max open {compass.maxConcurrentPositions}
+									</span>
+								)}
 								{scan.replaySummary && scan.replaySummary.evaluated > 0 && (
 									<span className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 font-semibold text-slate-700">
 										10D Replay:{" "}
@@ -495,6 +519,9 @@ export default function SwingShortlist({
 												: "---"}
 										{scan.replaySummary.meanNetR != null
 											? `, ${multiple.format(scan.replaySummary.meanNetR)}R avg`
+											: ""}
+										{scan.replaySummary.profitFactor != null
+											? `, PF ${multiple.format(scan.replaySummary.profitFactor)}x`
 											: ""}
 										{scan.replaySummary.benchmarkReturnPct != null
 											? ` vs ^JKSE ${scan.replaySummary.benchmarkReturnPct > 0 ? "+" : ""}${scan.replaySummary.benchmarkReturnPct}%`
@@ -782,6 +809,79 @@ export default function SwingShortlist({
 					</>
 				)}
 			</section>
+
+			{scan.pullbacks && scan.pullbacks.length > 0 && (
+				<section
+					aria-labelledby="pullback-watchlist-title"
+					className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-xs sm:px-6"
+				>
+					<h2
+						id="pullback-watchlist-title"
+						className="text-base font-semibold text-slate-900"
+					>
+						Pullback watchlist (EMA21 / Base AVWAP)
+					</h2>
+					<p className="mt-0.5 text-xs text-slate-600">
+						Stage-2 leaders holding rising moving average support on dry-up
+						volume with green reversal bars.
+					</p>
+					<div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+						{scan.pullbacks.map((item) => (
+							<div
+								key={item.symbol}
+								className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3 text-xs"
+							>
+								<div className="flex items-center justify-between gap-2">
+									<span className="font-semibold text-slate-900 text-sm">
+										{item.symbol}
+									</span>
+									<span className="font-semibold text-indigo-700 tabular-nums">
+										{item.pullbackMaLabel}
+									</span>
+								</div>
+								<p className="text-slate-600 truncate">{item.sector}</p>
+								<dl className="mt-2 space-y-1 tabular-nums text-slate-700">
+									<div className="flex justify-between">
+										<dt className="font-sans text-slate-500">Buy cap</dt>
+										<dd>{rupiah(item.entryHigh)}</dd>
+									</div>
+									<div className="flex justify-between">
+										<dt className="font-sans text-slate-500">Stop</dt>
+										<dd>{rupiah(item.stop)}</dd>
+									</div>
+									<div className="flex justify-between">
+										<dt className="font-sans text-slate-500">Net R</dt>
+										<dd>{multiple.format(item.netRAtCap)}R</dd>
+									</div>
+									{item.foreignNet5d != null && (
+										<div className="flex justify-between">
+											<dt className="font-sans text-slate-500">Foreign 5D</dt>
+											<dd
+												className={
+													item.foreignNet5d >= 0
+														? "text-emerald-700"
+														: "text-rose-700"
+												}
+											>
+												{fmtIDRNet(item.foreignNet5d)}
+											</dd>
+										</div>
+									)}
+								</dl>
+								{onInspectTicker && (
+									<button
+										type="button"
+										onClick={() => onInspectTicker(item.symbol)}
+										className="mt-2 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-blue-700 cursor-pointer"
+									>
+										Inspect
+									</button>
+								)}
+							</div>
+						))}
+					</div>
+				</section>
+			)}
 
 			{scan.developing && scan.developing.length > 0 && (
 				<section

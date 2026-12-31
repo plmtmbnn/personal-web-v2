@@ -21,6 +21,7 @@ const gateLabels: Record<string, string> = {
 	above150And200: "Close above SMA150 and SMA200",
 	sma150Above200: "SMA150 above SMA200",
 	sma200Rising: "Rising SMA200",
+	sma50Above150And200: "SMA50 above SMA150 and SMA200",
 	aboveSma50: "Close above SMA50",
 	distanceFromLow: "Distance from 52-week low",
 	distanceFromHigh: "Distance from 52-week high",
@@ -38,16 +39,19 @@ const gateTriggers: Record<string, string> = {
 	above150And200: "Trigger: close above both 150D and 200D averages.",
 	sma150Above200: "Trigger: 150D average above 200D average.",
 	sma200Rising: "Trigger: 200D average slope > 0%.",
+	sma50Above150And200:
+		"Trigger: 50D average above both 150D and 200D averages.",
 	aboveSma50: "Trigger: close above 50D average.",
 	distanceFromLow: "Trigger: close ≥ 25% above 52-week low.",
 	distanceFromHigh: "Trigger: close within 25% of 52-week high.",
 	relativeStrength: "Trigger: RS rank > 70 among liquid stocks.",
 	contraction: "Trigger: final pullback ≤ 70% of prior wave and ≤ 15% deep.",
-	volumeDryUp: "Trigger: 10D median volume ≤ 0.70x 50D average.",
+	volumeDryUp:
+		"Trigger: 10D median volume ≤ 1.05x 50D average (strong ≤ 0.70x).",
 	pivotCross: "Trigger: today's close breaks above the base pivot.",
 	breakoutVolume: "Trigger: today's volume ≥ 1.50x 50D average.",
 	candleQuality:
-		"Trigger: green candle closing in top half (≥ 50% of day range).",
+		"Trigger: green candle closing in top half (≥ 50% of day range) and ≥ session VWAP.",
 };
 
 const gateGroups: Array<{ title: string; keys: string[] }> = [
@@ -59,6 +63,7 @@ const gateGroups: Array<{ title: string; keys: string[] }> = [
 			"above150And200",
 			"sma150Above200",
 			"sma200Rising",
+			"sma50Above150And200",
 			"aboveSma50",
 			"distanceFromLow",
 			"distanceFromHigh",
@@ -245,11 +250,11 @@ export function ResearchEvidence({
 						{
 							label: "Volume dry-up",
 							value: fmtMetric(item.volumeDryUp, "x"),
-							hint: "Target ≤ 0.7x (10D med / 50D avg)",
+							hint: "Target ≤ 1.05x (strong ≤ 0.70x)",
 							tone:
 								item.volumeDryUp == null
 									? undefined
-									: item.volumeDryUp <= 0.7
+									: item.volumeDryUp <= 1.05
 										? "text-emerald-700"
 										: "text-slate-900",
 						},

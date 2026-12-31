@@ -31,7 +31,7 @@ export function ThesisAttributionCards({
 							</p>
 						</div>
 					</div>
-					<span className="text-xs font-mono font-semibold text-slate-600">
+					<span className="text-xs font-semibold text-slate-600 tabular-nums">
 						{summary.thesisBreakdown.length} Theses Tested
 					</span>
 				</div>
@@ -49,13 +49,13 @@ export function ThesisAttributionCards({
 										<span className="text-xs font-bold text-slate-800">
 											{item.thesis}
 										</span>
-										<span className="text-xs px-1.5 py-0.5 rounded-md bg-slate-200/60 font-mono text-slate-700">
+										<span className="text-xs px-1.5 py-0.5 rounded-md bg-slate-200/60 font-medium text-slate-700 tabular-nums">
 											{item.count} {item.count === 1 ? "trade" : "trades"}
 										</span>
 									</div>
 									<div className="text-right">
 										<span
-											className={`text-xs font-bold font-mono ${
+											className={`text-xs font-bold tabular-nums ${
 												isProfit ? "text-emerald-700" : "text-rose-700"
 											}`}
 										>
@@ -69,13 +69,13 @@ export function ThesisAttributionCards({
 								<div>
 									<div className="flex items-center justify-between text-xs text-slate-600 mb-1">
 										<span>Win Rate</span>
-										<span className="font-mono font-semibold text-slate-800">
+										<span className="font-semibold text-slate-800 tabular-nums">
 											{item.winRate}%
 										</span>
 									</div>
 									<div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
 										<div
-											className={`h-full rounded-full transition-all duration-300 ${
+											className={`h-full rounded-full transition-[width] duration-300 ${
 												item.winRate >= 50 ? "bg-emerald-500" : "bg-amber-500"
 											}`}
 											style={{ width: `${Math.max(4, item.winRate)}%` }}
@@ -104,7 +104,7 @@ export function ThesisAttributionCards({
 							</p>
 						</div>
 					</div>
-					<span className="text-xs font-mono font-semibold text-slate-600">
+					<span className="text-xs font-semibold text-slate-600 tabular-nums">
 						{summary.totalClosed} Exits
 					</span>
 				</div>
@@ -127,13 +127,13 @@ export function ThesisAttributionCards({
 										<span className="text-xs font-bold text-slate-800">
 											{badge.label}
 										</span>
-										<span className="text-xs px-1.5 py-0.5 rounded-md bg-slate-200/60 font-mono text-slate-700">
+										<span className="text-xs px-1.5 py-0.5 rounded-md bg-slate-200/60 font-medium text-slate-700 tabular-nums">
 											{item.count} ({pctOfTotal}%)
 										</span>
 									</div>
 									<div className="text-right">
 										<span
-											className={`text-xs font-bold font-mono ${
+											className={`text-xs font-bold tabular-nums ${
 												isProfit ? "text-emerald-700" : "text-rose-700"
 											}`}
 										>
@@ -147,13 +147,13 @@ export function ThesisAttributionCards({
 								<div>
 									<div className="flex items-center justify-between text-xs text-slate-600 mb-1">
 										<span>Discipline Frequency</span>
-										<span className="font-mono font-semibold text-slate-800">
+										<span className="font-semibold text-slate-800 tabular-nums">
 											{pctOfTotal}% of trades
 										</span>
 									</div>
 									<div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
 										<div
-											className={`h-full rounded-full transition-all duration-300 ${
+											className={`h-full rounded-full transition-[width] duration-300 ${
 												badge.tone === "emerald"
 													? "bg-emerald-500"
 													: badge.tone === "blue"

@@ -172,10 +172,26 @@ describe("IDX opening shortlist", () => {
 		expect(summary.avgMfeR).toBe(1.45);
 	});
 
-	it("excludes Watchlist Board names, halted shares, and missing quotes", () => {
+	it("excludes Watchlist Board names, compound FCA/distress codes, low offer lots, and wide spreads", () => {
 		expect(
 			scan(history, { ...stock, Remarks: `${stock.Remarks.slice(0, -1)}X` })
 				.candidates,
+		).toEqual([]);
+		expect(
+			scan(history, { ...stock, Remarks: `${stock.Remarks.slice(0, -2)}XE` })
+				.candidates,
+		).toEqual([]);
+		expect(
+			scan(history, {
+				...stock,
+				Remarks: `--MO4${stock.Remarks.slice(5)}`,
+			}).candidates,
+		).toEqual([]);
+		expect(scan(history, { ...stock, OfferVolume: 500 }).candidates).toEqual(
+			[],
+		);
+		expect(
+			scan(history, { ...stock, Bid: 1000, Offer: 1030 }).candidates,
 		).toEqual([]);
 		expect(
 			scan(history, { ...stock, Volume: 0, Frequency: 0 }).candidates,

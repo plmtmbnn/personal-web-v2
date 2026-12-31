@@ -167,6 +167,10 @@ export default function StockpickModal({
 					equityIdr: accountEquityIdr,
 					posture: compassBridge,
 					turnover: stockToSimulate.Value,
+					bid: stockToSimulate.Bid,
+					offer: stockToSimulate.Offer,
+					stockCode: stockToSimulate.StockCode,
+					sector: stockToSimulate.Sector,
 					current:
 						compassBridge?.stockEvidence?.status === "current" &&
 						sessionDate(stockToSimulate.Date) === compassBridge.session,
@@ -245,6 +249,10 @@ export default function StockpickModal({
 		equityIdr: accountEquityIdr,
 		posture: compassBridge,
 		turnover: selectedStock?.Value,
+		bid: selectedStock?.Bid,
+		offer: selectedStock?.Offer,
+		stockCode: selectedStock?.StockCode ?? tickerQuery,
+		sector: selectedStock?.Sector ?? pickToEdit?.sector,
 		current:
 			compassBridge?.stockEvidence?.status === "current" &&
 			sessionDate(selectedStock?.Date) === compassBridge.session,
@@ -673,6 +681,12 @@ export default function StockpickModal({
 								: ""}
 							. Fees and slippage included.
 						</p>
+						{checks.cooldownActive && (
+							<p className="text-xs font-medium text-amber-800">
+								5-day post-stop cooldown is active on{" "}
+								{selectedStock?.StockCode ?? tickerQuery.trim().toUpperCase()}.
+							</p>
+						)}
 						{guardrails.warnings.length > 0 && (
 							<ul className="list-disc space-y-1 pl-5 text-xs text-amber-800">
 								{guardrails.warnings.map((warning) => (

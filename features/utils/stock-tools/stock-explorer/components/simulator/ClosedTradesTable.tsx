@@ -73,7 +73,7 @@ export function ClosedTradesTable({
 											<button
 												type="button"
 												onClick={() => onViewStockDetail?.(trade.stockCode)}
-												className="min-h-11 font-mono font-bold text-sm text-slate-900 hover:text-blue-700 transition-colors cursor-pointer text-left"
+												className="min-h-11 font-bold text-sm text-slate-900 hover:text-blue-700 transition-colors cursor-pointer text-left"
 											>
 												{trade.stockCode}
 											</button>
@@ -90,11 +90,9 @@ export function ClosedTradesTable({
 									</td>
 
 									{/* Entry -> Exit Price */}
-									<td className="py-3.5 px-4 text-right font-mono">
+									<td className="py-3.5 px-4 text-right tabular-nums">
 										<div className="text-slate-900 font-semibold">
-											{fmtIDRPrice(trade.buyPrice)}{" "}
-											<span className="text-slate-500 font-normal">→</span>{" "}
-											{fmtIDRPrice(exitPrice)}
+											{fmtIDRPrice(trade.buyPrice)} to {fmtIDRPrice(exitPrice)}
 										</div>
 										<div className="text-xs text-slate-600 mt-0.5">
 											{trade.quantityLots} Lots (
@@ -103,7 +101,7 @@ export function ClosedTradesTable({
 									</td>
 
 									{/* Realized P/L */}
-									<td className="py-3.5 px-4 text-right font-mono">
+									<td className="py-3.5 px-4 text-right tabular-nums">
 										<div
 											className={`font-bold ${
 												isProfit ? "text-emerald-700" : "text-rose-700"
@@ -122,18 +120,18 @@ export function ClosedTradesTable({
 									</td>
 
 									{/* Holding Period */}
-									<td className="py-3.5 px-4 text-center">
-										<span className="font-mono font-semibold text-slate-800">
+									<td className="py-3.5 px-4 text-center tabular-nums">
+										<span className="font-semibold text-slate-800">
 											{trade.holdingDays}{" "}
 											{trade.holdingDays === 1 ? "Day" : "Days"}
 										</span>
-										<div className="text-xs text-slate-600 mt-0.5 font-mono">
-											{trade.entryDate} → {trade.closedDate || "Closed"}
+										<div className="text-xs text-slate-600 mt-0.5">
+											{trade.entryDate} to {trade.closedDate || "Closed"}
 										</div>
 									</td>
 
 									{/* Excursion Watermarks */}
-									<td className="py-3.5 px-4 text-center font-mono text-xs">
+									<td className="py-3.5 px-4 text-center tabular-nums text-xs">
 										<div className="flex items-center justify-center gap-2">
 											<span
 												className="text-emerald-700 font-medium"

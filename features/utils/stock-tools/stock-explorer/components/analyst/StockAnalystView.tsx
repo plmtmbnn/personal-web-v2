@@ -200,9 +200,11 @@ export default function StockAnalystView({
 	const postureBadgeTone =
 		verdict.posture === "confirmed"
 			? "border-emerald-200 bg-emerald-50 text-emerald-800"
-			: verdict.posture === "developing"
-				? "border-blue-200 bg-blue-50 text-blue-800"
-				: "border-slate-200 bg-slate-100 text-slate-700";
+			: verdict.posture === "pullback_ready"
+				? "border-indigo-200 bg-indigo-50 text-indigo-800"
+				: verdict.posture === "developing"
+					? "border-blue-200 bg-blue-50 text-blue-800"
+					: "border-slate-200 bg-slate-100 text-slate-700";
 
 	const showVerdictSkeleton = researchLoading && !swingCandidate;
 	const grossForeignShare = stock.ForeignGrossSharePct ?? 0;
@@ -483,6 +485,37 @@ export default function StockAnalystView({
 					<p className="text-xs text-slate-700 leading-relaxed">
 						{verdict.reason}
 					</p>
+					{(verdict.simulatorPlan.target1TrimPct != null ||
+						verdict.simulatorPlan.timeStopSessions != null) && (
+						<p className="rounded-xl bg-slate-50/80 px-3 py-2 text-xs text-slate-600 tabular-nums">
+							Exit protocol: trim {verdict.simulatorPlan.target1TrimPct ?? 50}%
+							near TP1, move stop to fee-breakeven, trail remainder at{" "}
+							{verdict.simulatorPlan.trailingAtrMultiple ?? 2.2}x ATR(14), and
+							exit after {verdict.simulatorPlan.timeStopSessions ?? 10} sessions
+							if stalled.
+						</p>
+					)}
+					{(researchResponse?.evidence?.ema21 != null ||
+						researchResponse?.evidence?.baseAvwap != null) && (
+						<div className="flex flex-wrap gap-3 text-xs text-slate-600 tabular-nums">
+							{researchResponse?.evidence?.ema21 != null && (
+								<span>
+									EMA(21):{" "}
+									<strong className="text-slate-800">
+										{fmtRupiah(researchResponse.evidence.ema21)}
+									</strong>
+								</span>
+							)}
+							{researchResponse?.evidence?.baseAvwap != null && (
+								<span>
+									Base AVWAP:{" "}
+									<strong className="text-slate-800">
+										{fmtRupiah(researchResponse.evidence.baseAvwap)}
+									</strong>
+								</span>
+							)}
+						</div>
+					)}
 				</div>
 			)}
 

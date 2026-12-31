@@ -7,6 +7,7 @@ import type {
 	CryptoPickPlaybook,
 } from "../types";
 import { CRYPTO_SPOT_FEES } from "../utils/crypto-risk";
+import { fetchBinanceVisionKlines } from "@/services/market-data/crypto-spot";
 
 const UUID_REGEX =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -140,8 +141,75 @@ export async function listCryptoPicksImpl(): Promise<{
 			};
 		}
 
+		const rows = (data ?? []) as DbCryptoPickRow[];
+		const activeSymbols = [
+			...new Set(
+				rows
+					.filter((r) => r.status === "active")
+					.map((r) => r.symbol.toUpperCase()),
+			),
+		];
+		if (activeSymbols.length > 0) {
+			const klinesBySym = new Map<
+				string,
+				Awaited<ReturnType<typeof fetchBinanceVisionKlines>>
+			>();
+			await Promise.all(
+				activeSymbols.map(async (sym) => {
+					const bars = await fetchBinanceVisionKlines(sym, 60, false).catch(
+						() => [],
+					);
+					if (bars.length > 0) klinesBySym.set(sym, bars);
+				}),
+			);
+			const nowIso = new Date().toISOString();
+			await Promise.all(
+				rows.map(async (row) => {
+					if (row.status !== "active") return;
+					const bars = klinesBySym.get(row.symbol.toUpperCase());
+					if (!bars?.length) return;
+					const entryDay = row.entry_date.slice(0, 10);
+					const relevant = bars.filter((b) => b.session >= entryDay);
+					if (!relevant.length) return;
+					let highW = Number(row.high_watermark);
+					let lowW = Number(row.low_watermark);
+					let highDate = row.high_watermark_date;
+					let lowDate = row.low_watermark_date;
+					let dirty = false;
+					for (const b of relevant) {
+						if (b.high > highW) {
+							highW = b.high;
+							highDate = b.session;
+							dirty = true;
+						}
+						if (b.low < lowW) {
+							lowW = b.low;
+							lowDate = b.session;
+							dirty = true;
+						}
+					}
+					if (dirty) {
+						row.high_watermark = highW;
+						row.low_watermark = lowW;
+						row.high_watermark_date = highDate;
+						row.low_watermark_date = lowDate;
+						await supabase
+							.from("crypto_picks")
+							.update({
+								high_watermark: highW,
+								low_watermark: lowW,
+								high_watermark_date: highDate,
+								low_watermark_date: lowDate,
+								updated_at: nowIso,
+							})
+							.eq("id", row.id);
+					}
+				}),
+			);
+		}
+
 		return {
-			picks: ((data ?? []) as DbCryptoPickRow[]).map(mapDbRowToCryptoPick),
+			picks: rows.map(mapDbRowToCryptoPick),
 			isAdmin: true,
 		};
 	} catch {

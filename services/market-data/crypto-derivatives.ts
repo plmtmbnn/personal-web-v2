@@ -18,16 +18,19 @@ interface HyperliquidAssetCtx {
 	markPx?: string;
 }
 
+export function normalizeHyperliquidSymbol(rawSymbol: string): string {
+	const trimmed = rawSymbol.trim();
+	if (/^k[A-Z0-9]{2,}$/.test(trimmed)) {
+		return trimmed.slice(1).toUpperCase();
+	}
+	return trimmed.toUpperCase();
+}
+
 export function normalizeHyperliquidPerpRow(
 	rawSymbol: string,
 	ctx: HyperliquidAssetCtx,
 ): CryptoPerpSnapshot | null {
-	const trimmed = rawSymbol.trim();
-	const symbol = trimmed
-		.toUpperCase()
-		.replace(/^K/, (m) =>
-			/^k(PEPE|BONK|SHIB|FLOKI|LUNC)$/i.test(trimmed) ? "" : m,
-		);
+	const symbol = normalizeHyperliquidSymbol(rawSymbol);
 	if (!symbol) return null;
 
 	const funding1h = Number(ctx.funding);
@@ -86,20 +89,78 @@ export async function fetchCryptoPerpMetrics(
 	const map = new Map<string, CryptoPerpSnapshot>();
 
 	try {
-		const hlRes = await fetch("https://api.hyperliquid.xyz/info", {
-			method: "POST",
-			headers: {
-				"Content-Type": "application/json",
-				Accept: "application/json",
-				"User-Agent": BROWSER_USER_AGENT,
-			},
-			body: JSON.stringify({ type: "metaAndAssetCtxs" }),
-			cache: "no-store",
-			signal: AbortSignal.timeout(7000),
-		});
+		const [hlRes, predRes] = await Promise.allSettled([
+			fetch("https://api.hyperliquid.xyz/info", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					Accept: "application/json",
+					"User-Agent": BROWSER_USER_AGENT,
+				},
+				body: JSON.stringify({ type: "metaAndAssetCtxs" }),
+				cache: "no-store",
+				signal: AbortSignal.timeout(7000),
+			}),
+			fetch("https://api.hyperliquid.xyz/info", {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					Accept: "application/json",
+					"User-Agent": BROWSER_USER_AGENT,
+				},
+				body: JSON.stringify({ type: "predictedFundings" }),
+				cache: "no-store",
+				signal: AbortSignal.timeout(7000),
+			}),
+		]);
 
-		if (hlRes.ok) {
-			const payload = (await hlRes.json()) as [
+		const predBySymbol = new Map<
+			string,
+			{
+				median8hPct: number;
+				spread8hPct: number | null;
+				venuesReporting: number;
+			}
+		>();
+		if (predRes.status === "fulfilled" && predRes.value.ok) {
+			const rows = (await predRes.value.json()) as PredictedFundingEntry[];
+			if (Array.isArray(rows)) {
+				for (const entry of rows) {
+					const rawCoin = entry?.[0];
+					if (!rawCoin) continue;
+					const sym = normalizeHyperliquidSymbol(rawCoin);
+					const venues = Array.isArray(entry[1]) ? entry[1] : [];
+					const rates: number[] = [];
+					for (const [venueName, data] of venues) {
+						if (
+							venueName !== "HlPerp" &&
+							venueName !== "BinPerp" &&
+							venueName !== "BybitPerp"
+						) {
+							continue;
+						}
+						const rawRate = Number(data?.fundingRate);
+						if (Number.isFinite(rawRate)) {
+							rates.push(Number((rawRate * 8 * 100).toFixed(4)));
+						}
+					}
+					const med = medianOf(rates);
+					if (med != null) {
+						predBySymbol.set(sym, {
+							median8hPct: Number(med.toFixed(4)),
+							spread8hPct:
+								rates.length >= 2
+									? Number((Math.max(...rates) - Math.min(...rates)).toFixed(4))
+									: null,
+							venuesReporting: rates.length,
+						});
+					}
+				}
+			}
+		}
+
+		if (hlRes.status === "fulfilled" && hlRes.value.ok) {
+			const payload = (await hlRes.value.json()) as [
 				HyperliquidMeta,
 				HyperliquidAssetCtx[],
 			];
@@ -112,9 +173,41 @@ export async function fetchCryptoPerpMetrics(
 				if (!name || !ctx) continue;
 				const normalized = normalizeHyperliquidPerpRow(name, ctx);
 				if (normalized && !map.has(normalized.symbol)) {
-					map.set(normalized.symbol, normalized);
+					const pred = predBySymbol.get(normalized.symbol);
+					const funding8h = pred?.median8hPct ?? normalized.fundingRate8hPct;
+					map.set(normalized.symbol, {
+						...normalized,
+						fundingRate8hPct: funding8h,
+						fundingAprPct:
+							funding8h != null
+								? Number((funding8h * 3 * 365).toFixed(2))
+								: null,
+						venueFundingSpread8hPct: pred?.spread8hPct ?? null,
+						venuesReporting:
+							pred?.venuesReporting ??
+							(normalized.fundingRate8hPct != null ? 1 : 0),
+						provider:
+							pred && pred.venuesReporting > 1
+								? "3-Venue Median"
+								: "Hyperliquid",
+					});
 				}
 			}
+		}
+
+		// Populate Binance/Bybit perp funding for assets not listed on Hyperliquid
+		for (const [sym, pred] of predBySymbol.entries()) {
+			if (map.has(sym)) continue;
+			map.set(sym, {
+				symbol: sym,
+				fundingRate8hPct: pred.median8hPct,
+				fundingAprPct: Number((pred.median8hPct * 3 * 365).toFixed(2)),
+				venueFundingSpread8hPct: pred.spread8hPct,
+				venuesReporting: pred.venuesReporting,
+				openInterestUsd: null,
+				markOracleBasisPct: null,
+				provider: "Bin/Bybit Perp",
+			});
 		}
 	} catch (e) {
 		console.warn("[CryptoPerp] Hyperliquid fetch failed:", e);

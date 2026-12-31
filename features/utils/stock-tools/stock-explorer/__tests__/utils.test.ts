@@ -6,7 +6,9 @@ import {
 	fmtIDRNet,
 	fmtIDRValue,
 	getIdxPriceTick,
+	getIdxDistressLevel,
 	roundToIdxTick,
+	stepDownOneIdxTick,
 	getIdxAutoRejectionLimits,
 	parseIdxRemarks,
 	getTurnoverTier,
@@ -107,18 +109,26 @@ describe("Stock Explorer Utils", () => {
 			expect(roundToIdxTick(343, "up")).toBe(344);
 			expect(roundToIdxTick(6103, "down")).toBe(6100); // tick is 25
 			expect(roundToIdxTick(6103, "up")).toBe(6125);
+			expect(stepDownOneIdxTick(5000.0001)).toBe(5000);
+			expect(stepDownOneIdxTick(5000)).toBe(4990);
+			expect(stepDownOneIdxTick(500)).toBe(498);
 		});
 	});
 
-	describe("parseIdxRemarks()", () => {
+	describe("parseIdxRemarks() & getIdxDistressLevel()", () => {
 		it("ignores margin/short flags in prefix and detects trailing special notations", () => {
 			const healthy = parseIdxRemarks("--MO1SD2F70300A121------------");
 			expect(healthy.isWatchlistFca).toBe(false);
 			expect(healthy.specialNotations).toEqual([]);
+			expect(getIdxDistressLevel(healthy)).toBe("none");
 
 			const watchlist = parseIdxRemarks("--MO1SD2F70300A121----------EX");
 			expect(watchlist.isWatchlistFca).toBe(true);
 			expect(watchlist.specialNotations).toEqual(["E", "X"]);
+			expect(getIdxDistressLevel(watchlist)).toBe("blocked");
+
+			const compactFca = parseIdxRemarks("--MO1SD2F70300A121--B");
+			expect(getIdxDistressLevel(compactFca)).toBe("blocked");
 		});
 	});
 

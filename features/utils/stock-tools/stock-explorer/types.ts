@@ -102,6 +102,10 @@ export interface StockTradePlan {
 	target1Pct: number;
 	target2: number;
 	target2Pct: number;
+	target1TrimPct?: number;
+	trailingAtrMultiple?: number;
+	timeStopSessions?: number;
+	pullbackMaLabel?: string;
 	riskRewardRatio: number;
 	netRiskRewardRatio?: number | null;
 	netLossPerShare?: number | null;
@@ -123,6 +127,7 @@ export interface CompassBridgeSummary {
 	riskCapitalBase?: "allocated_trading_bucket";
 	tradingAllocationPct?: number;
 	coreRiskPerTradePct?: number;
+	maxConcurrentPositions?: number;
 	snapshotId?: string;
 	computedAt?: string;
 	session?: string;
@@ -378,6 +383,7 @@ export interface StockPickWithMetrics extends StockPick {
 		| "stop_breached"
 		| "target_hit"
 		| "trailing_protect"
+		| "time_stop"
 		| "healthy"
 		| "none";
 }

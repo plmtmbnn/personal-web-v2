@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { normalizeHyperliquidPerpRow } from "@/services/market-data/crypto-derivatives";
-import { isEligibleCryptoSymbol } from "@/services/market-data/crypto-universe";
+import {
+	fetchMissingCryptoMeta,
+	isEligibleCryptoSymbol,
+} from "@/services/market-data/crypto-universe";
 import type { CryptoDailyBar } from "../types";
 import {
 	evaluateCryptoResearch,
@@ -11,7 +14,9 @@ import {
 import { roundCryptoPrice } from "../utils/formatters";
 import {
 	CRYPTO_SPOT_FEES,
+	evaluateCryptoExitAlerts,
 	evaluateCryptoPortfolioGuardrails,
+	hasRecentStopLossCooldown,
 	netCryptoTradeRisk,
 	sizeCryptoPositionByRisk,
 } from "../utils/crypto-risk";
@@ -84,6 +89,7 @@ describe("Crypto Universe & Derivatives Normalizers", () => {
 		expect(isEligibleCryptoSymbol("USDT")).toBe(false);
 		expect(isEligibleCryptoSymbol("USDC")).toBe(false);
 		expect(isEligibleCryptoSymbol("FDUSD")).toBe(false);
+		expect(isEligibleCryptoSymbol("RLUSD")).toBe(false);
 		expect(isEligibleCryptoSymbol("WBTC")).toBe(false);
 		expect(isEligibleCryptoSymbol("STETH")).toBe(false);
 		expect(isEligibleCryptoSymbol("WSTETH")).toBe(false);
@@ -105,6 +111,40 @@ describe("Crypto Universe & Derivatives Normalizers", () => {
 			markOracleBasisPct: 0.0526,
 			provider: "Hyperliquid",
 		});
+	});
+
+	it("backfills CoinGecko MCap/FDV metadata for out-of-Top-200 volume symbols", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async () => ({
+				ok: true,
+				json: async () => [
+					{
+						symbol: "red",
+						name: "RedStone",
+						market_cap: 80_000_000,
+						fully_diluted_valuation: 160_000_000,
+						market_cap_rank: 268,
+					},
+					{
+						symbol: "banana",
+						name: "Banana Gun",
+						market_cap: 18_000_000,
+						fully_diluted_valuation: 36_000_000,
+						market_cap_rank: 764,
+					},
+				],
+			})),
+		);
+		try {
+			const meta = await fetchMissingCryptoMeta(["RED", "BANANA"], true);
+			expect(meta.get("RED")?.mcapToFdvRatio).toBe(0.5);
+			expect(meta.get("RED")?.marketCapRank).toBe(268);
+			expect(meta.get("BANANA")?.mcapToFdvRatio).toBe(0.5);
+			expect(meta.get("BANANA")?.name).toBe("Banana Gun");
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });
 
@@ -162,12 +202,12 @@ describe("Dual-Playbook Veteran Crypto Research Engine", () => {
 			startPrice: 120,
 			dailyDrift: 0.0025,
 			customMutator: (bars) => {
-				// Flatten prior 20 bars below pivot 210, then break out on final bar
+				// Flatten prior 20 bars in tight VCP coil below pivot 210, then break out on final bar
 				for (let i = bars.length - 21; i < bars.length - 1; i++) {
 					bars[i].high = 210;
-					bars[i].close = 206;
-					bars[i].open = 205;
-					bars[i].low = 202;
+					bars[i].close = 208;
+					bars[i].open = 207;
+					bars[i].low = 206.5;
 				}
 				const last = bars[bars.length - 1];
 				last.open = 208;
@@ -401,14 +441,14 @@ describe("Dual-Playbook Veteran Crypto Research Engine", () => {
 			startPrice: 120,
 			dailyDrift: 0.0025,
 			customMutator: (bars) => {
-				// Distant 180D spike at 320 and closer supply shelf pivot at 235
-				bars[bars.length - 120].high = 320;
+				// Distant 180D spike at 260 (within 28% nearCycleHigh) and closer supply shelf pivot at 235
+				bars[bars.length - 120].high = 260;
 				bars[bars.length - 60].high = 235;
 				for (let i = bars.length - 21; i < bars.length - 1; i++) {
 					bars[i].high = 210;
-					bars[i].close = 206;
-					bars[i].open = 205;
-					bars[i].low = 202;
+					bars[i].close = 208;
+					bars[i].open = 207;
+					bars[i].low = 206.5;
 				}
 				const last = bars[bars.length - 1];
 				last.open = 208;
@@ -460,10 +500,10 @@ describe("Dual-Playbook Veteran Crypto Research Engine", () => {
 			atr14: 2,
 		});
 		expect(zone.entryLow).toBe(100.2);
-		expect(zone.entryHigh).toBe(101.8);
+		expect(zone.entryHigh).toBe(104);
 	});
 
-	it("pace-adjusts intraday UTC RVOL, catches close+2% overhead resistance, and blocks <150D stage2Trend", () => {
+	it("pace-adjusts intraday UTC RVOL, demotes early UTC triggers, catches close+2% resistance, and blocks <150D stage2Trend", () => {
 		const btcBars = makeSyntheticBars(220, { dailyDrift: 0.001 });
 		const bars = makeSyntheticBars(220, {
 			startPrice: 120,
@@ -473,9 +513,9 @@ describe("Dual-Playbook Veteran Crypto Research Engine", () => {
 				list[list.length - 55].high = 217;
 				for (let i = list.length - 21; i < list.length - 1; i++) {
 					list[i].high = 210;
-					list[i].close = 206;
-					list[i].open = 205;
-					list[i].low = 202;
+					list[i].close = 208;
+					list[i].open = 207;
+					list[i].low = 206.5;
 				}
 				const last = list[list.length - 1];
 				last.open = 208;
@@ -489,7 +529,7 @@ describe("Dual-Playbook Veteran Crypto Research Engine", () => {
 		});
 		const lastSession = bars[bars.length - 1].session;
 		const sixHoursIntoUtcDay = `${lastSession}T06:00:00Z`;
-		const nearRes = evaluateCryptoResearch({
+		const intradayRes = evaluateCryptoResearch({
 			symbol: "SOL",
 			category: "Layer 1",
 			bars,
@@ -497,10 +537,24 @@ describe("Dual-Playbook Veteran Crypto Research Engine", () => {
 			vwap24h: 211,
 			retrievedAt: sixHoursIntoUtcDay,
 		});
-		expect(nearRes.isIntradaySession).toBe(true);
-		expect(nearRes.rvol30d).toBeGreaterThanOrEqual(1.8);
+		expect(intradayRes.isIntradaySession).toBe(true);
+		expect(intradayRes.rvol30d).toBeGreaterThanOrEqual(1.8);
+		expect(intradayRes.state).toBe("developing");
+		expect(intradayRes.isIntradayTrigger).toBe(true);
+
+		const lateSession = `${lastSession}T21:00:00Z`;
+		bars[bars.length - 1].quoteVolumeUsd = 60_000_000;
+		const nearRes = evaluateCryptoResearch({
+			symbol: "SOL",
+			category: "Layer 1",
+			bars,
+			btcBars,
+			vwap24h: 211,
+			retrievedAt: lateSession,
+		});
 		expect(nearRes.target).toBe(217);
 		expect(nearRes.isBlueSky).toBe(false);
+		expect(nearRes.state).toBe("no_setup");
 
 		const shortBars = makeSyntheticBars(80, { dailyDrift: 0.002 });
 		const shortRes = evaluateCryptoResearch({
@@ -544,5 +598,135 @@ describe("Dual-Playbook Veteran Crypto Research Engine", () => {
 		expect(res.projectedCategoryPct).toBe(39);
 		expect(res.categoryExceeded).toBe(true);
 		expect(CRYPTO_SPOT_FEES.roundTripPct).toBe(0.003);
+	});
+
+	it("models spread-aware slippage, vol-target cap, unstopped fallback heat, kNEIRO normalization, and exit alerts", () => {
+		const kNeiro = normalizeHyperliquidPerpRow("kNEIRO", {
+			funding: "0.00001",
+			openInterest: "1000000",
+			markPx: "0.001",
+			oraclePx: "0.001",
+			premium: "0.0001",
+		});
+		expect(kNeiro?.symbol).toBe("NEIRO");
+
+		const tight = netCryptoTradeRisk({ entry: 100, stop: 95, target: 112 });
+		const wide = netCryptoTradeRisk({
+			entry: 100,
+			stop: 95,
+			target: 112,
+			spreadBps: 40,
+		});
+		expect(wide.netRr!).toBeLessThan(tight.netRr!);
+
+		const volSized = sizeCryptoPositionByRisk({
+			accountEquityUsd: 10_000,
+			riskPerTradePct: 2.0,
+			maxExposurePct: 25,
+			entryPrice: 100,
+			stopPrice: 97,
+			assetAnnualVolPct: 120,
+			targetAnnualVolPct: 45,
+		});
+		expect(volSized.cappedByExposure).toBe(true);
+		expect(volSized.notionalUsd).toBeLessThanOrEqual(938);
+
+		const portfolioNoCand = evaluateCryptoPortfolioGuardrails({
+			picks: [
+				{
+					id: "u1",
+					symbol: "SUI",
+					pair: "SUIUSDT",
+					coinName: "Sui",
+					category: "Layer 1",
+					status: "active",
+					playbook: "VCP Breakout",
+					buyPrice: 4,
+					quantityUnits: 1000,
+					notionalUsd: 4000,
+					entryDate: "2026-12-01T00:00:00Z",
+					highWatermark: 4.5,
+					lowWatermark: 3.9,
+				},
+			],
+			accountEquityUsd: 10_000,
+		});
+		expect(portfolioNoCand.openHeatPct).toBe(4.8);
+		expect(portfolioNoCand.peakCategory).toBe("Layer 1");
+		expect(portfolioNoCand.categoryExposurePct).toBe(40);
+		expect(portfolioNoCand.categoryExceeded).toBe(true);
+
+		const alerts = evaluateCryptoExitAlerts({
+			pick: {
+				id: "t1",
+				symbol: "SOL",
+				pair: "SOLUSDT",
+				coinName: "Solana",
+				category: "Layer 1",
+				status: "active",
+				playbook: "VCP Breakout",
+				buyPrice: 100,
+				quantityUnits: 5,
+				notionalUsd: 500,
+				entryDate: "2026-12-01T00:00:00Z",
+				highWatermark: 115,
+				lowWatermark: 98,
+				currentPrice: 101,
+				unrealizedPnlUsd: 3.5,
+				unrealizedPnlPct: 0.7,
+				alertStatus: "normal",
+			},
+			atr14: 4,
+			regimeState: "stress",
+			nowMs: Date.parse("2026-12-20T00:00:00Z"),
+		});
+		expect(alerts).toContain("regime_exit");
+		expect(alerts).toContain("time_stop");
+		expect(alerts).toContain("chandelier_trail");
+
+		expect(
+			hasRecentStopLossCooldown(
+				[
+					{
+						id: "c1",
+						symbol: "SOL",
+						pair: "SOLUSDT",
+						coinName: "Solana",
+						category: "Layer 1",
+						status: "closed",
+						playbook: "VCP Breakout",
+						buyPrice: 100,
+						quantityUnits: 5,
+						notionalUsd: 500,
+						entryDate: "2026-12-10T00:00:00Z",
+						closedDate: "2026-12-18T00:00:00Z",
+						exitReason: "Stop Loss",
+						highWatermark: 101,
+						lowWatermark: 95,
+					},
+				],
+				"SOL",
+				5,
+				Date.parse("2026-12-20T00:00:00Z"),
+			),
+		).toBe(true);
+
+		const smallSample = summarizeCryptoReplay([
+			{
+				symbol: "SOL",
+				playbook: "vcp_breakout",
+				entrySession: "2026-12-10",
+				entryPrice: 100,
+				stopPrice: 95,
+				targetPrice: 115,
+				exitOutcome: "stop",
+				netR: -1,
+				mfeR: 0.2,
+				maeR: -1,
+				observedDays: 4,
+			},
+		]);
+		expect(smallSample.insufficientSample).toBe(true);
+		expect(smallSample.throttleMultiplier).toBe(1);
 	});
 });

@@ -31,15 +31,27 @@ import {
 import { fetchCryptoPerpMetrics } from "./crypto-derivatives";
 import {
 	fetchCryptoUniverseMeta,
+	fetchMissingCryptoMeta,
 	isEligibleCryptoSymbol,
 	resolveCryptoCategory,
 } from "./crypto-universe";
 
-const SCAN_CACHE_KEY = "crypto:research:scan:v1";
-const SCAN_BACKUP_KEY = "crypto:research:scan:backup:v1";
+const SCAN_CACHE_KEY = "crypto:research:scan:v2";
+const SCAN_BACKUP_KEY = "crypto:research:scan:backup:v2";
 const REPLAY_SUMMARY_KEY = "crypto:research:replay:v1";
+const SIGNALS_14D_KEY = "crypto:research:signals:14d";
 const MIN_UNIVERSE_24H_VOL_USD = 15_000_000;
-const MAX_UNIVERSE_COINS = 55;
+const MAX_UNIVERSE_COINS = 200;
+
+interface TrackedCryptoSignal {
+	symbol: string;
+	session: string;
+	playbook: "vcp_breakout" | "support_reclaim";
+	pivot: number;
+	stop: number;
+	target: number;
+	status: "strengthened" | "weakened" | "reaction_failure" | "target_hit";
+}
 
 export async function readCachedCryptoScan(
 	allowBackup = true,
@@ -214,7 +226,7 @@ export async function runCryptoScan(
 	const compassCondition: CryptoCompassCondition | null =
 		getCryptoPosture(compassData);
 
-	// Build eligible Top ~55 liquid universe: CoinGecko Top 100 x Binance USDT >= $15M vol
+	// Build eligible Top 200 liquid universe: CoinGecko Top 200 x Binance USDT >= $15M vol
 	const selectedSymbols: string[] = [];
 	const seen = new Set<string>();
 
@@ -252,12 +264,27 @@ export async function runCryptoScan(
 		}
 	}
 
-	const btcBars = await fetchBinanceVisionKlines("BTC", 260, forceRefresh);
+	const missingMetaSymbols = selectedSymbols.filter(
+		(s) => universeMap.get(s)?.mcapToFdvRatio == null,
+	);
+	const [btcBars, ethBars, extraMeta] = await Promise.all([
+		fetchBinanceVisionKlines("BTC", 260, forceRefresh),
+		selectedSymbols.includes("ETH")
+			? fetchBinanceVisionKlines("ETH", 260, forceRefresh)
+			: Promise.resolve([] as CryptoDailyBar[]),
+		missingMetaSymbols.length > 0
+			? fetchMissingCryptoMeta(missingMetaSymbols, forceRefresh)
+			: Promise.resolve(new Map<string, CryptoTokenomicsMeta>()),
+	]);
+	for (const [sym, meta] of extraMeta.entries()) {
+		universeMap.set(sym, meta);
+	}
 	const barsBySymbol = new Map<string, CryptoDailyBar[]>();
 	if (btcBars.length > 0) barsBySymbol.set("BTC", btcBars);
+	if (ethBars.length > 0) barsBySymbol.set("ETH", ethBars);
 
-	const remaining = selectedSymbols.filter((s) => s !== "BTC");
-	const batchSize = 10;
+	const remaining = selectedSymbols.filter((s) => s !== "BTC" && s !== "ETH");
+	const batchSize = 20;
 	for (let i = 0; i < remaining.length; i += batchSize) {
 		const batch = remaining.slice(i, i + batchSize);
 		await Promise.all(
@@ -281,12 +308,35 @@ export async function runCryptoScan(
 	let aboveSma50 = 0;
 	let aboveSma200 = 0;
 	let outperformingBtc30d = 0;
+	let positive30d = 0;
 
 	for (let i = 0; i < selectedSymbols.length; i++) {
 		const sym = selectedSymbols[i];
 		const ticker = tickersMap.get(sym);
-		const bars = barsBySymbol.get(sym);
-		if (!ticker || !bars || bars.length === 0) continue;
+		const rawBars = barsBySymbol.get(sym);
+		if (!ticker || !rawBars || rawBars.length === 0) continue;
+
+		const todayUtc = asOf.slice(0, 10);
+		const bars = [...rawBars];
+		const lastBar = bars[bars.length - 1];
+		if (lastBar.session === todayUtc) {
+			bars[bars.length - 1] = {
+				...lastBar,
+				close: ticker.lastPrice,
+				high: Math.max(lastBar.high, ticker.highPrice, ticker.lastPrice),
+				low: Math.min(lastBar.low, ticker.lowPrice, ticker.lastPrice),
+				quoteVolumeUsd: Math.max(lastBar.quoteVolumeUsd, ticker.quoteVolumeUsd),
+			};
+		}
+
+		const mid =
+			ticker.bidPrice > 0 && ticker.askPrice > 0
+				? (ticker.bidPrice + ticker.askPrice) / 2
+				: ticker.lastPrice;
+		const liveSpreadBps =
+			mid > 0 && ticker.askPrice >= ticker.bidPrice && ticker.bidPrice > 0
+				? ((ticker.askPrice - ticker.bidPrice) / mid) * 10_000
+				: 0;
 
 		const meta = universeMap.get(sym) ?? null;
 		const perp = perpMap.get(sym) ?? null;
@@ -297,7 +347,9 @@ export async function runCryptoScan(
 			category,
 			bars,
 			btcBars,
+			ethBars,
 			vwap24h: ticker.weightedAvgPrice,
+			spreadBps: liveSpreadBps,
 			perp,
 			tokenomics: meta,
 			compass: compassCondition,
@@ -319,6 +371,7 @@ export async function runCryptoScan(
 		if (research.sma50 != null && research.close > research.sma50) aboveSma50++;
 		if (research.sma200 != null && research.close > research.sma200)
 			aboveSma200++;
+		if ((research.return30dPct ?? -1) > 0) positive30d++;
 		if (sym !== "BTC" && (research.rsVsBtc30dPct ?? -1) > 0)
 			outperformingBtc30d++;
 
@@ -354,13 +407,21 @@ export async function runCryptoScan(
 			b.quoteVolume24hUsd - a.quoteVolume24hUsd,
 	);
 
+	const totalCount = assets.length;
+	const pct50 = totalCount > 0 ? (aboveSma50 / totalCount) * 100 : 0;
+	const pct200 = totalCount > 0 ? (aboveSma200 / totalCount) * 100 : 0;
 	const breadth: CryptoUniverseBreadth = {
-		total: assets.length,
+		total: totalCount,
 		advancers24h,
 		decliners24h,
 		aboveSma50,
 		aboveSma200,
 		outperformingBtc30d,
+		breadthThrustPp: Number((pct50 - pct200).toFixed(1)),
+		positive30dPct:
+			totalCount > 0
+				? Number(((positive30d / totalCount) * 100).toFixed(1))
+				: 0,
 	};
 
 	const response: CryptoScanResponse = {
@@ -412,9 +473,50 @@ export async function runCryptoScan(
 							asOfSession: resolvedSession,
 						}
 					: null;
+			const prevSignals =
+				(await redis
+					.get<TrackedCryptoSignal[] | string>(SIGNALS_14D_KEY)
+					.then((v) => (typeof v === "string" ? JSON.parse(v) : v))
+					.catch(() => null)) ?? [];
+			const cutoff14d = new Date(Date.now() - 14 * 86_400_000)
+				.toISOString()
+				.slice(0, 10);
+			const nextSignalsMap = new Map<string, TrackedCryptoSignal>();
+			const assetMap = new Map(assets.map((a) => [a.symbol, a]));
+			for (const sig of Array.isArray(prevSignals) ? prevSignals : []) {
+				if (!sig?.symbol || sig.session < cutoff14d) continue;
+				const liveA = assetMap.get(sig.symbol);
+				let status: TrackedCryptoSignal["status"] = sig.status;
+				if (liveA) {
+					if (liveA.price >= sig.target) status = "target_hit";
+					else if (liveA.price < sig.stop || liveA.price < sig.pivot * 0.98)
+						status = "reaction_failure";
+					else if (liveA.price > sig.pivot * 1.02) status = "strengthened";
+					else status = "weakened";
+				}
+				nextSignalsMap.set(sig.symbol, { ...sig, status });
+			}
+			for (const cand of candidates) {
+				nextSignalsMap.set(cand.symbol, {
+					symbol: cand.symbol,
+					session: asOf.slice(0, 10),
+					playbook: cand.playbook,
+					pivot: cand.pivot,
+					stop: cand.stop,
+					target: cand.target,
+					status: "strengthened",
+				});
+			}
 			await Promise.all([
 				redis.set(SCAN_CACHE_KEY, JSON.stringify(response), { ex: 1800 }),
 				redis.set(SCAN_BACKUP_KEY, JSON.stringify(response), { ex: 86_400 }),
+				redis.set(
+					SIGNALS_14D_KEY,
+					JSON.stringify([...nextSignalsMap.values()]),
+					{
+						ex: 1_209_600,
+					},
+				),
 				summaryPayload
 					? redis.set(REPLAY_SUMMARY_KEY, JSON.stringify(summaryPayload), {
 							ex: 86_400,
@@ -454,15 +556,53 @@ export async function inspectSingleCryptoSymbol(
 		tickersMap.get(symbol) ?? (await fetchBinanceVisionSingleTicker(symbol));
 	if (!ticker) return null;
 
-	const [bars, btcBars] = await Promise.all([
+	const needsExtraMeta = universeMap.get(symbol)?.mcapToFdvRatio == null;
+	const [rawBars, btcBars, ethBars, tracked14d, extraMeta] = await Promise.all([
 		fetchBinanceVisionKlines(symbol, 365, forceRefresh),
 		symbol === "BTC"
 			? Promise.resolve([] as CryptoDailyBar[])
 			: fetchBinanceVisionKlines("BTC", 365, forceRefresh),
+		symbol === "ETH"
+			? Promise.resolve([] as CryptoDailyBar[])
+			: fetchBinanceVisionKlines("ETH", 365, forceRefresh),
+		redis
+			.get<TrackedCryptoSignal[] | string>(SIGNALS_14D_KEY)
+			.then((v) => (typeof v === "string" ? JSON.parse(v) : v))
+			.catch(() => null),
+		needsExtraMeta
+			? fetchMissingCryptoMeta([symbol], forceRefresh)
+			: Promise.resolve(new Map<string, CryptoTokenomicsMeta>()),
 	]);
-	if (bars.length === 0) return null;
+	const singleExtra = extraMeta.get(symbol);
+	if (singleExtra) {
+		universeMap.set(symbol, singleExtra);
+	}
+	if (rawBars.length === 0) return null;
+
+	const nowIso = new Date().toISOString();
+	const bars = [...rawBars];
+	const lastBar = bars[bars.length - 1];
+	if (lastBar.session === nowIso.slice(0, 10)) {
+		bars[bars.length - 1] = {
+			...lastBar,
+			close: ticker.lastPrice,
+			high: Math.max(lastBar.high, ticker.highPrice, ticker.lastPrice),
+			low: Math.min(lastBar.low, ticker.lowPrice, ticker.lastPrice),
+			quoteVolumeUsd: Math.max(lastBar.quoteVolumeUsd, ticker.quoteVolumeUsd),
+		};
+	}
+
+	const mid =
+		ticker.bidPrice > 0 && ticker.askPrice > 0
+			? (ticker.bidPrice + ticker.askPrice) / 2
+			: ticker.lastPrice;
+	const liveSpreadBps =
+		mid > 0 && ticker.askPrice >= ticker.bidPrice && ticker.bidPrice > 0
+			? ((ticker.askPrice - ticker.bidPrice) / mid) * 10_000
+			: 0;
 
 	const effectiveBtcBars = symbol === "BTC" ? bars : btcBars;
+	const effectiveEthBars = symbol === "ETH" ? bars : ethBars;
 	const meta = universeMap.get(symbol) ?? null;
 	const perp = perpMap.get(symbol) ?? null;
 	const compassCondition = getCryptoPosture(compassData);
@@ -473,11 +613,18 @@ export async function inspectSingleCryptoSymbol(
 		category,
 		bars,
 		btcBars: effectiveBtcBars,
+		ethBars: effectiveEthBars,
 		vwap24h: ticker.weightedAvgPrice,
+		spreadBps: liveSpreadBps,
 		perp,
 		tokenomics: meta,
 		compass: compassCondition,
+		retrievedAt: nowIso,
 	});
+	if (Array.isArray(tracked14d)) {
+		const foundSig = tracked14d.find((s) => s?.symbol === symbol);
+		if (foundSig?.status) research.signalStatus14d = foundSig.status;
+	}
 
 	const asset = buildCryptoAssetRow({
 		symbol,

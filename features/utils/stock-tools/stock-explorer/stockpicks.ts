@@ -148,6 +148,8 @@ export function calculatePickMetrics(
 		alertStatus = "target_hit";
 	} else if (peakGainPct >= 5 && pnlPct > 0 && peakGainPct - pnlPct >= 3) {
 		alertStatus = "trailing_protect";
+	} else if (bucket !== "core" && holdingDays >= 14 && pnlPct < 2) {
+		alertStatus = "time_stop";
 	}
 
 	return {
@@ -215,7 +217,22 @@ export function traceAndUpdateWatermarks(
 
 		const sessionDate = live.Date || todayStr;
 
-		// Check if new peak was set
+		// Backfill unvisited intermediate sessions from 10D history since entry date
+		for (const sess of live.History10D ?? []) {
+			if (sess.d < pick.entryDate) continue;
+			if (sess.h > newHighest) {
+				newHighest = sess.h;
+				highestDate = sess.d;
+				pickChanged = true;
+			}
+			if (sess.l > 0 && sess.l < newLowest) {
+				newLowest = sess.l;
+				lowestDate = sess.d;
+				pickChanged = true;
+			}
+		}
+
+		// Check if new peak was set on live session
 		if (currentSessionHigh > newHighest) {
 			newHighest = currentSessionHigh;
 			highestDate = sessionDate;
@@ -468,8 +485,14 @@ export function calculateClosedTradesSummary(
 	>();
 
 	for (const trade of filteredClosedTrades) {
-		const pnlPct = trade.realizedPlPct ?? trade.unrealizedPlPct;
-		const pnlNominal = trade.realizedPlNominal ?? trade.unrealizedPlNominal;
+		const pnlPct =
+			trade.review?.netPnlIdr != null && trade.netUnrealizedPlPct != null
+				? trade.netUnrealizedPlPct
+				: (trade.realizedPlPct ?? trade.unrealizedPlPct);
+		const pnlNominal =
+			trade.review?.netPnlIdr ??
+			trade.realizedPlNominal ??
+			trade.unrealizedPlNominal;
 		totalRealizedPlNominal += pnlNominal;
 		totalCapital += trade.simulatedOutlay;
 		totalHoldingDays += trade.holdingDays;

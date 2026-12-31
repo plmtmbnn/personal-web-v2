@@ -108,16 +108,47 @@ function computeContractions(bars: CryptoDailyBar[]): number[] {
 		}
 	}
 	if (depths.length >= 2) return depths.slice(-3);
-	const slice = bars.slice(-45);
-	const segLen = Math.floor(slice.length / 3);
-	const fallback: number[] = [];
-	for (let s = 0; s < 3; s++) {
-		const chunk = slice.slice(s * segLen, (s + 1) * segLen);
-		const hi = Math.max(...chunk.map((b) => b.high));
-		const lo = Math.min(...chunk.map((b) => b.low));
-		if (hi > 0) fallback.push(Number((((hi - lo) / hi) * 100).toFixed(1)));
+	return depths;
+}
+
+export function fitEntryHighForMinRr(input: {
+	entryLow: number;
+	entryHigh: number;
+	stop: number;
+	target: number;
+	spreadBps?: number;
+}): {
+	entryHigh: number;
+	riskCheck: ReturnType<typeof netCryptoTradeRisk>;
+} {
+	const { entryLow, entryHigh, stop, target, spreadBps } = input;
+	let bestCheck = netCryptoTradeRisk({
+		entry: entryHigh,
+		stop,
+		target,
+		spreadBps,
+	});
+	if ((bestCheck.netRr ?? 0) >= MIN_CRYPTO_NET_RR || entryLow >= entryHigh) {
+		return { entryHigh, riskCheck: bestCheck };
 	}
-	return fallback;
+
+	const steps = 20;
+	for (let s = 1; s <= steps; s++) {
+		const candidate = roundCryptoPrice(
+			entryHigh - ((entryHigh - entryLow) * s) / steps,
+		);
+		const check = netCryptoTradeRisk({
+			entry: candidate,
+			stop,
+			target,
+			spreadBps,
+		});
+		if ((check.netRr ?? 0) >= MIN_CRYPTO_NET_RR) {
+			return { entryHigh: candidate, riskCheck: check };
+		}
+		bestCheck = check;
+	}
+	return { entryHigh: entryLow, riskCheck: bestCheck };
 }
 
 function findNearestResistance(
@@ -162,11 +193,16 @@ export function resolveCryptoEntryZone(input: {
 	atr14: number;
 }): { entryLow: number; entryHigh: number } {
 	const { playbook, pivot, close, atr14 } = input;
-	const entryLow = roundCryptoPrice(
-		playbook === "vcp_breakout" ? pivot : Math.min(close, pivot + 0.1 * atr14),
-	);
+	if (playbook === "vcp_breakout") {
+		const entryLow = roundCryptoPrice(pivot);
+		const entryHigh = roundCryptoPrice(
+			Math.max(entryLow, Math.min(close * 1.01, entryLow + 0.8 * atr14)),
+		);
+		return { entryLow, entryHigh };
+	}
+	const entryLow = roundCryptoPrice(Math.min(close, pivot + 0.1 * atr14));
 	const entryHigh = roundCryptoPrice(
-		Math.max(entryLow, Math.min(close * 1.01, entryLow + 0.8 * atr14)),
+		Math.max(entryLow, close, Math.min(close * 1.01, pivot + 0.9 * atr14)),
 	);
 	return { entryLow, entryHigh };
 }
@@ -176,7 +212,9 @@ export interface EvaluateCryptoInput {
 	category: string;
 	bars: CryptoDailyBar[];
 	btcBars?: CryptoDailyBar[];
+	ethBars?: CryptoDailyBar[];
 	vwap24h?: number;
+	spreadBps?: number;
 	perp?: CryptoPerpSnapshot | null;
 	tokenomics?: CryptoTokenomicsMeta | null;
 	compass?: CryptoCompassCondition | null;
@@ -191,6 +229,8 @@ export function evaluateCryptoResearch(
 		category,
 		bars,
 		btcBars = [],
+		ethBars = [],
+		spreadBps,
 		perp = null,
 		tokenomics = null,
 		compass = null,
@@ -289,8 +329,10 @@ export function evaluateCryptoResearch(
 		retrievedMs >= sessionStartMs &&
 		retrievedMs < sessionStartMs + 86_400_000;
 	const elapsedDayFraction = isIntradaySession
-		? Math.max(0.1, (retrievedMs - sessionStartMs) / 86_400_000)
+		? Math.max(0.2, (retrievedMs - sessionStartMs) / 86_400_000)
 		: 1;
+	const isSettledOrLateSession =
+		!isIntradaySession || elapsedDayFraction >= 0.85;
 	const effectiveQuoteVolUsd = isIntradaySession
 		? latest.quoteVolumeUsd / elapsedDayFraction
 		: latest.quoteVolumeUsd;
@@ -352,6 +394,64 @@ export function evaluateCryptoResearch(
 				? Number((return30dPct - btcReturn30dPct).toFixed(2))
 				: null;
 
+	let ethReturn30dPct: number | null = null;
+	if (symbol === "ETH") {
+		ethReturn30dPct = return30dPct;
+	} else if (ethBars.length >= 31) {
+		const ethByDate = new Map(ethBars.map((b) => [b.session, b.close]));
+		const refSession = bars[bars.length - 31]?.session;
+		const ethLatest =
+			ethByDate.get(latest.session) ?? ethBars[ethBars.length - 1].close;
+		const eth30d =
+			(refSession ? ethByDate.get(refSession) : undefined) ??
+			ethBars[ethBars.length - 31].close;
+		if (eth30d > 0) {
+			ethReturn30dPct = Number(
+				(((ethLatest - eth30d) / eth30d) * 100).toFixed(2),
+			);
+		}
+	}
+	const rsVsEth30dPct =
+		symbol === "ETH"
+			? 0
+			: return30dPct != null && ethReturn30dPct != null
+				? Number((return30dPct - ethReturn30dPct).toFixed(2))
+				: null;
+
+	let realizedVol30dAnnPct: number | null = null;
+	if (bars.length >= 31) {
+		const logReturns: number[] = [];
+		for (let i = bars.length - 30; i < bars.length; i++) {
+			if (bars[i - 1].close > 0 && bars[i].close > 0) {
+				logReturns.push(Math.log(bars[i].close / bars[i - 1].close));
+			}
+		}
+		if (logReturns.length >= 20) {
+			const meanRet = logReturns.reduce((s, r) => s + r, 0) / logReturns.length;
+			const variance =
+				logReturns.reduce((s, r) => s + (r - meanRet) ** 2, 0) /
+				Math.max(1, logReturns.length - 1);
+			realizedVol30dAnnPct = Number(
+				(Math.sqrt(variance) * Math.sqrt(365) * 100).toFixed(1),
+			);
+		}
+	}
+
+	const avwapWindow = bars.slice(-35);
+	let anchorIdx = 0;
+	for (let i = 1; i < avwapWindow.length; i++) {
+		if (avwapWindow[i].low < avwapWindow[anchorIdx].low) anchorIdx = i;
+	}
+	let pvSum = 0;
+	let vSum = 0;
+	for (let i = anchorIdx; i < avwapWindow.length; i++) {
+		const b = avwapWindow[i];
+		const tp = (b.high + b.low + b.close) / 3;
+		pvSum += tp * b.quoteVolumeUsd;
+		vSum += b.quoteVolumeUsd;
+	}
+	const avwapFromBase = vSum > 0 ? roundCryptoPrice(pvSum / vSum) : null;
+
 	const lookbackCycle = bars.slice(-Math.min(260, bars.length));
 	const high180 = Math.max(...lookbackCycle.map((b) => b.high));
 	const low180 = Math.min(...lookbackCycle.map((b) => b.low));
@@ -377,9 +477,13 @@ export function evaluateCryptoResearch(
 			: null;
 
 	const contractions = computeContractions(bars);
+	const maxFinalDepthPct = symbol === "BTC" || symbol === "ETH" ? 18 : 25;
 	const isProgressiveContraction =
 		contractions.length >= 2 &&
-		contractions[contractions.length - 1] <= contractions[0];
+		contractions.every(
+			(depth, idx) => idx === 0 || depth <= contractions[idx - 1] * 1.08,
+		) &&
+		contractions[contractions.length - 1] <= maxFinalDepthPct;
 
 	// Gate checks: require verified 200DMA (or 150DMA on medium history) instead of passing short listings blindly
 	const macroTrendPass =
@@ -391,6 +495,7 @@ export function evaluateCryptoResearch(
 		sma50 != null &&
 		close > ema21 &&
 		ema21 >= sma50 * 0.99 &&
+		(sma200 == null || sma50 > sma200) &&
 		macroTrendPass;
 
 	const nearCycleHigh = high180 > 0 && close >= high180 * 0.72;
@@ -406,7 +511,10 @@ export function evaluateCryptoResearch(
 		isProgressiveContraction;
 	const volumeDriedUp = volumeDryUpRatio != null && volumeDryUpRatio <= 0.98;
 	const strongClose =
-		close >= latest.open && closeRangePct >= 60 && close >= vwap24h * 0.998;
+		close >= latest.open &&
+		closeRangePct >= 60 &&
+		close >= vwap24h * 0.998 &&
+		(avwapFromBase == null || close >= avwapFromBase * 0.995);
 	const liquidSpot = medianVol30d >= 10_000_000;
 
 	const leverageTrap = detectLeverageTrap({
@@ -457,7 +565,6 @@ export function evaluateCryptoResearch(
 		latest.takerBuySharePct >= 52 &&
 		squeezeFunding;
 
-	// 5-Pillar 0-100 Scoring
 	let trendAndRs = 0;
 	if (ema21 != null && close > ema21) trendAndRs += 7;
 	if (sma50 != null && close > sma50) trendAndRs += 7;
@@ -589,17 +696,24 @@ export function evaluateCryptoResearch(
 		spotLiquidityFloor: liquidSpot ? "pass" : "fail",
 	};
 
-	// Determine setup playbook, levels, and vetoes
 	let state: CryptoSetupState = "no_setup";
 	let playbook: CryptoPlaybookType | null = null;
 	let reason =
 		"Price is consolidating without a confirmed VCP breakout or HTF support reclaim.";
 	let activePivot = pivot20d;
 	let stop: number | null = null;
+	let tp1Target: number | null = null;
 	let target: number | null = null;
 	let isBlueSky = false;
+	let isIntradayTrigger = false;
 
 	const maxStopRiskPct = symbol === "BTC" || symbol === "ETH" ? 10.0 : 12.0;
+	const vcpBreakoutConfirmedGates =
+		volatilityContracted &&
+		nearCycleHigh &&
+		offCycleLow &&
+		healthyFloat &&
+		latest.takerBuySharePct >= 50.5;
 
 	if (leverageTrap) {
 		state = "vetoed";
@@ -618,13 +732,33 @@ export function evaluateCryptoResearch(
 	) {
 		state = "vetoed";
 		reason = `Altcoin dominance gate is active (BTC.D ${compass.btcDominancePct?.toFixed(1)}% > ${compass.altcoinBtcDominanceMax.toFixed(1)}%) and ${symbol} lacks top-decile RS vs BTC.`;
-	} else if (trendAligned && rsLeader && brokePivot && pivot20d && atr14) {
+	} else if (
+		trendAligned &&
+		rsLeader &&
+		brokePivot &&
+		pivot20d &&
+		atr14 &&
+		vcpBreakoutConfirmedGates
+	) {
 		playbook = "vcp_breakout";
 		activePivot = pivot20d;
 		const maxChase = pivot20d + 1.25 * atr14;
 		if (close > maxChase) {
 			state = "extended";
 			reason = `Close is extended more than 1.25x ATR above the ${pivot20d} breakout pivot. Wait for a retest.`;
+		} else if (!isSettledOrLateSession) {
+			state = "developing";
+			isIntradayTrigger = true;
+			stop = roundCryptoPrice(
+				Math.min(
+					Math.max(
+						Math.min(...bars.slice(-7).map((b) => b.low)) - 0.25 * atr14,
+						pivot20d - 1.5 * atr14,
+					),
+					close - 0.8 * atr14,
+				),
+			);
+			reason = `Intraday trigger forming above 20D pivot (${pivot20d}); awaiting >= 20:24 UTC close confirmation.`;
 		} else {
 			const recentCoilLow = Math.min(...bars.slice(-7).map((b) => b.low));
 			const rawStop = Math.max(
@@ -650,32 +784,24 @@ export function evaluateCryptoResearch(
 				);
 				isBlueSky = true;
 			}
+			tp1Target = roundCryptoPrice(
+				Math.min(target, zone.entryHigh + 1.5 * structuralRisk),
+			);
 
-			let riskCheck = netCryptoTradeRisk({
-				entry: zone.entryHigh,
+			const { riskCheck } = fitEntryHighForMinRr({
+				entryLow: zone.entryLow,
+				entryHigh: zone.entryHigh,
 				stop,
 				target,
+				spreadBps,
 			});
-			if (
-				(riskCheck.netRr ?? 0) < MIN_CRYPTO_NET_RR &&
-				zone.entryLow < zone.entryHigh
-			) {
-				const lowCheck = netCryptoTradeRisk({
-					entry: zone.entryLow,
-					stop,
-					target,
-				});
-				if ((lowCheck.netRr ?? 0) >= MIN_CRYPTO_NET_RR) {
-					riskCheck = lowCheck;
-				}
-			}
 
 			if (riskCheck.stopPct > maxStopRiskPct) {
 				state = "vetoed";
 				reason = `Structural invalidation stop is ${riskCheck.stopPct.toFixed(1)}% below entry (exceeds ${maxStopRiskPct}% spot swing risk cap).`;
 			} else if ((riskCheck.netRr ?? 0) < MIN_CRYPTO_NET_RR) {
 				state = "no_setup";
-				reason = `Overhead resistance caps Net R:R at ${riskCheck.netRr ?? 0}R (requires >= ${MIN_CRYPTO_NET_RR}R after 0.30% spot friction).`;
+				reason = `Overhead resistance caps Net R:R at ${riskCheck.netRr ?? 0}R (requires >= ${MIN_CRYPTO_NET_RR}R after spot friction).`;
 			} else {
 				state = "confirmed";
 				reason = `Confirmed Stage-2 breakout above 20D pivot on ${rvol30d}x RVOL with ${closeRangePct}% candle close strength and constructive spot/perp alignment.`;
@@ -691,37 +817,41 @@ export function evaluateCryptoResearch(
 		target = rangeCeiling;
 		isBlueSky = false;
 
-		const { entryLow, entryHigh } = resolveCryptoEntryZone({
-			playbook: "support_reclaim",
-			pivot: supportFloor,
-			close,
-			atr14,
-		});
-		let riskCheck = netCryptoTradeRisk({
-			entry: entryHigh,
-			stop,
-			target,
-		});
-		if ((riskCheck.netRr ?? 0) < MIN_CRYPTO_NET_RR) {
-			const lowCheck = netCryptoTradeRisk({
-				entry: entryLow,
+		if (!isSettledOrLateSession) {
+			state = "developing";
+			isIntradayTrigger = true;
+			reason = `Intraday HTF support reclaim forming above ${supportFloor}; awaiting >= 20:24 UTC close confirmation.`;
+		} else {
+			const { entryLow, entryHigh } = resolveCryptoEntryZone({
+				playbook: "support_reclaim",
+				pivot: supportFloor,
+				close,
+				atr14,
+			});
+			const { entryHigh: fittedHigh, riskCheck } = fitEntryHighForMinRr({
+				entryLow,
+				entryHigh,
 				stop,
 				target,
+				spreadBps,
 			});
-			if ((lowCheck.netRr ?? 0) >= MIN_CRYPTO_NET_RR) {
-				riskCheck = lowCheck;
-			}
-		}
+			tp1Target = roundCryptoPrice(
+				Math.min(
+					target,
+					fittedHigh + 1.5 * Math.max(0.00000001, fittedHigh - stop),
+				),
+			);
 
-		if (riskCheck.stopPct > maxStopRiskPct) {
-			state = "vetoed";
-			reason = `Sweep low stop requires ${riskCheck.stopPct.toFixed(1)}% risk (exceeds ${maxStopRiskPct}% spot swing risk cap).`;
-		} else if ((riskCheck.netRr ?? 0) < MIN_CRYPTO_NET_RR) {
-			state = "no_setup";
-			reason = `Range ceiling offers ${riskCheck.netRr ?? 0}R net (requires >= ${MIN_CRYPTO_NET_RR}R after 0.30% spot friction).`;
-		} else {
-			state = "confirmed";
-			reason = `Failed breakdown & high-volume reclaim of HTF support (${supportFloor}) with ${latest.takerBuySharePct.toFixed(1)}% spot taker absorption and neutral/negative perp funding.`;
+			if (riskCheck.stopPct > maxStopRiskPct) {
+				state = "vetoed";
+				reason = `Sweep low stop requires ${riskCheck.stopPct.toFixed(1)}% risk (exceeds ${maxStopRiskPct}% spot swing risk cap).`;
+			} else if ((riskCheck.netRr ?? 0) < MIN_CRYPTO_NET_RR) {
+				state = "no_setup";
+				reason = `Range ceiling offers ${riskCheck.netRr ?? 0}R net (requires >= ${MIN_CRYPTO_NET_RR}R after spot friction).`;
+			} else {
+				state = "confirmed";
+				reason = `Failed breakdown & high-volume reclaim of HTF support (${supportFloor}) with ${latest.takerBuySharePct.toFixed(1)}% spot taker absorption and neutral/negative perp funding.`;
+			}
 		}
 	} else if (
 		trendAligned &&
@@ -791,12 +921,17 @@ export function evaluateCryptoResearch(
 		return30dPct,
 		btcReturn30dPct,
 		rsVsBtc30dPct,
+		rsVsEth30dPct,
 		altBtcAboveSma20,
+		realizedVol30dAnnPct,
+		avwapFromBase,
 		pivot: activePivot,
 		supportFloor,
 		stop,
+		tp1Target,
 		target,
 		isBlueSky,
+		isIntradayTrigger,
 		contractions,
 		criteria,
 		pillars,
@@ -830,26 +965,14 @@ export function buildCryptoCandidateFromResearch(input: {
 			close: research.close,
 			atr14: atr,
 		});
-		let entryHigh = rawHigh;
-		let riskAtHigh = netCryptoTradeRisk({
-			entry: entryHigh,
-			stop: research.stop,
-			target: research.target,
-		});
-		if (
-			(riskAtHigh.netRr == null || riskAtHigh.netRr < MIN_CRYPTO_NET_RR) &&
-			entryLow < entryHigh
-		) {
-			const lowCheck = netCryptoTradeRisk({
-				entry: entryLow,
+		const { entryHigh: fittedHigh, riskCheck: riskAtHigh } =
+			fitEntryHighForMinRr({
+				entryLow,
+				entryHigh: rawHigh,
 				stop: research.stop,
 				target: research.target,
 			});
-			if (lowCheck.netRr != null && lowCheck.netRr >= MIN_CRYPTO_NET_RR) {
-				entryHigh = entryLow;
-				riskAtHigh = lowCheck;
-			}
-		}
+		const entryHigh = fittedHigh;
 		if (riskAtHigh.netRr == null || riskAtHigh.netRr < MIN_CRYPTO_NET_RR) {
 			return {};
 		}
@@ -916,6 +1039,7 @@ export function buildCryptoCandidateFromResearch(input: {
 				entryHigh,
 				stop: research.stop,
 				stopPct: riskAtHigh.stopPct,
+				tp1Target: research.tp1Target ?? null,
 				target: research.target,
 				targetPct: riskAtHigh.targetPct,
 				isBlueSky: research.isBlueSky,
@@ -924,8 +1048,11 @@ export function buildCryptoCandidateFromResearch(input: {
 				qualityScore: research.pillars.total,
 				rvol30d: research.rvol30d ?? 1,
 				rsVsBtc30dPct: research.rsVsBtc30dPct,
+				rsVsEth30dPct: research.rsVsEth30dPct ?? null,
+				realizedVol30dAnnPct: research.realizedVol30dAnnPct ?? null,
 				spotTakerBuy24hPct: bars.at(-1)?.takerBuySharePct ?? null,
 				fundingRate8hPct: perp?.fundingRate8hPct ?? null,
+				fundingAprPct: perp?.fundingAprPct ?? null,
 				mcapToFdvRatio: tokenomics?.mcapToFdvRatio ?? null,
 				warnings,
 				chart,
@@ -952,8 +1079,9 @@ export function buildCryptoCandidateFromResearch(input: {
 				name,
 				category: research.category,
 				playbook: research.playbook,
-				playbookLabel:
-					research.playbook === "vcp_breakout"
+				playbookLabel: research.isIntradayTrigger
+					? "Intraday Forming"
+					: research.playbook === "vcp_breakout"
 						? "Coiling Below Pivot"
 						: "Testing HTF Support",
 				close: research.close,
@@ -962,6 +1090,7 @@ export function buildCryptoCandidateFromResearch(input: {
 				stop: research.stop,
 				qualityScore: research.pillars.total,
 				rsVsBtc30dPct: research.rsVsBtc30dPct,
+				isIntradayTrigger: research.isIntradayTrigger,
 				reason: research.reason,
 			},
 		};
@@ -984,21 +1113,41 @@ export function replayCryptoSignals(
 
 	for (let idx = startOffset; idx <= endOffset; idx++) {
 		const subBars = bars.slice(0, idx + 1);
-		const session = subBars[subBars.length - 1].session;
+		const lastSub = subBars[subBars.length - 1];
+		const session = lastSub.session;
 		const subBtc = btcBars.filter((b) => b.session <= session);
 
+		// Enforce historical BTC 200D regime gate so bear-market alt rallies do not distort VCP edge
+		let btcBearRegime = false;
+		if (subBtc.length >= 200) {
+			const btcSma200 = sma(
+				subBtc.map((b) => b.close),
+				200,
+			);
+			if (
+				btcSma200 != null &&
+				subBtc[subBtc.length - 1].close < btcSma200 * 0.98
+			) {
+				btcBearRegime = true;
+			}
+		}
+
+		const typicalVwap = (lastSub.high + lastSub.low + lastSub.close) / 3;
 		const res = evaluateCryptoResearch({
 			symbol,
 			category,
 			bars: subBars,
 			btcBars: subBtc,
+			vwap24h: typicalVwap,
+			retrievedAt: `${session}T23:59:59Z`,
 		});
 
 		if (
 			res.state !== "confirmed" ||
 			!res.playbook ||
 			!res.stop ||
-			!res.target
+			!res.target ||
+			(btcBearRegime && res.playbook === "vcp_breakout" && symbol !== "BTC")
 		) {
 			continue;
 		}
@@ -1007,18 +1156,30 @@ export function replayCryptoSignals(
 		if (forward.length < 3) continue;
 
 		const entryPrice = forward[0].open;
-		const capAtrMult = res.playbook === "support_reclaim" ? 1.5 : 1.25;
-		const maxEntryCap =
-			res.pivot != null
-				? res.pivot + capAtrMult * (res.atr14 ?? entryPrice * 0.05)
-				: Infinity;
-		if (entryPrice <= res.stop || entryPrice > maxEntryCap) continue;
+		const zone = resolveCryptoEntryZone({
+			playbook: res.playbook,
+			pivot: res.pivot ?? res.close,
+			close: res.close,
+			atr14: res.atr14 ?? entryPrice * 0.03,
+		});
+		if (
+			entryPrice <= res.stop ||
+			entryPrice < zone.entryLow ||
+			entryPrice > zone.entryHigh
+		) {
+			continue;
+		}
 		const riskCheck = netCryptoTradeRisk({
 			entry: entryPrice,
 			stop: res.stop,
 			target: res.target,
 		});
-		if (riskCheck.netRiskPerUnit <= 0) continue;
+		if (
+			riskCheck.netRiskPerUnit <= 0 ||
+			(riskCheck.netRr ?? 0) < MIN_CRYPTO_NET_RR
+		) {
+			continue;
+		}
 
 		const buyMult =
 			1 + CRYPTO_SPOT_FEES.buyFeePct + CRYPTO_SPOT_FEES.slippagePct / 2;
@@ -1102,6 +1263,11 @@ export function summarizeCryptoReplay(
 		}
 	}
 
+	const emptyByPlaybook = (): CryptoReplaySummary["byPlaybook"] => ({
+		vcp_breakout: { count: 0, winRatePct: null, avgNetR: null },
+		support_reclaim: { count: 0, winRatePct: null, avgNetR: null },
+	});
+
 	if (outcomes.length === 0) {
 		return {
 			windowDays,
@@ -1111,22 +1277,69 @@ export function summarizeCryptoReplay(
 			avgNetR: null,
 			avgMfeR: null,
 			avgMaeR: null,
+			profitFactor: null,
+			payoffRatio: null,
+			maxDrawdownR: null,
+			insufficientSample: true,
 			btcBenchmarkReturnPct,
 			edge5dWinRatePct: null,
 			throttleMultiplier: 1,
+			byPlaybook: emptyByPlaybook(),
 		};
 	}
 
-	const wins = outcomes.filter((o) => o.netR > 0).length;
-	const winRatePct = Number(((wins / outcomes.length) * 100).toFixed(1));
+	const wins = outcomes.filter((o) => o.netR > 0);
+	const losses = outcomes.filter((o) => o.netR <= 0);
+	const winRatePct = Number(((wins.length / outcomes.length) * 100).toFixed(1));
 	const fastOutcomes = outcomes.filter((o) => o.observedDays <= 5);
 	const fastWins = fastOutcomes.filter((o) => o.netR > 0).length;
 	const edge5dWinRatePct =
 		fastOutcomes.length >= 3
 			? Number(((fastWins / fastOutcomes.length) * 100).toFixed(1))
 			: null;
+	const insufficientSample = outcomes.length < 15;
 	const throttleMultiplier: 1 | 0.5 =
-		outcomes.length >= 10 && winRatePct < 50 ? 0.5 : 1;
+		!insufficientSample && winRatePct < 50 ? 0.5 : 1;
+
+	const grossWinR = wins.reduce((s, o) => s + o.netR, 0);
+	const grossLossR = Math.abs(losses.reduce((s, o) => s + o.netR, 0));
+	const profitFactor =
+		grossLossR > 0
+			? Number((grossWinR / grossLossR).toFixed(2))
+			: grossWinR > 0
+				? 9.99
+				: null;
+	const avgWinR = wins.length > 0 ? grossWinR / wins.length : 0;
+	const avgLossR = losses.length > 0 ? grossLossR / losses.length : 0;
+	const payoffRatio =
+		avgLossR > 0 ? Number((avgWinR / avgLossR).toFixed(2)) : null;
+
+	const sortedChron = [...outcomes].sort((a, b) =>
+		a.entrySession.localeCompare(b.entrySession),
+	);
+	let cumR = 0;
+	let peakR = 0;
+	let maxDrawdownR = 0;
+	for (const item of sortedChron) {
+		cumR += item.netR;
+		peakR = Math.max(peakR, cumR);
+		maxDrawdownR = Math.max(maxDrawdownR, peakR - cumR);
+	}
+
+	const byPlaybook = emptyByPlaybook()!;
+	for (const pb of ["vcp_breakout", "support_reclaim"] as const) {
+		const group = outcomes.filter((o) => o.playbook === pb);
+		if (group.length > 0) {
+			const gWins = group.filter((o) => o.netR > 0).length;
+			byPlaybook[pb] = {
+				count: group.length,
+				winRatePct: Number(((gWins / group.length) * 100).toFixed(1)),
+				avgNetR: Number(
+					(group.reduce((s, o) => s + o.netR, 0) / group.length).toFixed(2),
+				),
+			};
+		}
+	}
 
 	const avg = (fn: (o: CryptoReplayOutcome) => number) =>
 		Number(
@@ -1138,13 +1351,18 @@ export function summarizeCryptoReplay(
 	return {
 		windowDays,
 		totalSignals: outcomes.length,
-		wins,
+		wins: wins.length,
 		winRatePct,
 		avgNetR: avg((o) => o.netR),
 		avgMfeR: avg((o) => o.mfeR),
 		avgMaeR: avg((o) => o.maeR),
+		profitFactor,
+		payoffRatio,
+		maxDrawdownR: Number(maxDrawdownR.toFixed(2)),
+		insufficientSample,
 		btcBenchmarkReturnPct,
 		edge5dWinRatePct,
 		throttleMultiplier,
+		byPlaybook,
 	};
 }

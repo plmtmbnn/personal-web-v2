@@ -3,6 +3,10 @@ import { createAdminClient } from "@/lib/core/supabase-server";
 import { getIdxSector } from "@/features/utils/stock-tools/stock-explorer/data/mockData";
 import type { IDXStock } from "@/features/utils/stock-tools/stock-explorer/types";
 import {
+	getIdxDistressLevel,
+	parseIdxRemarks,
+} from "@/features/utils/stock-tools/stock-explorer/utils";
+import {
 	dailyBarSchema,
 	evaluateIdxResearch,
 	IDX_RESEARCH_VERSION,
@@ -357,7 +361,9 @@ async function recordOutcomes(
 			continue;
 		}
 		const outcomes = Object.entries(snapshot.data.results)
-			.filter(([, item]) => item.state === "confirmed")
+			.filter(
+				([, item]) => item.state === "confirmed" && !item.distressedNotation,
+			)
 			.map(([symbol, item]) => {
 				const bars = history[symbol] ?? [];
 				const scan = snapshot.data.swingScan;
@@ -573,6 +579,15 @@ export async function runIdxResearch() {
 			benchmark,
 			session,
 		);
+		for (const [sym, item] of Object.entries(evaluated.results)) {
+			const row = stocks.get(sym);
+			if (
+				row &&
+				getIdxDistressLevel(parseIdxRemarks(row.Remarks)) === "blocked"
+			) {
+				item.distressedNotation = true;
+			}
+		}
 		const check = researchSnapshotSchema.parse(evaluated);
 		const saved = await db
 			.from("market_research_snapshots")

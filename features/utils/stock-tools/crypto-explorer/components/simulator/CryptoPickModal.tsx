@@ -12,6 +12,7 @@ import type {
 import { saveCryptoPickAction } from "../../actions/server-actions";
 import {
 	evaluateCryptoPortfolioGuardrails,
+	hasRecentStopLossCooldown,
 	MIN_CRYPTO_NET_RR,
 	netCryptoTradeRisk,
 	sizeCryptoPositionByRisk,
@@ -25,6 +26,7 @@ interface CryptoPickModalProps {
 	planToSimulate?: CryptoTradePlan | null;
 	availableAssets: CryptoAsset[];
 	existingPicks?: CryptoPick[];
+	picksError?: string | null;
 	compassCondition: CryptoCompassCondition | null;
 	accountEquityUsd: number;
 	onSaved: (pick: CryptoPick) => void;
@@ -44,10 +46,12 @@ export default function CryptoPickModal({
 	planToSimulate,
 	availableAssets,
 	existingPicks = [],
+	picksError = null,
 	compassCondition,
 	accountEquityUsd,
 	onSaved,
 }: CryptoPickModalProps) {
+	const dialogRef = useRef<HTMLDivElement>(null);
 	const closeRef = useRef<HTMLButtonElement>(null);
 	const wasOpenRef = useRef(false);
 	const prevFocusRef = useRef<HTMLElement | null>(null);
@@ -126,7 +130,27 @@ export default function CryptoPickModal({
 		}
 
 		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Escape") onClose();
+			if (e.key === "Escape") {
+				if (!saving) onClose();
+				return;
+			}
+			if (e.key === "Tab" && dialogRef.current) {
+				const focusable = Array.from(
+					dialogRef.current.querySelectorAll<HTMLElement>(
+						'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+					),
+				);
+				if (focusable.length === 0) return;
+				const first = focusable[0];
+				const last = focusable[focusable.length - 1];
+				if (e.shiftKey && document.activeElement === first) {
+					e.preventDefault();
+					last.focus();
+				} else if (!e.shiftKey && document.activeElement === last) {
+					e.preventDefault();
+					first.focus();
+				}
+			}
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
@@ -136,6 +160,7 @@ export default function CryptoPickModal({
 		planToSimulate,
 		availableAssets,
 		applyAssetDefaults,
+		saving,
 		onClose,
 	]);
 
@@ -145,11 +170,14 @@ export default function CryptoPickModal({
 	const unitsNum = Number(quantityUnits);
 	const stopNum = Number(stopLossPrice);
 	const targetNum = Number(targetPrice);
+	const activeAsset =
+		availableAssets.find((a) => a.symbol === symbol) ?? assetToSimulate;
 
 	const riskPreview = netCryptoTradeRisk({
 		entry: entryNum,
 		stop: stopNum,
 		target: targetNum,
+		spreadBps: activeAsset?.spreadBps,
 	});
 	const notionalUsd =
 		Number.isFinite(entryNum) && Number.isFinite(unitsNum)
@@ -167,6 +195,7 @@ export default function CryptoPickModal({
 		candidateRiskUsd: estRiskUsd,
 		candidateCategory: category,
 	});
+	const stopCooldownActive = hasRecentStopLossCooldown(existingPicks, symbol);
 
 	const applyCompassSizing = () => {
 		const basePct =
@@ -180,6 +209,7 @@ export default function CryptoPickModal({
 			maxExposurePct: compassCondition?.maxExposurePct || 25,
 			entryPrice: entryNum,
 			stopPrice: stopNum,
+			spreadBps: activeAsset?.spreadBps,
 		});
 		if (sized.quantityUnits > 0) {
 			setQuantityUnits(String(sized.quantityUnits));
@@ -226,9 +256,10 @@ export default function CryptoPickModal({
 	return (
 		<div
 			className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/40 backdrop-blur-[2px] p-4"
-			onClick={onClose}
+			onClick={saving ? undefined : onClose}
 		>
 			<div
+				ref={dialogRef}
 				role="dialog"
 				aria-modal="true"
 				aria-labelledby="crypto-pick-modal-title"
@@ -250,13 +281,23 @@ export default function CryptoPickModal({
 					<button
 						ref={closeRef}
 						type="button"
+						disabled={saving}
 						onClick={onClose}
 						aria-label="Close modal"
-						className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+						className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
 					>
 						<X aria-hidden="true" className="size-5" />
 					</button>
 				</div>
+
+				{picksError && (
+					<div
+						role="alert"
+						className="rounded-xl border border-amber-200/80 bg-amber-50/45 p-3 text-xs font-medium text-amber-950"
+					>
+						{picksError}
+					</div>
+				)}
 
 				{compassCondition?.isTradingLocked && (
 					<div className="rounded-xl border border-rose-200/80 bg-rose-50/45 p-3 text-xs text-rose-950 flex items-start gap-2">
@@ -275,8 +316,16 @@ export default function CryptoPickModal({
 
 				{(guardrails.circuitBreaker.tier !== "normal" ||
 					guardrails.heatExceeded ||
-					guardrails.categoryExceeded) && (
+					guardrails.categoryExceeded ||
+					guardrails.correlationWarning ||
+					stopCooldownActive) && (
 					<div className="rounded-xl border border-amber-200/80 bg-amber-50/45 p-3 text-xs text-amber-950 space-y-1 tabular-nums">
+						{stopCooldownActive && (
+							<p className="font-semibold">
+								5D Stop-Loss Cooldown: {symbol} hit Stop Loss within the past 5
+								days.
+							</p>
+						)}
 						{guardrails.circuitBreaker.reason && (
 							<p className="font-semibold">
 								Drawdown breaker ({guardrails.circuitBreaker.tier}):{" "}
@@ -295,6 +344,12 @@ export default function CryptoPickModal({
 								{category} allocation reaches{" "}
 								<strong>{guardrails.projectedCategoryPct}%</strong> (exceeds 30%
 								cluster cap).
+							</p>
+						)}
+						{guardrails.correlationWarning && (
+							<p>
+								High cluster correlation: active portfolio avg pairwise corr is{" "}
+								<strong>{guardrails.avgPairwiseCorr}</strong> (&gt; 0.75).
 							</p>
 						)}
 					</div>
@@ -456,19 +511,19 @@ export default function CryptoPickModal({
 
 					<div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3.5 grid grid-cols-3 gap-2 text-xs tabular-nums">
 						<div>
-							<span className="text-slate-500 block">Notional</span>
+							<span className="text-slate-600 block">Notional</span>
 							<span className="font-bold text-slate-900">
 								{fmtUsdPrice(notionalUsd)}
 							</span>
 						</div>
 						<div>
-							<span className="text-slate-500 block">Net stop risk</span>
+							<span className="text-slate-600 block">Net stop risk</span>
 							<span className="font-bold text-rose-700">
 								{estRiskUsd > 0 ? fmtUsdPrice(estRiskUsd) : "Unavailable"}
 							</span>
 						</div>
 						<div>
-							<span className="text-slate-500 block">Net R:R</span>
+							<span className="text-slate-600 block">Net R:R</span>
 							<span
 								className={`font-bold ${
 									(riskPreview.netRr ?? 0) >= MIN_CRYPTO_NET_RR
@@ -503,15 +558,16 @@ export default function CryptoPickModal({
 					<div className="flex items-center justify-end gap-2 pt-2">
 						<button
 							type="button"
+							disabled={saving}
 							onClick={onClose}
-							className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+							className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
 						>
 							Cancel
 						</button>
 						<button
 							type="submit"
 							disabled={saving}
-							className="min-h-11 px-5 rounded-xl bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
+							className="min-h-11 px-5 rounded-xl bg-slate-900 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
 						>
 							{saving ? "Saving..." : "Record Spot Position"}
 						</button>

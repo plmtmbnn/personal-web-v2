@@ -30,6 +30,9 @@ export interface CryptoDailyBar {
 export interface CryptoPerpSnapshot {
 	symbol: string;
 	fundingRate8hPct: number | null;
+	fundingAprPct?: number | null;
+	venueFundingSpread8hPct?: number | null;
+	venuesReporting?: number;
 	openInterestUsd: number | null;
 	markOracleBasisPct: number | null;
 	provider: string;
@@ -126,16 +129,27 @@ export interface CryptoResearch {
 	return30dPct: number | null;
 	btcReturn30dPct: number | null;
 	rsVsBtc30dPct: number | null;
+	rsVsEth30dPct?: number | null;
 	altBtcAboveSma20: boolean | null;
+	realizedVol30dAnnPct?: number | null;
+	avwapFromBase?: number | null;
 	pivot: number | null;
 	supportFloor: number | null;
 	stop: number | null;
+	tp1Target?: number | null;
 	target: number | null;
 	isBlueSky: boolean;
+	isIntradayTrigger?: boolean;
 	contractions: number[];
 	criteria: Record<string, "pass" | "fail" | "unavailable">;
 	pillars: CryptoPillarScores;
 	isIntradaySession?: boolean;
+	signalStatus14d?:
+		| "strengthened"
+		| "weakened"
+		| "reaction_failure"
+		| "target_hit"
+		| null;
 	chart?: Array<{
 		session: string;
 		close: number;
@@ -157,6 +171,7 @@ export interface CryptoSwingCandidate {
 	entryHigh: number;
 	stop: number;
 	stopPct: number;
+	tp1Target?: number | null;
 	target: number;
 	targetPct: number;
 	isBlueSky: boolean;
@@ -165,8 +180,11 @@ export interface CryptoSwingCandidate {
 	qualityScore: number;
 	rvol30d: number;
 	rsVsBtc30dPct: number | null;
+	rsVsEth30dPct?: number | null;
+	realizedVol30dAnnPct?: number | null;
 	spotTakerBuy24hPct: number | null;
 	fundingRate8hPct: number | null;
+	fundingAprPct?: number | null;
 	mcapToFdvRatio: number | null;
 	warnings: string[];
 	chart: Array<{
@@ -190,6 +208,7 @@ export interface CryptoDevelopingCandidate {
 	stop: number;
 	qualityScore: number;
 	rsVsBtc30dPct: number | null;
+	isIntradayTrigger?: boolean;
 	reason: string;
 }
 
@@ -207,6 +226,12 @@ export interface CryptoReplayOutcome {
 	observedDays: number;
 }
 
+export interface CryptoPlaybookReplayStats {
+	count: number;
+	winRatePct: number | null;
+	avgNetR: number | null;
+}
+
 export interface CryptoReplaySummary {
 	windowDays: number;
 	totalSignals: number;
@@ -215,9 +240,14 @@ export interface CryptoReplaySummary {
 	avgNetR: number | null;
 	avgMfeR: number | null;
 	avgMaeR: number | null;
+	profitFactor?: number | null;
+	payoffRatio?: number | null;
+	maxDrawdownR?: number | null;
+	insufficientSample?: boolean;
 	btcBenchmarkReturnPct?: number | null;
 	edge5dWinRatePct?: number | null;
 	throttleMultiplier?: 1 | 0.5;
+	byPlaybook?: Record<CryptoPlaybookType, CryptoPlaybookReplayStats>;
 }
 
 export interface CryptoCompassCondition {
@@ -248,6 +278,8 @@ export interface CryptoUniverseBreadth {
 	aboveSma50: number;
 	aboveSma200: number;
 	outperformingBtc30d: number;
+	breadthThrustPp?: number;
+	positive30dPct?: number;
 }
 
 export interface CryptoScanResponse {
@@ -287,6 +319,7 @@ export interface CryptoAnalystVerdict {
 	entryHigh: number | null;
 	stopPrice: number | null;
 	stopPct: number | null;
+	tp1Price?: number | null;
 	targetPrice: number | null;
 	targetPct: number | null;
 	netRr: number | null;
@@ -296,6 +329,7 @@ export interface CryptoAnalystVerdict {
 		pivot: number | null;
 		supportFloor: number | null;
 		vwap24h: number;
+		avwapFromBase?: number | null;
 		atr14: number | null;
 	};
 	simulatorPlan: CryptoTradePlan;

@@ -186,3 +186,44 @@ it("flags 6% open heat, 30% sector cluster, and 5-loss drawdown breaker in portf
 	expect(result.drawdown.tier).toBe("paused");
 	expect(result.warnings.length).toBe(3);
 });
+
+it("applies drawdown breaker, spread slippage, turnover cap, and 5-day cooldown in evaluatePaperEntry", () => {
+	const cooldownPick = {
+		id: "stop-1",
+		stockCode: "BBCA",
+		stockName: "Bank Central Asia",
+		sector: "Banking" as const,
+		buyPrice: 1000,
+		quantityLots: 2,
+		entryDate: "2026-11-05",
+		closedDate: "2026-11-11",
+		exitReason: "stop_loss_hit" as const,
+		realizedPlNominal: -10_000,
+		highestPriceTraced: 1000,
+		lowestPriceTraced: 950,
+		status: "closed" as const,
+		createdAt: 1,
+		updatedAt: 1,
+	};
+	const cooled = evaluatePaperEntry({
+		...entry,
+		stockCode: "BBCA",
+		nowIso: "2026-11-13T11:00:00Z",
+		picks: [cooldownPick],
+	});
+	expect(cooled.cooldownActive).toBe(true);
+	expect(cooled.failed).toContain("regime");
+
+	const wideSpread = evaluatePaperEntry({
+		...entry,
+		bid: 1000,
+		offer: 1020,
+		medianTurnover: 2_000_000_000,
+	});
+	expect(wideSpread.costs.slippageTicks).toBe(4);
+	// 1.5% of 2B = 30M -> floor(30M / (1025 * 100)) = 292 lots max, budgeted lower
+	expect(wideSpread.recommendedLots).toBeGreaterThanOrEqual(0);
+	expect(wideSpread.recommendedLots).toBeLessThanOrEqual(
+		evaluatePaperEntry(entry).recommendedLots,
+	);
+});

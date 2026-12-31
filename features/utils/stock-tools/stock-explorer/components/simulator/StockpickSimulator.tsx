@@ -97,7 +97,8 @@ export default function StockpickSimulator({
 				p.status === "active" &&
 				(p.alertStatus === "stop_breached" ||
 					p.alertStatus === "target_hit" ||
-					p.alertStatus === "trailing_protect"),
+					p.alertStatus === "trailing_protect" ||
+					p.alertStatus === "time_stop"),
 		).length;
 	}, [picksWithMetrics]);
 
@@ -113,7 +114,8 @@ export default function StockpickSimulator({
 					alertFilter === "alerts" &&
 					pick.alertStatus !== "stop_breached" &&
 					pick.alertStatus !== "target_hit" &&
-					pick.alertStatus !== "trailing_protect"
+					pick.alertStatus !== "trailing_protect" &&
+					pick.alertStatus !== "time_stop"
 				) {
 					return false;
 				}
